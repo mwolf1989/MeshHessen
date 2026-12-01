@@ -445,9 +445,13 @@ final class MeshtasticProtocolService {
 
             guard buf.count >= 4 else { break }
 
+            // `removeFirst` above can leave `buf` with a non-zero startIndex, so every
+            // access below is relative to it.
+            let base = buf.startIndex
+
             // Read length (bytes 2-3, big-endian)
-            let lenHi = buf[2]
-            let lenLo = buf[3]
+            let lenHi = buf[base + 2]
+            let lenLo = buf[base + 3]
             let length = Int(lenHi) << 8 | Int(lenLo)
 
             if length == 0 || length > maxPacketLength {
@@ -476,7 +480,7 @@ final class MeshtasticProtocolService {
 
             bufferWaitingSince = nil
 
-            let payload = buf.subdata(in: 4..<totalSize)
+            let payload = buf.subdata(in: (base + 4)..<(base + totalSize))
             buf.removeFirst(totalSize)
             processPacket(payload)
             consecutiveTextChunks = 0
