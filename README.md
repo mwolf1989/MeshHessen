@@ -412,6 +412,16 @@ Go to the map view → toolbar → "Download Tiles". Select a federal state or d
 
 ## License & Credits
 
+MeshHessen is free software: you can redistribute it and/or modify it under the terms of the
+[GNU General Public License](LICENSE) as published by the Free Software Foundation, either
+version 3 of the License, or (at your option) any later version (`GPL-3.0-or-later`).
+It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; see the
+[LICENSE](LICENSE) file for details.
+
+Copyright (C) 2026 Marcel Wolf and the MeshHessen contributors.
+
+Third-party components:
+
 - **Meshtastic Protocol** — [Meshtastic LLC](https://github.com/meshtastic/protobufs) (GPL 3.0)
 - **SwiftProtobuf** — [Apple Inc.](https://github.com/apple/swift-protobuf) (Apache 2.0)
 - **ORSSerialPort** — [Andrew Madsen](https://github.com/armadsen/ORSSerialPort) (MIT)
