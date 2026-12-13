@@ -149,16 +149,23 @@ struct TelemetryDashboardView: View {
         .padding(.vertical, 8)
     }
 
+    // MARK: - Layout Metrics
+
+    /// Gap between neighbouring widget cards (horizontal and vertical).
+    private static let widgetSpacing: CGFloat = 20
+    /// Margin between the widget area and the window edges.
+    private static let dashboardPadding: CGFloat = 20
+
     @ViewBuilder
     private var dashboardContent: some View {
         if let dashboard = store.currentDashboard, !dashboard.widgets.isEmpty {
             GeometryReader { geometry in
                 let contentWidth = max(
                     TelemetryDashboardWidget.minimumWidth,
-                    geometry.size.width - 24
+                    geometry.size.width - 2 * Self.dashboardPadding
                 )
                 ScrollView(.vertical) {
-                    TelemetryDashboardFlowLayout(spacing: 12) {
+                    TelemetryDashboardFlowLayout(spacing: Self.widgetSpacing) {
                         ForEach(dashboard.widgets) { widget in
                             TelemetryDashboardWidgetCard(
                                 widget: widget,
@@ -177,8 +184,8 @@ struct TelemetryDashboardView: View {
                             }
                         }
                     }
-                    .frame(width: contentWidth, alignment: .topLeading)
-                    .padding(12)
+                    .frame(width: contentWidth, alignment: .top)
+                    .padding(Self.dashboardPadding)
                 }
             }
         } else {
@@ -776,6 +783,22 @@ private struct TelemetryDashboardFlowLayout: Layout {
             rowHeight = max(rowHeight, size.height)
             maximumWidth = max(maximumWidth, x - spacing)
         }
+
+        // Center the whole widget block horizontally, so cards don't hug the
+        // left window edge when the remaining width can't fit another card.
+        // Rows keep a shared left edge, which reads calmer than per-row centering.
+        if let proposedWidth = proposal.width, proposedWidth.isFinite, proposedWidth > maximumWidth {
+            let inset = ((proposedWidth - maximumWidth) / 2).rounded(.down)
+            items = items.map { item in
+                LayoutItem(
+                    index: item.index,
+                    origin: CGPoint(x: item.origin.x + inset, y: item.origin.y),
+                    size: item.size
+                )
+            }
+            maximumWidth = proposedWidth
+        }
+
         return LayoutResult(
             items: items,
             size: CGSize(width: maximumWidth, height: y + rowHeight)
