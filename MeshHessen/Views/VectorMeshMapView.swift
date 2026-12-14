@@ -15,6 +15,7 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
     let waypoints: [MeshWaypoint]
     let emergencyFeatures: [EmergencyMapFeature]
     let directContacts: [DirectNeighborContact]
+    var meshRfLinkSegments: [MeshRfLinkSegment] = []
     let traceroutes: [TracerouteResult]
     let ownCoordinate: MapPointCoordinate?
     var focusNodeId: UInt32?
@@ -525,7 +526,9 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
         }
 
         private func neighborFeatureCollection() -> [String: Any] {
-            guard parent.showNeighbors, let own = parent.ownCoordinate else { return featureCollection([]) }
+            guard parent.showNeighbors else { return featureCollection([]) }
+            let meshLinks = meshRfLinkFeatures()
+            guard let own = parent.ownCoordinate else { return featureCollection(meshLinks) }
             let cutoff = parent.showNeighborsPermanently ? Date.distantPast : Date().addingTimeInterval(-NodeLinkClass.memory)
             var latest: [UInt32: DirectNeighborContact] = [:]
             for contact in parent.directContacts where contact.timestamp >= cutoff {
@@ -534,7 +537,7 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
                 }
             }
 
-            var features: [[String: Any]] = []
+            var features = meshLinks
             for contact in latest.values {
                 let node = parent.nodes.first(where: { $0.id == contact.nodeId })
                 guard let latitude = contact.latitude ?? node?.latitude,
@@ -558,6 +561,24 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
                 )
             }
             return featureCollection(features)
+        }
+
+        /// Links between other stations, coloured by SNR whatever the colour mode (as on Windows).
+        private func meshRfLinkFeatures() -> [[String: Any]] {
+            var features: [[String: Any]] = []
+            for segment in parent.meshRfLinkSegments {
+                let coordinates = [
+                    [segment.start.longitude, segment.start.latitude],
+                    [segment.end.longitude, segment.end.latitude],
+                ]
+                features.append(
+                    lineFeature(coordinates: coordinates, properties: ["color": "#111111", "width": 6, "outline": 1])
+                )
+                features.append(
+                    lineFeature(coordinates: coordinates, properties: ["color": snrColor(segment.snr), "width": 3])
+                )
+            }
+            return features
         }
 
         private func tracerouteFeatureCollection() -> [String: Any] {
@@ -881,12 +902,17 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
             case .nodeColor:
                 return normalizedColor(node?.colorHex ?? "", fallback: "#1976D2")
             case .signalQuality:
-                let value = max(-20, min(10, Double(contact.snr ?? -20)))
-                return gradientColor(fraction: (value + 20) / 30, start: (220, 38, 38), middle: (251, 192, 45), end: (46, 125, 50))
+                return snrColor(Double(contact.snr ?? -20))
             case .age:
                 let age = max(0, min(1, Date().timeIntervalSince(contact.timestamp) / NodeLinkClass.memory))
                 return interpolateColor(from: (0, 188, 212), to: (123, 31, 162), fraction: age)
             }
+        }
+
+        /// Red (−20 dB) → yellow → green (+10 dB).
+        private func snrColor(_ snr: Double) -> String {
+            let value = max(-20, min(10, snr))
+            return gradientColor(fraction: (value + 20) / 30, start: (220, 38, 38), middle: (251, 192, 45), end: (46, 125, 50))
         }
 
         private func gradientColor(

@@ -26116,6 +26116,26 @@
           }
         }
       }
+    },
+    "All RF links (neighbour info, traceroute)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle HF-Links (Nachbarinfo, Traceroute)"
+          }
+        }
+      }
+    },
+    "Also the radio links between other stations, as known from neighbour-info replies and traceroute legs (last 24 h, 30 days with “Keep older contacts”). Colour = SNR like your own links." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zusätzlich die Funkstrecken zwischen anderen Stationen, wie sie aus Nachbarinfo-Antworten und Traceroute-Teilstrecken bekannt sind (letzte 24 h, mit „Ältere Kontakte dauerhaft anzeigen“ 30 Tage). Farbe = SNR wie bei den eigenen Links."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

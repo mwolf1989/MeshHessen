@@ -32,6 +32,9 @@ struct MapView: View {
     @State private var showWaypoints = true
     @State private var showNeighbors = false
     @State private var showNeighborsPermanently = false
+    @State private var showAllRfLinks = false
+    @State private var meshRfLinkRows: [RfLinkSnrRow] = []
+    @State private var meshRfLinkReloadTrigger = 0
     @State private var neighborColorMode = NeighborLineColorMode.signalQuality
     @State private var showTraceroutes = false
     @State private var persistedDirectContacts: [DirectNeighborContact] = []
@@ -75,6 +78,21 @@ struct MapView: View {
             + NodeLinkEvidence.heardUsContacts(Array(appState.nodes.values))
     }
 
+    /// RF links between other stations (neighbour-info replies, traceroute legs).
+    private var meshRfLinkSegments: [MeshRfLinkSegment] {
+        guard showNeighbors, showAllRfLinks, !meshRfLinkRows.isEmpty else { return [] }
+        var positions: [UInt32: MapPointCoordinate] = [:]
+        for node in appState.nodes.values {
+            guard let latitude = node.latitude, let longitude = node.longitude else { continue }
+            positions[node.id] = MapPointCoordinate(latitude: latitude, longitude: longitude)
+        }
+        return MeshRfLinkSegments.build(
+            rows: meshRfLinkRows,
+            myNodeId: appState.myNodeInfo?.nodeId ?? 0,
+            positions: positions
+        )
+    }
+
     private var displayedTraceroutes: [TracerouteResult] {
         if !tracerouteSelection.results.isEmpty { return tracerouteSelection.results }
         return Array(coordinator.tracerouteResults.prefix(10))
@@ -91,6 +109,7 @@ struct MapView: View {
                     waypoints: showWaypoints ? waypoints : [],
                     emergencyFeatures: settings.mapOverlays.contains(.emergency) ? emergencyStore.features : [],
                     directContacts: directContacts,
+                    meshRfLinkSegments: meshRfLinkSegments,
                     traceroutes: displayedTraceroutes,
                     ownCoordinate: ownCoordinate,
                     focusNodeId: appState.mapFocusNodeId,
@@ -136,6 +155,7 @@ struct MapView: View {
                     waypoints: showWaypoints ? waypoints : [],
                     emergencyFeatures: settings.mapOverlays.contains(.emergency) ? emergencyStore.features : [],
                     directContacts: directContacts,
+                    meshRfLinkSegments: meshRfLinkSegments,
                     traceroutes: displayedTraceroutes,
                     ownCoordinate: ownCoordinate,
                     focusNodeId: appState.mapFocusNodeId,
@@ -187,6 +207,7 @@ struct MapView: View {
                     showWaypoints: $showWaypoints,
                     showNeighbors: $showNeighbors,
                     showNeighborsPermanently: $showNeighborsPermanently,
+                    showAllRfLinks: $showAllRfLinks,
                     neighborColorMode: $neighborColorMode,
                     showTraceroutes: $showTraceroutes,
                     selectedTraceroutes: tracerouteSelection.results,
@@ -286,6 +307,8 @@ struct MapView: View {
             let generation = directContactLoadGeneration
             persistedDirectContacts = []
             Task { await loadPersistedDirectContacts(generation: generation) }
+            meshRfLinkRows = []
+            meshRfLinkReloadTrigger &+= 1
             if settings.showEnvironmentData { environmentTrigger &+= 1 }
         }
         .onReceive(NotificationCenter.default.publisher(
@@ -296,6 +319,9 @@ struct MapView: View {
         }
         .task(id: environmentRefreshKey) {
             await refreshEnvironmentOverlay()
+        }
+        .task(id: meshRfLinkLoadKey) {
+            await loadMeshRfLinks(for: meshRfLinkLoadKey)
         }
         .alert("Map Error", isPresented: errorAlertBinding) {
             Button("OK", role: .cancel) { }
@@ -382,6 +408,42 @@ struct MapView: View {
         }.value
         guard !Task.isCancelled, settings.showEnvironmentData else { return }
         environmentOverlay = overlay
+    }
+
+    // MARK: - All RF links
+
+    private struct MeshRfLinkLoadKey: Equatable {
+        var enabled: Bool
+        var permanent: Bool
+        var trigger: Int
+    }
+
+    private var meshRfLinkLoadKey: MeshRfLinkLoadKey {
+        MeshRfLinkLoadKey(
+            enabled: showNeighbors && showAllRfLinks,
+            permanent: showNeighborsPermanently,
+            trigger: meshRfLinkReloadTrigger
+        )
+    }
+
+    /// Loads the link table while the layer is on and refreshes it every minute
+    /// (last 24 h, 30 days with "Keep older contacts", as on Windows).
+    private func loadMeshRfLinks(for key: MeshRfLinkLoadKey) async {
+        guard key.enabled else {
+            meshRfLinkRows = []
+            return
+        }
+        while !Task.isCancelled {
+            let window: TimeInterval = key.permanent ? 30 * 86_400 : 86_400
+            let rows = await TelemetryDatabaseService.shared.meshRfLinkRows(since: Date().addingTimeInterval(-window))
+            guard !Task.isCancelled else { return }
+            meshRfLinkRows = rows
+            do {
+                try await Task.sleep(for: .seconds(60))
+            } catch {
+                return
+            }
+        }
     }
 
     // MARK: - Actions
@@ -643,6 +705,40 @@ struct MapPointCoordinate: Equatable {
     }
 }
 
+// MARK: - All RF links
+
+/// An RF link between two located stations other than ours; `snr` in dB.
+struct MeshRfLinkSegment: Equatable {
+    let start: MapPointCoordinate
+    let end: MapPointCoordinate
+    let snr: Double
+}
+
+/// The "All RF links" map layer: links from the local link table (neighbour-info reports
+/// and traceroute legs) between two located nodes other than ours. Windows `MeshRfLinkSegments`.
+enum MeshRfLinkSegments {
+    /// One segment per unordered node pair; `rows` come newest first, so the first row wins.
+    /// Rows touching `myNodeId` (drawn by the own-contact lines), self pairs and nodes
+    /// without a position are skipped.
+    nonisolated static func build(
+        rows: [RfLinkSnrRow],
+        myNodeId: UInt32,
+        positions: [UInt32: MapPointCoordinate]
+    ) -> [MeshRfLinkSegment] {
+        var seen = Set<TracerouteNodePair>()
+        var segments: [MeshRfLinkSegment] = []
+        for row in rows {
+            guard row.observer != row.neighbor,
+                  myNodeId == 0 || (row.observer != myNodeId && row.neighbor != myNodeId),
+                  seen.insert(TracerouteNodePair(row.observer, row.neighbor)).inserted,
+                  let start = positions[row.observer],
+                  let end = positions[row.neighbor] else { continue }
+            segments.append(MeshRfLinkSegment(start: start, end: end, snr: row.snr))
+        }
+        return segments
+    }
+}
+
 func resolvedTracerouteHopCoordinate(
     _ hop: TracerouteHop,
     nodes: [NodeInfo]
@@ -777,6 +873,7 @@ private struct MapLayerControls: View {
     @Binding var showWaypoints: Bool
     @Binding var showNeighbors: Bool
     @Binding var showNeighborsPermanently: Bool
+    @Binding var showAllRfLinks: Bool
     @Binding var neighborColorMode: NeighborLineColorMode
     @Binding var showTraceroutes: Bool
     let selectedTraceroutes: [TracerouteResult]
@@ -797,6 +894,8 @@ private struct MapLayerControls: View {
                 Toggle("Direct Neighbors", isOn: $showNeighbors)
                 if showNeighbors {
                     Toggle("Keep older contacts", isOn: $showNeighborsPermanently)
+                    Toggle("All RF links (neighbour info, traceroute)", isOn: $showAllRfLinks)
+                        .help("Also the radio links between other stations, as known from neighbour-info replies and traceroute legs (last 24 h, 30 days with “Keep older contacts”). Colour = SNR like your own links.")
                     Picker("Neighbor colors", selection: $neighborColorMode) {
                         ForEach(NeighborLineColorMode.allCases) { mode in
                             Text(mode.displayName).tag(mode)
@@ -1000,6 +1099,7 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
     let waypoints: [MeshWaypoint]
     let emergencyFeatures: [EmergencyMapFeature]
     let directContacts: [DirectNeighborContact]
+    var meshRfLinkSegments: [MeshRfLinkSegment] = []
     let traceroutes: [TracerouteResult]
     let ownCoordinate: MapPointCoordinate?
     var focusNodeId: UInt32?
@@ -1391,7 +1491,9 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
         }
 
         private func addNeighborLines(to map: MKMapView) {
-            guard parent.showNeighbors, let ownCoordinate = parent.ownCoordinate else { return }
+            guard parent.showNeighbors else { return }
+            addMeshRfLinkLines(to: map)
+            guard let ownCoordinate = parent.ownCoordinate else { return }
             let cutoff = parent.showNeighborsPermanently ? Date.distantPast : Date().addingTimeInterval(-NodeLinkClass.memory)
             var latest: [UInt32: DirectNeighborContact] = [:]
             for contact in parent.directContacts where contact.timestamp >= cutoff {
@@ -1414,6 +1516,20 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
                 polyline.timestamp = contact.timestamp
                 polyline.colorHex = node?.colorHex ?? ""
                 polyline.colorMode = parent.neighborColorMode
+                let outline = NeighborPolyline(coordinates: coordinates, count: 2)
+                outline.isOutline = true
+                map.addOverlay(polyline)
+                map.insertOverlay(outline, below: polyline)
+            }
+        }
+
+        /// Links between other stations, coloured by SNR whatever the colour mode (as on Windows).
+        private func addMeshRfLinkLines(to map: MKMapView) {
+            for segment in parent.meshRfLinkSegments {
+                let coordinates = [segment.start.coreLocationCoordinate, segment.end.coreLocationCoordinate]
+                let polyline = NeighborPolyline(coordinates: coordinates, count: 2)
+                polyline.snr = Float(segment.snr)
+                polyline.colorMode = .signalQuality
                 let outline = NeighborPolyline(coordinates: coordinates, count: 2)
                 outline.isOutline = true
                 map.addOverlay(polyline)

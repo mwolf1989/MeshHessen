@@ -165,3 +165,77 @@ struct NeighborInfoRequestTests {
         #expect(NodeInfoRequestType.position.helpText == nil)
     }
 }
+
+@Suite("All RF links map layer")
+struct MeshRfLinkSegmentTests {
+    private static let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private let positions: [UInt32: MapPointCoordinate] = [
+        1: .init(latitude: 50.0, longitude: 8.0),
+        2: .init(latitude: 50.1, longitude: 8.1),
+        3: .init(latitude: 50.2, longitude: 8.2),
+        4: .init(latitude: 50.3, longitude: 8.3),
+    ]
+
+    @Test("Links touching our node are left to the own-contact lines")
+    func ownLinksDropped() {
+        let rows = [
+            RfLinkSnrRow(observer: 1, neighbor: 2, snr: 5),
+            RfLinkSnrRow(observer: 3, neighbor: 1, snr: 4),
+            RfLinkSnrRow(observer: 2, neighbor: 3, snr: -3),
+        ]
+        let segments = MeshRfLinkSegments.build(rows: rows, myNodeId: 1, positions: positions)
+        #expect(segments == [MeshRfLinkSegment(start: positions[2]!, end: positions[3]!, snr: -3)])
+    }
+
+    @Test("One segment per unordered pair; the first (newest) row wins; self pairs are skipped")
+    func pairDeduplication() {
+        let rows = [
+            RfLinkSnrRow(observer: 3, neighbor: 2, snr: 7),
+            RfLinkSnrRow(observer: 2, neighbor: 3, snr: -10),
+            RfLinkSnrRow(observer: 3, neighbor: 2, snr: 1),
+            RfLinkSnrRow(observer: 4, neighbor: 4, snr: 9),
+        ]
+        let segments = MeshRfLinkSegments.build(rows: rows, myNodeId: 1, positions: positions)
+        #expect(segments.count == 1)
+        #expect(segments.first?.snr == 7)
+        #expect(segments.first?.start == positions[3])
+    }
+
+    @Test("Nodes without a position give no segment")
+    func missingPositionSkipped() {
+        let rows = [
+            RfLinkSnrRow(observer: 2, neighbor: 99, snr: 2),
+            RfLinkSnrRow(observer: 3, neighbor: 4, snr: 2),
+        ]
+        let segments = MeshRfLinkSegments.build(rows: rows, myNodeId: 1, positions: positions)
+        #expect(segments == [MeshRfLinkSegment(start: positions[3]!, end: positions[4]!, snr: 2)])
+    }
+
+    @Test("meshRfLinkRows returns measured links newest first within the cutoff")
+    func meshRfLinkRowsOrdering() async {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MeshHessen-MeshRfLinkTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let db = TelemetryDatabaseService(
+            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
+            retentionDays: 0,
+            clock: { Self.now }
+        )
+
+        db.upsertRfLink(observer: 2, neighbor: 3, snr: 4, source: .neighborInfo, timestamp: Self.now.addingTimeInterval(-3_600))
+        db.upsertRfLink(observer: 3, neighbor: 2, snr: -2, source: .traceroute, timestamp: Self.now.addingTimeInterval(-60))
+        db.upsertRfLink(observer: 4, neighbor: 5, snr: 6, source: .neighborInfo, timestamp: Self.now.addingTimeInterval(-1_800))
+        db.upsertRfLink(observer: 6, neighbor: 7, snr: 3, source: .neighborInfo, timestamp: Self.now.addingTimeInterval(-3 * 86_400))
+        db.upsertRfLink(observer: 8, neighbor: 9, snr: nil, source: .traceroute, timestamp: Self.now)
+
+        let rows = await db.meshRfLinkRows(since: Self.now.addingTimeInterval(-86_400))
+        #expect(rows == [
+            RfLinkSnrRow(observer: 3, neighbor: 2, snr: -2),
+            RfLinkSnrRow(observer: 4, neighbor: 5, snr: 6),
+            RfLinkSnrRow(observer: 2, neighbor: 3, snr: 4),
+        ])
+        let older = await db.meshRfLinkRows(since: Self.now.addingTimeInterval(-30 * 86_400))
+        #expect(older.count == 4)
+    }
+}
