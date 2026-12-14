@@ -175,6 +175,12 @@ final class MeshtasticProtocolService {
     /// Our public key from SecurityConfig, sent in NodeInfo requests.
     private var ownSecurityPublicKey: Data?
 
+    // Node identity (plan 037): last known names/hardware/role per node from
+    // telemetry.db, so a NodeDB row without user is named again.
+    private var identityCache: [UInt32: TelemetryDatabaseService.NodeIdentity] = [:]
+    /// Identities learned during the handshake, written in one transaction afterwards.
+    private var pendingIdentityWrites: [UInt32: TelemetryDatabaseService.NodeIdentity] = [:]
+
     // Device identity details that may arrive before the own NodeInfo; re-applied
     // whenever `appState.myNodeInfo` is (re)created.
     private var lastDeviceMetadata: Meshtastic_DeviceMetadata?
@@ -354,6 +360,7 @@ final class MeshtasticProtocolService {
         rawOwner = nil
         clearDeviceInfoCache()
         lastGoodChannel.removeAll()
+        loadIdentityState()
         receiveBuffer = Data()
         myNodeId = 0
         consecutiveTextChunks = 0
@@ -446,6 +453,7 @@ final class MeshtasticProtocolService {
 
         // 9. Finish init; data continues to stream in live
         isInitializing = false
+        finishIdentityHandshake()
         Task { await self.backfillStoredPositions() }
         Task { await self.backfillStoredNodeStatuses() }
         if gotBasicInfo { restorePendingPkiFromHistory() }
@@ -1897,11 +1905,14 @@ final class MeshtasticProtocolService {
 
         let nodeId = packet.from
         let node = makeNodeInfo(from: user, num: nodeId)
+        let hasRealUser = AppState.hasRealUserNames(node)
+        if !hasRealUser { applyStoredIdentity(to: node) }
         appState?.upsertNode(node)
         applyPendingPosition(to: nodeId)
         // A User packet never carries a position: persist the merged node so
         // the stored coordinates, battery and SNR are not overwritten with nil.
         coreDataStore?.upsertNode(appState?.node(forId: nodeId) ?? node)
+        if hasRealUser { rememberIdentity(of: appState?.node(forId: nodeId) ?? node) }
         retryPendingPki(for: nodeId, announcedKey: user.publicKey)
     }
 
@@ -1910,6 +1921,9 @@ final class MeshtasticProtocolService {
     private func handleNodeInfo(_ info: Meshtastic_NodeInfo) {
         let user = info.user
         let node = makeNodeInfo(from: user, num: info.num)
+        let hasRealUser = AppState.hasRealUserNames(node)
+        // A row without user: names, hardware and role from an earlier session.
+        if !hasRealUser { applyStoredIdentity(to: node) }
 
         // Apply GPS if present
         let position = info.position
@@ -1944,10 +1958,11 @@ final class MeshtasticProtocolService {
             rawOwner = user
             let existingFW = appState?.myNodeInfo?.firmwareVersion ?? ""
             let hwModel = user.hwModel != .unset ? hardwareModelName(user.hwModel) : (appState?.myNodeInfo?.hardwareModel ?? "Unknown")
+            // `node` carries the stored names when the row has no user.
             var myInfo = MyNodeInfo(
                 nodeId: info.num,
-                shortName: user.shortName,
-                longName: user.longName,
+                shortName: node.shortName,
+                longName: node.longName,
                 hardwareModel: hwModel,
                 firmwareVersion: existingFW
             )
@@ -1959,6 +1974,7 @@ final class MeshtasticProtocolService {
         appState?.upsertNode(node, refreshNodeDatabaseFlags: true)
         applyPendingPosition(to: info.num)
         coreDataStore?.upsertNode(appState?.node(forId: info.num) ?? node)
+        if hasRealUser { rememberIdentity(of: appState?.node(forId: info.num) ?? node) }
         retryPendingPki(for: info.num, announcedKey: user.publicKey)
 
         AppLogger.shared.log("[Protocol] NodeInfo: \(node.name) (\(node.nodeId))", debug: SettingsService.shared.debugDevice)
@@ -5487,14 +5503,102 @@ final class MeshtasticProtocolService {
         node.note = SettingsService.shared.note(for: num)
         if !user.publicKey.isEmpty {
             node.publicKey = user.publicKey
-            NodeKeyService.shared.checkAndUpdate(
+            nodeKeyService.checkAndUpdate(
                 nodeId: num,
                 shortName: user.shortName,
                 longName: user.longName,
                 publicKey: user.publicKey
             )
+        } else if let storedKey = nodeKeyService.publicKey(for: num) {
+            // A row without key (userless NodeDB row) keeps the key we stored earlier.
+            node.publicKey = storedKey
         }
         return node
+    }
+
+    // MARK: - Node identity store
+
+    /// Loads the identity cache (and, from step 4 on, the retired numbers) for a session.
+    /// `initialize()` calls it; tests call it directly.
+    func loadIdentityState() {
+        identityCache = telemetryDatabase.nodeIdentities()
+        pendingIdentityWrites.removeAll()
+    }
+
+    /// Remembers a node's real names, hardware and role (session cache and telemetry.db).
+    /// During the handshake the write is batched; `finishIdentityHandshake` stores the batch.
+    private func rememberIdentity(of node: NodeInfo) {
+        guard AppState.hasRealUserNames(node) else { return }
+        let cached = identityCache[node.id]
+        let hwModel = Self.storableHardwareModel(node.hardwareModel)
+        let identity = TelemetryDatabaseService.NodeIdentity(
+            nodeId: node.id,
+            shortName: node.shortName,
+            longName: node.longName,
+            hwModel: hwModel.isEmpty ? (cached?.hwModel ?? "") : hwModel,
+            role: node.role.isEmpty ? (cached?.role ?? "") : node.role
+        )
+        guard identity != cached else { return }
+        identityCache[node.id] = identity
+        if isInitializing {
+            pendingIdentityWrites[node.id] = identity
+        } else {
+            telemetryDatabase.upsertNodeIdentity(identity)
+        }
+    }
+
+    /// Fills names (and hardware/role where still unknown) of a node without a user
+    /// record from the stored identity. Returns false when nothing is stored.
+    @discardableResult
+    private func applyStoredIdentity(to node: NodeInfo) -> Bool {
+        guard let stored = identityCache[node.id], stored.hasNames else { return false }
+        node.shortName = stored.shortName
+        node.longName = stored.longName
+        node.name = NodeInfo.resolvedName(id: node.id, shortName: stored.shortName, longName: stored.longName)
+        if Self.storableHardwareModel(node.hardwareModel).isEmpty, !stored.hwModel.isEmpty {
+            node.hardwareModel = stored.hwModel
+        }
+        if node.role.isEmpty, !stored.role.isEmpty {
+            node.role = stored.role
+            node.isInfrastructure = Self.isInfrastructureRoleName(stored.role)
+        }
+        return true
+    }
+
+    /// Stores the identities learned during the handshake in one transaction and names
+    /// the nodes that are still placeholders from what an earlier session stored.
+    private func finishIdentityHandshake() {
+        if !pendingIdentityWrites.isEmpty {
+            telemetryDatabase.upsertNodeIdentities(Array(pendingIdentityWrites.values))
+            AppLogger.shared.log("[Identity] Stored \(pendingIdentityWrites.count) node identities", debug: true)
+            pendingIdentityWrites.removeAll()
+        }
+        guard let appState else { return }
+        var named = 0
+        for node in appState.nodes.values where NodeInfo.isPlaceholderName(node.name, for: node.id) {
+            let restored = NodeInfo(id: node.id, nodeId: node.nodeId, shortName: "", longName: "")
+            restored.hardwareModel = node.hardwareModel
+            restored.role = node.role
+            guard applyStoredIdentity(to: restored) else { continue }
+            appState.upsertNode(restored)
+            coreDataStore?.upsertNode(node)
+            named += 1
+        }
+        if named > 0 {
+            AppLogger.shared.log("[Identity] Named \(named) nodes from the identity store (device NodeDB had no user)")
+        }
+    }
+
+    /// "Unknown" is the display text for an unset hardware model, never a stored value.
+    nonisolated static func storableHardwareModel(_ model: String) -> String {
+        model == "Unknown" ? "" : model
+    }
+
+    nonisolated static func isInfrastructureRoleName(_ role: String) -> Bool {
+        let infrastructure: [Meshtastic_Config.DeviceConfig.Role] = [
+            .router, .routerClient, .repeater, .routerLate, .clientBase,
+        ]
+        return infrastructure.contains { String(describing: $0) == role }
     }
 
     nonisolated private static func isInfrastructureRole(_ role: Meshtastic_Config.DeviceConfig.Role) -> Bool {
@@ -5521,6 +5625,7 @@ final class MeshtasticProtocolService {
             shortName: "",
             longName: ""
         )
+        applyStoredIdentity(to: node)
         appState?.upsertNode(node)
         AppLogger.shared.log(
             "[Protocol] Created fallback node for telemetry sender \(node.nodeId)",

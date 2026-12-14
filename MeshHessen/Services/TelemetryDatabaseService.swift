@@ -382,6 +382,15 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                 timestamp REAL NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS node_identity (
+                node_id INTEGER PRIMARY KEY,
+                short_name TEXT NOT NULL DEFAULT '',
+                long_name TEXT NOT NULL DEFAULT '',
+                hw_model TEXT NOT NULL DEFAULT '',
+                role TEXT NOT NULL DEFAULT '',
+                timestamp REAL NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS request_echo (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 node_id INTEGER NOT NULL,
@@ -1313,6 +1322,82 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                 }
                 continuation.resume(returning: statuses)
             }
+        }
+    }
+
+    // MARK: - Node Identity
+
+    /// Last known names, hardware and role of a node (`node_identity`). The device
+    /// NodeDB forgets them (eviction, reboot); without this a reconnect turns a
+    /// known node back into a placeholder. Not subject to retention or clearing.
+    struct NodeIdentity: Equatable, Sendable {
+        var nodeId: UInt32
+        var shortName: String
+        var longName: String
+        var hwModel: String
+        var role: String
+
+        var hasNames: Bool { !shortName.isEmpty || !longName.isEmpty }
+    }
+
+    func upsertNodeIdentity(_ identity: NodeIdentity) {
+        upsertNodeIdentities([identity])
+    }
+
+    /// Remembers identities in one transaction. Rows without any name are skipped
+    /// (they would replace a real name with nothing); an empty hardware model or
+    /// role keeps the stored value.
+    func upsertNodeIdentities(_ identities: [NodeIdentity]) {
+        let rows = identities.filter(\.hasNames)
+        guard !rows.isEmpty else { return }
+        let ts = clock().timeIntervalSince1970
+        enqueueWrite { service, db in
+            service.inTransaction(on: db) {
+                var succeeded = true
+                for row in rows {
+                    succeeded = service.run(
+                        """
+                        INSERT INTO node_identity (node_id, short_name, long_name, hw_model, role, timestamp)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        ON CONFLICT (node_id) DO UPDATE SET
+                            short_name = excluded.short_name,
+                            long_name = excluded.long_name,
+                            hw_model = CASE WHEN excluded.hw_model = '' THEN hw_model ELSE excluded.hw_model END,
+                            role = CASE WHEN excluded.role = '' THEN role ELSE excluded.role END,
+                            timestamp = excluded.timestamp
+                        """,
+                        bindings: [
+                            .integer(Int64(row.nodeId)), .text(row.shortName), .text(row.longName),
+                            .text(row.hwModel), .text(row.role), .double(ts),
+                        ],
+                        on: db
+                    ) && succeeded
+                }
+                return succeeded
+            }
+        }
+    }
+
+    /// All stored identities by node number (waits for queued writes).
+    func nodeIdentities() -> [UInt32: NodeIdentity] {
+        queue.sync { [weak self] in
+            guard let self, let db = self.db else { return [:] }
+            var result: [UInt32: NodeIdentity] = [:]
+            self.forEachRow(
+                "SELECT node_id, short_name, long_name, hw_model, role FROM node_identity",
+                on: db,
+                bind: { _ in },
+                row: { statement in
+                    let nodeId = UInt32(truncatingIfNeeded: sqlite3_column_int64(statement, 0))
+                    func text(_ column: Int32) -> String {
+                        sqlite3_column_text(statement, column).map { String(cString: $0) } ?? ""
+                    }
+                    result[nodeId] = NodeIdentity(
+                        nodeId: nodeId, shortName: text(1), longName: text(2), hwModel: text(3), role: text(4)
+                    )
+                }
+            )
+            return result
         }
     }
 
