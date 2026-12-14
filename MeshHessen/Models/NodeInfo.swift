@@ -151,6 +151,22 @@ final class NodeInfo: Identifiable {
     var role: String = ""
     var isInfrastructure: Bool = false
 
+    /// Shown permanently on the Funk-Echo situation map: router, router-client, repeater or
+    /// router-late (unlike `isInfrastructure`, not client-base). Derived from `role`, so it
+    /// follows every path that sets or carries the role (renumbering included).
+    var isScopeRouter: Bool {
+        Meshtastic_Config.DeviceConfig.Role(storedName: role).map(Self.isScopeRouterRole) ?? false
+    }
+
+    nonisolated static func isScopeRouterRole(_ role: Meshtastic_Config.DeviceConfig.Role) -> Bool {
+        switch role {
+        case .router, .routerClient, .repeater, .routerLate:
+            return true
+        default:
+            return false
+        }
+    }
+
     /// Readable role ("Router Late" for the stored `routerLate`); the raw value when unknown.
     var roleLabel: String {
         Meshtastic_Config.DeviceConfig.Role(storedName: role)?.displayLabel ?? role

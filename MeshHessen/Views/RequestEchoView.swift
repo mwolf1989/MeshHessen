@@ -81,6 +81,8 @@ struct RequestEchoView: View {
                     liveEvent: appState.lastRequestEcho,
                     actions: rowActions
                 )
+            case .scope:
+                RequestEchoScopeView(actions: rowActions)
             }
         }
     }
@@ -100,28 +102,31 @@ struct RequestEchoView: View {
 
             Spacer(minLength: 8)
 
-            Picker("Range", selection: $rangeDays) {
-                Text("Last 24 h").tag(1)
-                Text("Last 7 days").tag(7)
-                Text("Last 30 days").tag(30)
-            }
-            .labelsHidden()
-            .fixedSize()
-
-            Picker("Type", selection: $typeFilter) {
-                Text("All types").tag(RequestEchoType?.none)
-                ForEach(RequestEchoType.allCases) { type in
-                    Text(verbatim: "\(type.emoji) \(type.displayName)").tag(RequestEchoType?.some(type))
+            // The situation map shows live packets only: no range, type or node filter.
+            if tab != .scope {
+                Picker("Range", selection: $rangeDays) {
+                    Text("Last 24 h").tag(1)
+                    Text("Last 7 days").tag(7)
+                    Text("Last 30 days").tag(30)
                 }
-            }
-            .labelsHidden()
-            .fixedSize()
-            .disabled(!filtersEnabled)
+                .labelsHidden()
+                .fixedSize()
 
-            TextField("Filter by node (name, short name or !hex)", text: $searchText)
-                .textFieldStyle(.roundedBorder)
-                .frame(minWidth: 140, maxWidth: 220)
+                Picker("Type", selection: $typeFilter) {
+                    Text("All types").tag(RequestEchoType?.none)
+                    ForEach(RequestEchoType.allCases) { type in
+                        Text(verbatim: "\(type.emoji) \(type.displayName)").tag(RequestEchoType?.some(type))
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
                 .disabled(!filtersEnabled)
+
+                TextField("Filter by node (name, short name or !hex)", text: $searchText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minWidth: 140, maxWidth: 220)
+                    .disabled(!filtersEnabled)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -276,6 +281,7 @@ enum RequestEchoTab: String, CaseIterable, Identifiable {
     case journal
     case statistics
     case radar
+    case scope
 
     var id: String { rawValue }
 
@@ -284,6 +290,7 @@ enum RequestEchoTab: String, CaseIterable, Identifiable {
         case .journal: return String(localized: "📜 Journal")
         case .statistics: return String(localized: "📊 Statistics")
         case .radar: return String(localized: "📡 Radar")
+        case .scope: return String(localized: "🗺️ Situation map")
         }
     }
 }

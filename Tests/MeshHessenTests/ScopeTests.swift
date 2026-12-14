@@ -1,4 +1,6 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
 
 @testable import MeshHessen
@@ -266,5 +268,288 @@ struct ScopePhosphorTests {
         let mapped = map(striped(background: 255, line: 0))
         // Row 10 is a line; (50, 10) lies 40 px out, beyond 0.8 r.
         #expect(pixel(mapped, 50, 10)[1] < rgba(5)[1])
+    }
+}
+
+@Suite("Scope live logic")
+struct ScopeLogicTests {
+    private func observation(
+        from: UInt32 = scopePeer,
+        to: UInt32,
+        port: Meshtastic_PortNum,
+        wantResponse: Bool = false,
+        requestId: UInt32 = 0,
+        route: [UInt32]? = nil,
+        routeBack: [UInt32]? = nil
+    ) -> PacketObservation {
+        PacketObservation(
+            fromId: from, toId: to, portnum: port, hops: 1, viaMqtt: false, timestamp: Date(),
+            packetId: 1, wantResponse: wantResponse, requestId: requestId, route: route, routeBack: routeBack
+        )
+    }
+
+    @Test("Requests and text DMs to us play the sonar ping")
+    func sonarPing() {
+        let request = observation(to: scopeMe, port: .positionApp, wantResponse: true)
+        #expect(ScopeLogic.reaction(for: request, myNodeId: scopeMe, receiverLocated: false) == .sonarPing)
+        let dm = observation(to: scopeMe, port: .textMessageApp)
+        #expect(ScopeLogic.reaction(for: dm, myNodeId: scopeMe, receiverLocated: false) == .sonarPing)
+        let admin = observation(to: scopeMe, port: .adminApp)
+        #expect(ScopeLogic.reaction(for: admin, myNodeId: scopeMe, receiverLocated: false) == .sonarPing)
+    }
+
+    @Test("Other unicasts to us ring in once")
+    func ringIn() {
+        let reply = observation(to: scopeMe, port: .positionApp, requestId: 9)
+        #expect(ScopeLogic.reaction(for: reply, myNodeId: scopeMe, receiverLocated: true) == .ringIn)
+        let routing = observation(to: scopeMe, port: .routingApp)
+        #expect(ScopeLogic.reaction(for: routing, myNodeId: scopeMe, receiverLocated: false) == .ringIn)
+    }
+
+    @Test("Overheard unicasts ring towards a located receiver, else pulse")
+    func overheard() {
+        let overheard = observation(to: scopeR1, port: .nodeinfoApp, wantResponse: true)
+        #expect(ScopeLogic.reaction(for: overheard, myNodeId: scopeMe, receiverLocated: true) == .ringBetween(to: scopeR1))
+        #expect(ScopeLogic.reaction(for: overheard, myNodeId: scopeMe, receiverLocated: false) == .pulse)
+        let broadcast = observation(to: PacketObservation.broadcast, port: .textMessageApp)
+        #expect(ScopeLogic.reaction(for: broadcast, myNodeId: scopeMe, receiverLocated: true) == .pulse)
+    }
+
+    @Test("Traceroute request path: origin, relays so far, destination")
+    func tracerouteRequestLegs() {
+        let request = observation(to: scopeMe, port: .tracerouteApp, wantResponse: true, route: [scopeR1, scopeR2])
+        #expect(ScopeLogic.tracerouteLegs(for: request) == [
+            ScopePathLegSpec(nodeIds: [scopePeer, scopeR1, scopeR2, scopeMe], dashed: false),
+        ])
+        let broadcast = observation(to: PacketObservation.broadcast, port: .tracerouteApp, route: [scopeR1])
+        #expect(ScopeLogic.tracerouteLegs(for: broadcast) == [
+            ScopePathLegSpec(nodeIds: [scopePeer, scopeR1], dashed: false),
+        ])
+    }
+
+    @Test("Traceroute reply: forward leg, then the dashed way back")
+    func tracerouteReplyLegs() {
+        let reply = observation(
+            from: scopePeer, to: scopeMe, port: .tracerouteApp, requestId: 5, route: [scopeR1], routeBack: [scopeR2]
+        )
+        #expect(ScopeLogic.tracerouteLegs(for: reply) == [
+            ScopePathLegSpec(nodeIds: [scopeMe, scopeR1, scopePeer], dashed: false),
+            ScopePathLegSpec(nodeIds: [scopePeer, scopeR2, scopeMe], dashed: true),
+        ])
+        #expect(ScopeLogic.tracerouteLegs(for: observation(to: scopeMe, port: .textMessageApp)).isEmpty)
+    }
+
+    @Test("Paths draw in at ~300 px/s within 0.7…3 s")
+    func pathDuration() {
+        #expect(ScopeLogic.pathDuration(length: 10) == 0.7)
+        #expect(abs(ScopeLogic.pathDuration(length: 500) - 1.65) < 1e-9)
+        #expect(ScopeLogic.pathDuration(length: 5_000) == 3)
+    }
+
+    @Test("Items fade over the last third of their life")
+    func fade() {
+        #expect(ScopeLogic.fadeOpacity(remaining: 0, ttl: 45) == nil)
+        #expect(ScopeLogic.fadeOpacity(remaining: 30, ttl: 45) == 1)
+        #expect(abs((ScopeLogic.fadeOpacity(remaining: 7.875, ttl: 45) ?? 0) - 0.5) < 1e-9)   // window 15.75 s
+        #expect(ScopeLogic.fadeOpacity(remaining: 0.1, ttl: 45) == 0.08)
+    }
+
+    @Test("Blip labels: hop suffix, router overlay and stations beyond the rim")
+    func labels() {
+        #expect(ScopeLogic.blipLabel(shortName: "ABC", routerLabelled: false, outside: false, distanceKm: 10, hops: 2) == "ABC ↪2")
+        #expect(ScopeLogic.blipLabel(shortName: "ABC", routerLabelled: false, outside: false, distanceKm: 10, hops: 0) == "ABC")
+        #expect(ScopeLogic.blipLabel(shortName: "ABC", routerLabelled: true, outside: false, distanceKm: 10, hops: 3) == "↪3")
+        #expect(ScopeLogic.blipLabel(shortName: "ABC", routerLabelled: true, outside: false, distanceKm: 10, hops: nil).isEmpty)
+        #expect(ScopeLogic.blipLabel(shortName: "ABC", routerLabelled: false, outside: true, distanceKm: 130.4, hops: 1)
+            == "ABC · 130 km (outside)")
+    }
+
+    @Test("Scope radius leaves room for the north mark")
+    func radius() {
+        #expect(ScopeLogic.scopeRadius(for: CGSize(width: 600, height: 400)) == 182)
+        #expect(ScopeLogic.scopeRadius(for: CGSize(width: 70, height: 400)) == nil)
+    }
+
+    @Test("Only router, router-client, repeater and router-late are scope routers")
+    func scopeRouterRoles() {
+        #expect(NodeInfo.isScopeRouterRole(.router))
+        #expect(NodeInfo.isScopeRouterRole(.routerClient))
+        #expect(NodeInfo.isScopeRouterRole(.repeater))
+        #expect(NodeInfo.isScopeRouterRole(.routerLate))
+        #expect(!NodeInfo.isScopeRouterRole(.clientBase))
+        #expect(!NodeInfo.isScopeRouterRole(.client))
+
+        let node = NodeInfo(id: 1, nodeId: "!00000001", shortName: "R", longName: "Router")
+        node.role = String(describing: Meshtastic_Config.DeviceConfig.Role.routerLate)
+        #expect(node.isScopeRouter)
+        node.role = String(describing: Meshtastic_Config.DeviceConfig.Role.clientBase)
+        #expect(!node.isScopeRouter)
+        #expect(node.isInfrastructure == false)   // set by the protocol service, not derived
+    }
+}
+
+@Suite("Scope scene")
+struct ScopeSceneTests {
+    private let projection = ScopeProjection(
+        centerLat: 50.11, centerLon: 8.68, radiusKm: 76, radiusPx: 250, centerX: 300, centerY: 300, maxUpscale: 2
+    )
+    private let positions: [UInt32: (lat: Double, lon: Double)] = [
+        scopePeer: (50.2, 8.7),
+        scopeR1: (50.0, 8.6),
+    ]
+
+    private func ingest(_ scene: inout ScopeScene, _ observation: PacketObservation, now: Date) {
+        scene.ingest(
+            observation, myNodeId: scopeMe, projection: projection, ttl: 45, now: now,
+            position: { positions[$0] }, name: { (String(format: "%04x", $0 & 0xFFFF), "Node") }
+        )
+    }
+
+    private func observation(from: UInt32, to: UInt32, port: Meshtastic_PortNum, route: [UInt32]? = nil) -> PacketObservation {
+        PacketObservation(
+            fromId: from, toId: to, portnum: port, hops: 0, viaMqtt: false, timestamp: Date(),
+            packetId: 1, wantResponse: false, requestId: 0, route: route, routeBack: nil
+        )
+    }
+
+    @Test("A located sender gets a blip; hearing it again extends its life")
+    func blipExtends() {
+        var scene = ScopeScene()
+        let start = Date(timeIntervalSince1970: 1_000)
+        ingest(&scene, observation(from: scopePeer, to: PacketObservation.broadcast, port: .textMessageApp), now: start)
+        #expect(scene.blips.count == 1)
+        #expect(scene.effects.count == 1)
+        ingest(&scene, observation(from: scopePeer, to: PacketObservation.broadcast, port: .textMessageApp),
+               now: start.addingTimeInterval(30))
+        #expect(scene.blips.count == 1)
+        #expect(scene.blips[scopePeer]?.expires == start.addingTimeInterval(75))
+
+        scene.age(now: start.addingTimeInterval(50))
+        #expect(scene.blips.count == 1)
+        #expect(scene.effects.isEmpty)
+        scene.age(now: start.addingTimeInterval(76))
+        #expect(scene.blips.isEmpty)
+    }
+
+    @Test("A sender without position is counted, its traceroute still drawn")
+    func unplacedTraceroute() {
+        var scene = ScopeScene()
+        let now = Date()
+        // Unknown sender → R1 (located) → us (the centre).
+        ingest(&scene, observation(from: 0x0BAD, to: scopeMe, port: .tracerouteApp, route: [scopeR1]), now: now)
+        #expect(scene.unplaced == 1)
+        #expect(scene.blips.isEmpty)
+        #expect(scene.paths.count == 1)
+        let leg = scene.paths[0].legs[0]
+        #expect(leg.nodeIds == [scopeR1, scopeMe])
+        #expect(leg.points.last == CGPoint(x: 300, y: 300))
+        #expect(scene.animatingUntil > now)
+    }
+}
+
+@Suite("Scope base map")
+struct ScopeBaseMapTests {
+    /// 256 × 256 PNG: top half white, bottom half black.
+    private func topWhiteTile() throws -> Data {
+        let side = 256
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        for y in 0..<side {
+            let value: UInt8 = y < side / 2 ? 255 : 0
+            for x in 0..<side {
+                let i = (y * side + x) * 4
+                pixels[i] = value; pixels[i + 1] = value; pixels[i + 2] = value; pixels[i + 3] = 255
+            }
+        }
+        let image = try #require(ScopePhosphor.cgImage(rgba: pixels, width: side, height: side))
+        let data = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        return data as Data
+    }
+
+    private func luminance(_ raw: ScopeRawMap, _ x: Int, _ y: Int) -> UInt8 {
+        raw.rgba[(y * raw.width + x) * 4 + 1]
+    }
+
+    @Test("The composite keeps tiles upright (north at the top)")
+    func compositeOrientation() throws {
+        // The centre tile drawn at the scope's scale; sample just above and below its middle.
+        let projection = ScopeProjection(
+            centerLat: 50.11, centerLon: 8.68, radiusKm: 76, radiusPx: 250, centerX: 300, centerY: 300, maxUpscale: 2
+        )
+        let world = ScopeProjection.worldPixel(lat: 50.11, lon: 8.68, zoom: projection.zoom)
+        let tileX = Int(world.x / 256)
+        let tileY = Int(world.y / 256)
+        let raw = try #require(ScopeTileCompositor.composite(
+            tiles: [ScopeTile(x: tileX, y: tileY, data: try topWhiteTile())],
+            projection: projection, width: 600, height: 600
+        ))
+        let rect = projection.tileRect(tileX: tileX, tileY: tileY)
+        let midX = Int(rect.x + rect.size / 2)
+        let upper = Int(rect.y + rect.size * 0.25)
+        let lower = Int(rect.y + rect.size * 0.75)
+        try #require((0..<600).contains(upper) && (0..<600).contains(lower) && (0..<600).contains(midX))
+        #expect(luminance(raw, midX, upper) > 200)
+        #expect(luminance(raw, midX, lower) < 50)
+    }
+
+    @Test("Tiles load through CachingTileOverlay outside a map view")
+    func fetchThroughOverlay() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ScopeTiles-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let package = root.appendingPathComponent("package", isDirectory: true)
+        let projection = ScopeProjection(
+            centerLat: 50.11, centerLon: 8.68, radiusKm: 76, radiusPx: 250, centerX: 300, centerY: 300, maxUpscale: 2
+        )
+        let world = ScopeProjection.worldPixel(lat: 50.11, lon: 8.68, zoom: projection.zoom)
+        let tileX = Int(world.x / 256)
+        let tileY = Int(world.y / 256)
+        let source = MapTileSource.osm
+        let file = package
+            .appendingPathComponent("tiles/\(source.rawValue)/\(projection.zoom)/\(tileX)", isDirectory: true)
+            .appendingPathComponent("\(tileY).\(source.fileExtension)")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let tileData = try topWhiteTile()
+        try tileData.write(to: file)
+
+        let configuration = MapTileOverlayConfiguration(
+            descriptor: MapTileSourceDescriptor(source: source, urlTemplate: "https://tile.invalid/{z}/{x}/{y}.png"),
+            liveCacheDirectory: root.appendingPathComponent("cache", isDirectory: true),
+            offlinePackageDirectories: [package],
+            offlineOnly: true
+        )
+        let tiles = await ScopeTileFetcher.fetch(configuration: configuration, projection: projection)
+        #expect(tiles.count == 1)
+        #expect(tiles.first?.x == tileX && tiles.first?.y == tileY)
+        #expect(tiles.first?.data == tileData)
+    }
+}
+
+@Suite("Scope settings")
+struct ScopeSettingsTests {
+    @Test("Defaults match Windows and stored values are clamped on read")
+    func defaultsAndClamping() throws {
+        let suite = "ScopeSettingsTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let settings = SettingsService(defaults: defaults)
+        #expect(settings.funkEchoScopeTtl == 45)
+        #expect(settings.funkEchoScopeBrightness == 25)
+        #expect(settings.funkEchoScopeRouters)
+
+        settings.funkEchoScopeTtl = 55
+        settings.funkEchoScopeBrightness = 70
+        settings.funkEchoScopeRouters = false
+        let reloaded = SettingsService(defaults: defaults)
+        #expect(reloaded.funkEchoScopeTtl == 55)
+        #expect(reloaded.funkEchoScopeBrightness == 70)
+        #expect(!reloaded.funkEchoScopeRouters)
+
+        defaults.set(5, forKey: "funkEchoScopeTtl")
+        defaults.set(500, forKey: "funkEchoScopeBrightness")
+        #expect(reloaded.funkEchoScopeTtl == 30)
+        #expect(reloaded.funkEchoScopeBrightness == 100)
     }
 }

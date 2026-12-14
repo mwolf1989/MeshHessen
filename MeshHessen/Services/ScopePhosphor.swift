@@ -1,4 +1,7 @@
+import CoreGraphics
 import Foundation
+import ImageIO
+import MapKit
 
 /// Phosphor-green mapping of the situation map's tile composite (port of the Windows client's
 /// `MapToPhosphor`). Pure and allocation-light so it can run off the main actor; the raw
@@ -103,5 +106,149 @@ enum ScopePhosphor {
             }
         }
         return output
+    }
+}
+
+// MARK: - Base map pipeline
+
+/// Tile composite of the scope before the phosphor mapping (kept for the brightness slider).
+struct ScopeRawMap: Sendable {
+    let generation: UUID
+    /// RGBA, premultiplied, row 0 = top.
+    let rgba: [UInt8]
+    let width: Int
+    let height: Int
+    let centerX: Double
+    let centerY: Double
+    let radius: Double
+}
+
+extension ScopePhosphor {
+    /// Phosphor image of a raw composite at the given brightness.
+    nonisolated static func image(from raw: ScopeRawMap, brightnessPercent: Int) -> CGImage? {
+        let mapped = map(
+            rgba: raw.rgba, width: raw.width, height: raw.height,
+            centerX: raw.centerX, centerY: raw.centerY, radius: raw.radius,
+            brightnessPercent: brightnessPercent
+        )
+        return cgImage(rgba: mapped, width: raw.width, height: raw.height)
+    }
+
+    nonisolated static func cgImage(rgba: [UInt8], width: Int, height: Int) -> CGImage? {
+        guard let provider = CGDataProvider(data: Data(rgba) as CFData) else { return nil }
+        return CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        )
+    }
+}
+
+/// One fetched OSM tile (XYZ, y = 0 at the north edge).
+struct ScopeTile: Sendable {
+    let x: Int
+    let y: Int
+    let data: Data
+}
+
+/// Fetches the tiles covering the scope through `CachingTileOverlay` — offline packages, then
+/// the tile cache, then the network — so the scope never bypasses the map's cache.
+enum ScopeTileFetcher {
+    nonisolated static func fetch(
+        configuration: MapTileOverlayConfiguration,
+        projection: ScopeProjection
+    ) async -> [ScopeTile] {
+        let overlay = CachingTileOverlay(configuration: configuration)
+        let range = projection.tileRange()
+        let zoom = projection.zoom
+        return await withTaskGroup(of: ScopeTile?.self) { group in
+            for x in range.x0...range.x1 {
+                for y in range.y0...range.y1 {
+                    group.addTask {
+                        guard !Task.isCancelled,
+                              let data = await loadTile(overlay, x: x, y: y, zoom: zoom),
+                              !data.isEmpty
+                        else { return nil }
+                        return ScopeTile(x: x, y: y, data: data)
+                    }
+                }
+            }
+            var tiles: [ScopeTile] = []
+            for await tile in group {
+                if let tile { tiles.append(tile) }
+            }
+            return tiles
+        }
+    }
+
+    /// One tile; nil when it is not available (offline, missing or failed).
+    nonisolated static func loadTile(_ overlay: CachingTileOverlay, x: Int, y: Int, zoom: Int) async -> Data? {
+        await withCheckedContinuation { continuation in
+            let path = MKTileOverlayPath(x: x, y: y, z: zoom, contentScaleFactor: 1)
+            overlay.loadTile(at: path) { data, _ in
+                // The overlay's network callback holds it only weakly: keep it alive until here.
+                withExtendedLifetime(overlay) {
+                    continuation.resume(returning: data)
+                }
+            }
+        }
+    }
+}
+
+/// Draws fetched tiles at scope scale into an RGBA composite (nearest-neighbour, black background).
+enum ScopeTileCompositor {
+    nonisolated static func composite(
+        tiles: [ScopeTile],
+        projection: ScopeProjection,
+        width: Int,
+        height: Int
+    ) -> ScopeRawMap? {
+        guard width > 0, height > 0 else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(
+                data: buffer.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.interpolationQuality = .none   // blocky enlargement = the pixel look
+            context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            for tile in tiles {
+                guard let source = CGImageSourceCreateWithData(tile.data as CFData, nil),
+                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+                else { continue }
+                let rect = projection.tileRect(tileX: tile.x, tileY: tile.y)
+                let side = rect.size + 0.5
+                // CGContext is y-up while the scope is y-down: row 0 of the buffer is the top.
+                context.draw(
+                    image,
+                    in: CGRect(x: rect.x, y: Double(height) - rect.y - side, width: side, height: side)
+                )
+            }
+            return true
+        }
+        guard drawn else { return nil }
+        return ScopeRawMap(
+            generation: UUID(),
+            rgba: pixels,
+            width: width,
+            height: height,
+            centerX: projection.centerX,
+            centerY: projection.centerY,
+            radius: projection.radiusPx
+        )
     }
 }
