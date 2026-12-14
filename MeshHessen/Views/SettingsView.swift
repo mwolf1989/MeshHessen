@@ -248,6 +248,8 @@ private struct ConnectionSettingsPane: View {
     var body: some View {
         Form {
             Section("Last Used Connection") {
+                Toggle("Connect to the last used device at launch", isOn: $settings.autoConnectOnStart)
+
                 Picker("Transport", selection: $settings.lastConnectionType) {
                     ForEach(ConnectionType.allCases) { type in
                         Text(type.localizedName).tag(type)

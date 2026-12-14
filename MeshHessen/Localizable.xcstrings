@@ -26256,6 +26256,26 @@
           }
         }
       }
+    },
+    "Connect to the last used device at launch" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Start mit dem zuletzt genutzten Gerät verbinden"
+          }
+        }
+      }
+    },
+    "Connecting automatically to %@…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinde automatisch mit %@…"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

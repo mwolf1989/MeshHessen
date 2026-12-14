@@ -158,4 +158,87 @@ struct ConnectionUXTests {
         #expect(MeshtasticServiceBrowser.displayName(txt: ["id": "!a1b2c3d4", "pio_env": "heltec-v3"]) == "!a1b2c3d4")
         #expect(MeshtasticServiceBrowser.displayName(txt: [:]) == "")
     }
+
+    // MARK: - Auto-connect at launch
+
+    private func autoConnectSettings(_ defaults: UserDefaults) -> SettingsService {
+        let settings = SettingsService(defaults: defaults)
+        settings.autoConnectOnStart = true
+        return settings
+    }
+
+    @Test("Auto-connect is off by default and with the setting off")
+    func autoConnectOff() throws {
+        try withSuite("AutoOff") { defaults in
+            let settings = SettingsService(defaults: defaults)
+            #expect(!settings.autoConnectOnStart)
+            settings.lastConnectionType = .tcp
+            settings.lastTcpHost = "10.0.0.5"
+            #expect(AppCoordinator.autoConnectTarget(settings: settings, availablePorts: []) == nil)
+        }
+    }
+
+    @Test("Serial auto-connect needs the last port to be present")
+    func autoConnectSerial() throws {
+        try withSuite("AutoSerial") { defaults in
+            let settings = autoConnectSettings(defaults)
+            settings.lastConnectionType = .serial
+            settings.lastComPort = "/dev/cu.usbserial-1"
+            #expect(AppCoordinator.autoConnectTarget(settings: settings, availablePorts: ["/dev/cu.other"]) == nil)
+
+            let target = try #require(
+                AppCoordinator.autoConnectTarget(settings: settings, availablePorts: ["/dev/cu.usbserial-1"])
+            )
+            #expect(target.0 == .serial)
+            guard case .serial(let port, _) = target.1 else {
+                Issue.record("expected serial parameters")
+                return
+            }
+            #expect(port == "/dev/cu.usbserial-1")
+        }
+    }
+
+    @Test("Bluetooth auto-connect needs a stored peripheral identifier")
+    func autoConnectBluetooth() throws {
+        try withSuite("AutoBle") { defaults in
+            let settings = autoConnectSettings(defaults)
+            settings.lastConnectionType = .bluetooth
+            settings.lastBluetoothDeviceName = "Meshtastic_1a2b"
+            #expect(AppCoordinator.autoConnectTarget(settings: settings, availablePorts: []) == nil)
+
+            let identifier = UUID().uuidString
+            settings.lastBluetoothDeviceIdentifier = identifier
+            let target = try #require(AppCoordinator.autoConnectTarget(settings: settings, availablePorts: []))
+            #expect(target.0 == .bluetooth)
+            guard case .bluetooth(let address, let name) = target.1 else {
+                Issue.record("expected Bluetooth parameters")
+                return
+            }
+            #expect(address == identifier)
+            #expect(name == "Meshtastic_1a2b")
+        }
+    }
+
+    @Test("TCP auto-connect uses the last used address, not a favourite")
+    func autoConnectTcp() throws {
+        try withSuite("AutoTcp") { defaults in
+            let settings = autoConnectSettings(defaults)
+            settings.lastConnectionType = .tcp
+            settings.lastTcpHost = "10.0.0.5"
+            settings.lastTcpPort = 4404
+            settings.tcpFavoriteHosts = [TcpEndpoint(host: "10.0.0.1", port: 4403, name: "Aaa first by name")]
+
+            let target = try #require(AppCoordinator.autoConnectTarget(settings: settings, availablePorts: []))
+            #expect(target.0 == .tcp)
+            guard case .tcp(let host, let port) = target.1 else {
+                Issue.record("expected TCP parameters")
+                return
+            }
+            #expect(host == "10.0.0.5")
+            #expect(port == 4404)
+
+            settings.lastTcpHost = "  "
+            #expect(AppCoordinator.autoConnectTarget(settings: settings, availablePorts: []) == nil)
+        }
+    }
 }

@@ -452,6 +452,26 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
         }
     }
 
+    /// True once the central is powered on, false after `timeout`. A scan started before that
+    /// silently does nothing.
+    func waitUntilPoweredOn(timeout: Duration) async -> Bool {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while true {
+            if await centralState() == .poweredOn { return true }
+            if clock.now >= deadline { return false }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    private func centralState() async -> CBManagerState {
+        await withCheckedContinuation { cont in
+            bluetoothQueue.async { [weak self] in
+                cont.resume(returning: self?.centralManager.state ?? .unknown)
+            }
+        }
+    }
+
     // MARK: - Private
 
     private func startConnectTimeout() {

@@ -240,6 +240,9 @@ struct MainView: View {
         .task {
             updateAvailability = await UpdateChecker.shared.checkForUpdate()
         }
+        .task {
+            await coordinator.autoConnectIfEnabled()
+        }
     }
 
     // MARK: - Tab Content
@@ -522,6 +525,13 @@ struct MainView: View {
     private var statusText: String {
         if appState.connectionState.isConnected && !appState.protocolReady {
             return appState.protocolStatusMessage ?? String(localized: "Connected (initializing…)")
+        }
+        switch appState.connectionState {
+        case .connecting, .disconnected:
+            // "Connecting automatically to …" (auto-connect at launch)
+            if let message = appState.protocolStatusMessage { return message }
+        case .connected, .reconnecting, .error:
+            break
         }
         return appState.connectionState.displayText
     }

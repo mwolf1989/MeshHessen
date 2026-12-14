@@ -351,6 +351,19 @@ final class SettingsService {
         tcpRecentHosts = recent
     }
 
+    /// Connect to the last used device when the app starts (Windows `AutoConnectOnStart`).
+    var autoConnectOnStart: Bool {
+        get {
+            access(keyPath: \.autoConnectOnStart)
+            return defaults.bool(forKey: "autoConnectOnStart")
+        }
+        set {
+            withMutation(keyPath: \.autoConnectOnStart) {
+                defaults.set(newValue, forKey: "autoConnectOnStart")
+            }
+        }
+    }
+
     private static func loadEndpoints(from defaults: UserDefaults, key: String) -> [TcpEndpoint] {
         guard let data = defaults.data(forKey: key) else { return [] }
         do {
