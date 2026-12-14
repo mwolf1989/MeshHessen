@@ -85,7 +85,7 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (one-line reason) | REJECTED 
 - **Core Data**: only 035 and 039 add a model version (both on the message entity); the one merged second renumbers to current + 1. 031, 037, 038 and 040 need none (037's identity store is a `node_identity` table in telemetry.db).
 - **Protos**: 030 adds no new proto file; 039 copies `storeforward.proto` into `Proto/` (needs a `membershipExceptions` entry in `project.pbxproj`).
 - **Merge hotspots**: `MeshtasticProtocolService.swift` (nearly all), `handleRoutingPacket` (033, 034), `MainView.swift` (033, 036, 043, 044), node context menus (038, 040, 041), map neighbour lines (040, 041), `Localizable.xcstrings` (all — append conflicts as before).
-- **Open decision before 032 runs**: Windows stops auto-reconnect after 15 attempts (~7 min); the Mac retries forever today. 032 adopts the Windows limit — confirm or drop that part.
+- **Decided (maintainer, 2026-12-14)**: 032 adopts the Windows reconnect limit — give up after 15 attempts (~7 min) instead of retrying forever.
 
 ### Findings considered and not planned (second audit)
 
