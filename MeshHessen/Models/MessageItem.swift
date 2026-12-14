@@ -261,6 +261,9 @@ struct MessageItem: Identifiable, Sendable {
     /// messages, placeholders and rows stored before the flag existed.
     var isPki: Bool? = nil
 
+    /// 🔏 The radio verified the sender's XEdDSA signature (firmware 2.8, `xeddsa_signed`).
+    var isSigned: Bool = false
+
     /// Whether the 🔑 action can do something: an encrypted placeholder with ciphertext.
     var canRetryDecrypt: Bool { isEncrypted && cipher?.isEmpty == false }
 

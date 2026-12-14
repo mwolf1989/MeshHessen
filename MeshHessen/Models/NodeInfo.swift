@@ -171,6 +171,9 @@ final class NodeInfo: Identifiable {
     /// Firmware 2.8 NodeDB flag: heard directly by our radio on the current
     /// LoRa slot. `nil` = unknown (older firmware or not from a device snapshot).
     var heardOnCurrentLora: Bool?
+    /// 🔏 The node signs its packets (XEdDSA): from the NodeDB flag or a verified
+    /// signed packet. In memory only; once set it stays set for the session.
+    var signsPackets: Bool = false
 
     // Direct RF metadata. Relay and MQTT packets must not overwrite these values.
     var hopsAway: Int?

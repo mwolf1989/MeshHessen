@@ -905,6 +905,10 @@ final class MeshCoreDataStore {
             if let isPki = message.isPki {
                 messageObject.setValue(isPki, forKey: "isPki")
             }
+            // Markers only ever turn on: an unmarked copy never clears them.
+            if message.isSigned {
+                messageObject.setValue(true, forKey: "isSigned")
+            }
 
             let persistedReactions = Self.decodeReactions(messageObject.value(forKey: "reactionsData") as? Data)
             let mergedReactions = Self.mergingReactions(persistedReactions, with: message.reactionsByEmoji)
@@ -1347,7 +1351,8 @@ final class MeshCoreDataStore {
             receivedRssi: receivedRssi,
             reactionsByEmoji: Self.decodeReactions(object.value(forKey: "reactionsData") as? Data),
             cipher: object.value(forKey: "cipher") as? Data,
-            isPki: (object.value(forKey: "isPki") as? NSNumber)?.boolValue
+            isPki: (object.value(forKey: "isPki") as? NSNumber)?.boolValue,
+            isSigned: object.value(forKey: "isSigned") as? Bool ?? false
         )
         let isDirect = object.value(forKey: "isDirect") as? Bool ?? false
         return isDirect ? message : message.normalizingUnknownChannel()

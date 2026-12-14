@@ -853,6 +853,8 @@ final class MeshtasticProtocolService {
         if packet.from != 0 && packet.from != myNodeId, let senderNode = appState?.node(forId: packet.from) {
             senderNode.hopsAway = hopCount
             senderNode.viaMqtt = packet.viaMqtt
+            // Verified by the radio (firmware 2.8); a signer stays one.
+            if packet.xeddsaSigned { senderNode.signsPackets = true }
             markHeard(senderNode, at: heardAt)
             noteLinkEvidence(senderNode, heardOnRadio: heardOnRadio, viaMqtt: packet.viaMqtt,
                              hopCount: hopCount, at: heardAt)
@@ -1146,7 +1148,9 @@ final class MeshtasticProtocolService {
             receivedSnr: packet.viaMqtt || packet.rxSnr == 0 ? nil : packet.rxSnr,
             receivedRssi: packet.viaMqtt || packet.rxRssi == 0 ? nil : Int(packet.rxRssi),
             // A decoded echo of our own DM leaves the send-time guess alone (nil does not merge).
-            isPki: isDirectMessage && packet.from != myNodeId ? packet.pkiEncrypted : nil
+            isPki: isDirectMessage && packet.from != myNodeId ? packet.pkiEncrypted : nil,
+            // The radio checked the XEdDSA signature against the sender's key (firmware 2.8).
+            isSigned: packet.xeddsaSigned
         )
 
         if SettingsService.shared.debugMessages {
@@ -2021,6 +2025,7 @@ final class MeshtasticProtocolService {
         node.isIgnored = info.isIgnored
         node.isKeyManuallyVerified = info.isKeyManuallyVerified
         node.isOwnNode = info.num == myNodeId
+        node.signsPackets = info.hasXeddsaSigned_p
         if FirmwareCapabilities.supportsV28(appState?.myNodeInfo?.firmwareVersion) {
             node.heardOnCurrentLora = info.heardOnCurrentLora
         }

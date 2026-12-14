@@ -265,6 +265,87 @@ struct PersistenceTests {
         #expect(channelMessage.isPki == nil)
     }
 
+    @Test("isSigned survives persistence; an unsigned copy does not clear it")
+    @MainActor
+    func packetMarkersRoundTrip() async throws {
+        let (store, _) = makeStore()
+        var signed = sampleMessage(packetId: 1001)
+        signed.isSigned = true
+        store.upsertMessage(signed, isDirect: false, partnerNodeId: nil)
+        store.upsertMessage(sampleMessage(packetId: 1002), isDirect: false, partnerNodeId: nil)
+        // A later unsigned copy of the signed message keeps the marker.
+        store.upsertMessage(sampleMessage(packetId: 1001), isDirect: false, partnerNodeId: nil)
+        try await Task.sleep(for: .milliseconds(200))
+
+        let state = AppState()
+        _ = store.hydrate(appState: state)
+        let messages = try #require(state.channelMessages[0])
+        #expect(messages.first { $0.packetId == 1001 }?.isSigned == true)
+        #expect(messages.first { $0.packetId == 1002 }?.isSigned == false)
+    }
+
+    @Test("A version 6 store migrates and its messages read back unmarked")
+    func version6StoreMigration() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MeshHessenMigrationTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let oldURL = directory.appendingPathComponent("v6.sqlite")
+        let migratedURL = directory.appendingPathComponent("v7.sqlite")
+        let oldModel = TestModelFactory.makeVersion6Model()
+        let currentModel = TestModelFactory.makeModel()
+        let markers = ["isSigned"]
+        for marker in markers {
+            #expect(oldModel.entitiesByName["MHMessageEntity"]?.attributesByName[marker] == nil)
+            #expect(currentModel.entitiesByName["MHMessageEntity"]?.attributesByName[marker] != nil)
+        }
+        #expect(oldModel.entitiesByName["MHMessageEntity"]?.attributesByName["isPki"] != nil)
+
+        let oldContainer = NSPersistentContainer(name: "MeshHessenV6", managedObjectModel: oldModel)
+        let oldDescription = NSPersistentStoreDescription(url: oldURL)
+        oldDescription.type = NSSQLiteStoreType
+        oldContainer.persistentStoreDescriptions = [oldDescription]
+        try await loadPersistentStores(for: oldContainer)
+
+        let stored = NSEntityDescription.insertNewObject(forEntityName: "MHMessageEntity", into: oldContainer.viewContext)
+        stored.setValue(UUID(), forKey: "messageUUID")
+        stored.setValue("packet:66:56:channel:0", forKey: "persistenceKey")
+        stored.setValue(Int64(56), forKey: "packetId")
+        stored.setValue(Int64(66), forKey: "fromId")
+        stored.setValue(Int64(0xFFFF_FFFF), forKey: "toId")
+        stored.setValue(Date(), forKey: "createdAt")
+        stored.setValue("vor den Markern", forKey: "messageText")
+        try oldContainer.viewContext.save()
+        let oldStore = try #require(oldContainer.persistentStoreCoordinator.persistentStores.first)
+        try oldContainer.persistentStoreCoordinator.remove(oldStore)
+
+        let mapping = try NSMappingModel.inferredMappingModel(forSourceModel: oldModel, destinationModel: currentModel)
+        let migrationManager = NSMigrationManager(sourceModel: oldModel, destinationModel: currentModel)
+        try migrationManager.migrateStore(
+            from: oldURL,
+            sourceType: NSSQLiteStoreType,
+            options: nil,
+            with: mapping,
+            toDestinationURL: migratedURL,
+            destinationType: NSSQLiteStoreType,
+            destinationOptions: nil
+        )
+
+        let currentContainer = NSPersistentContainer(name: "MeshHessenV7", managedObjectModel: currentModel)
+        let currentDescription = NSPersistentStoreDescription(url: migratedURL)
+        currentDescription.type = NSSQLiteStoreType
+        currentContainer.persistentStoreDescriptions = [currentDescription]
+        try await loadPersistentStores(for: currentContainer)
+
+        let request = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
+        let migrated = try #require(currentContainer.viewContext.fetch(request).first)
+        #expect(migrated.value(forKey: "messageText") as? String == "vor den Markern")
+        for marker in markers {
+            #expect((migrated.value(forKey: marker) as? Bool ?? false) == false)
+        }
+    }
+
     @Test("A version 5 store migrates and its messages read back with isPki unknown")
     func version5StoreMigration() async throws {
         let directory = FileManager.default.temporaryDirectory

@@ -451,6 +451,8 @@ final class AppState {
         if let receivedSnr = incoming.receivedSnr { merged.receivedSnr = receivedSnr }
         if let receivedRssi = incoming.receivedRssi { merged.receivedRssi = receivedRssi }
         if let isPki = incoming.isPki { merged.isPki = isPki }
+        // A verified signature is never taken back by an unsigned copy.
+        if incoming.isSigned { merged.isSigned = true }
 
         if incoming.deliveryState != .none {
             merged.deliveryState = incoming.deliveryState
@@ -525,6 +527,9 @@ final class AppState {
                 }
                 existing.publicKey = info.publicKey
             }
+            // A signer stays one: a signed packet seen live is not forgotten because
+            // a later NodeDB row has not caught up yet (Windows `MergeNode`).
+            if info.signsPackets { existing.signsPackets = true }
             if refreshNodeDatabaseFlags {
                 existing.isFavorite = info.isFavorite
                 existing.isIgnored = info.isIgnored
@@ -772,6 +777,8 @@ final class AppState {
         copy.viaMqtt = node.viaMqtt
         copy.publicKey = node.publicKey
         copy.heardOnCurrentLora = node.heardOnCurrentLora
+        // The signer flag follows the key holder, which kept its key.
+        copy.signsPackets = node.signsPackets
         copy.hopsAway = node.hopsAway
         copy.lastDirectHeard = node.lastDirectHeard
         // Plan 040 link memory is ours and follows the node; `isIgnored` and
@@ -834,6 +841,7 @@ final class AppState {
         if target.powerMetrics.isEmpty { target.powerMetrics = old.powerMetrics }
         if target.status.isEmpty { target.status = old.status }
         if target.publicKey.isEmpty { target.publicKey = old.publicKey }
+        if old.signsPackets { target.signsPackets = true }
         if target.colorHex.isEmpty { target.colorHex = old.colorHex }
         if target.note.isEmpty { target.note = old.note }
         if old.isPinned { target.isPinned = true }

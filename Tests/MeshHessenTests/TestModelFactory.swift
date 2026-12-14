@@ -24,9 +24,17 @@ enum TestModelFactory {
         return model
     }
 
+    /// Schema version 6, before the packet markers `isSigned` and `isAutomated`.
+    static func makeVersion6Model() -> NSManagedObjectModel {
+        let model = makeModel()
+        let version7Properties: Set<String> = ["isSigned", "isAutomated"]
+        model.entitiesByName["MHMessageEntity"]?.properties.removeAll { version7Properties.contains($0.name) }
+        return model
+    }
+
     /// Schema version 5, before the DM encryption flag `isPki`.
     static func makeVersion5Model() -> NSManagedObjectModel {
-        let model = makeModel()
+        let model = makeVersion6Model()
         model.entitiesByName["MHMessageEntity"]?.properties.removeAll { $0.name == "isPki" }
         return model
     }
@@ -142,6 +150,7 @@ enum TestModelFactory {
             binary("reactionsData"),
             binary("cipher"),
             bool("isPki"),
+            bool("isSigned", defaultValue: false),
         ]
         e.uniquenessConstraints = [["persistenceKey"]]
         return e
