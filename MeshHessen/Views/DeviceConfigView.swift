@@ -1631,7 +1631,7 @@ private struct SecurityConfigurationForm: View {
                         Text(value.displayLabel).tag(value)
                     }
                 }
-                Text("Strict hides nodes running older firmware. Enforcement is done by the device (firmware 2.8+).")
+                Text("Decides whether the device signs its own packets (XEdDSA) and which received ones it accepts (requires firmware 2.8). Compatible never signs. Balanced and Strict sign broadcasts as well as node info and position; the signature costs 64 bytes, and a message too long for it goes out unsigned. Balanced still accepts unsigned packets, but no longer takes an unsigned name or role change from a node that has signed before. Strict drops unsigned packets – except PKI direct messages, AEAD channels, acknowledgements, traceroutes and key verification. A verifiably wrong signature is dropped in every mode. Recommendation: Compatible while relays with firmware older than 2.8 are on the mesh – they strip signatures when relaying.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

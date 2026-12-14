@@ -84,6 +84,17 @@ struct Firmware28FeatureTests {
         }
     }
 
+    @Test("Signature policy labels describe signing as well as accepting")
+    func signaturePolicyLabelsDescribeSigning() {
+        typealias Policy = Meshtastic_Config.SecurityConfig.PacketSignaturePolicy
+        for policy in [Policy.compatible, .balanced, .strict] {
+            #expect(!policy.displayLabel.isEmpty)
+        }
+        #expect(Policy.compatible.displayLabel.contains("do not sign"))
+        #expect(Policy.balanced.displayLabel.contains("sign own broadcasts"))
+        #expect(Policy.strict.displayLabel.contains("drop unsigned"))
+    }
+
     // MARK: - Heard on current LoRa
 
     @Test("heardOnCurrentLora only changes through NodeDB snapshots")
