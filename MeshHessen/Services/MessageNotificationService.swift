@@ -159,7 +159,8 @@ final class MessageNotificationService {
         }
     }
 
-    private nonisolated static func isAuthorized(_ center: UNUserNotificationCenter) async -> Bool {
+    /// Also used by `DeviceNoticeCenter` for device notices.
+    nonisolated static func isAuthorized(_ center: UNUserNotificationCenter) async -> Bool {
         let settings = await center.notificationSettings()
         switch settings.authorizationStatus {
         case .authorized, .provisional:

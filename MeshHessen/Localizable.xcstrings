@@ -24486,6 +24486,986 @@
           }
         }
       }
+    },
+    "Notice from the device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meldung vom Gerät"
+          }
+        }
+      }
+    },
+    "Location sharing disabled" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standortfreigabe aus"
+          }
+        }
+      }
+    },
+    "The position was not sent: location sharing is disabled on this channel." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Position wurde nicht gesendet: Auf diesem Kanal ist die Standortfreigabe abgeschaltet."
+          }
+        }
+      }
+    },
+    "Traceroute rate limited" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traceroute gebremst"
+          }
+        }
+      }
+    },
+    "The device allows only one traceroute every 30 seconds." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Gerät erlaubt nur einen Traceroute alle 30 Sekunden."
+          }
+        }
+      }
+    },
+    "Broadcast traceroute rejected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Broadcast-Traceroute abgelehnt"
+          }
+        }
+      }
+    },
+    "A multi-hop traceroute to all nodes is not allowed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Traceroute über mehrere Hops an alle Nodes ist nicht erlaubt."
+          }
+        }
+      }
+    },
+    "Duty cycle limit reached" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sendezeit-Limit erreicht"
+          }
+        }
+      }
+    },
+    "The duty cycle limit is exceeded. The device sends again once airtime is available." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Duty-Cycle-Limit ist überschritten. Das Gerät sendet erst wieder, wenn Sendezeit frei ist."
+          }
+        }
+      }
+    },
+    "Position sent, device sleeping" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position gesendet, Gerät schläft"
+          }
+        }
+      }
+    },
+    "The tracker sent its position and sleeps until the next broadcast." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Tracker hat seine Position gesendet und schläft bis zur nächsten Aussendung."
+          }
+        }
+      }
+    },
+    "Telemetry sent, device sleeping" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telemetrie gesendet, Gerät schläft"
+          }
+        }
+      }
+    },
+    "The sensor sent its telemetry and sleeps until the next interval." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Sensor hat seine Telemetrie gesendet und schläft bis zum nächsten Intervall."
+          }
+        }
+      }
+    },
+    "Key verification: security number" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüsselprüfung: Sicherheitsnummer"
+          }
+        }
+      }
+    },
+    "Give this security number to the person verifying your key." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib diese Sicherheitsnummer der Person, die deinen Schlüssel prüft."
+          }
+        }
+      }
+    },
+    "Key verification: enter the number" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüsselprüfung: Nummer eingeben"
+          }
+        }
+      }
+    },
+    "The other node shows a security number that has to be entered now." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der andere Node zeigt eine Sicherheitsnummer an, die jetzt eingegeben werden muss."
+          }
+        }
+      }
+    },
+    "Confirm key verification (incoming)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüsselprüfung bestätigen (eingehend)"
+          }
+        }
+      }
+    },
+    "Compare the verification code with the other node's to finish the key verification." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergleiche den Prüfcode mit dem des anderen Nodes, um die Schlüsselprüfung abzuschließen."
+          }
+        }
+      }
+    },
+    "Confirm key verification (outgoing)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüsselprüfung bestätigen (ausgehend)"
+          }
+        }
+      }
+    },
+    "Key verification unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüsselprüfung nicht verfügbar"
+          }
+        }
+      }
+    },
+    "There is no key verification in licensed (ham) mode." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im lizenzierten Betrieb (Amateurfunk) gibt es keine Schlüsselprüfung."
+          }
+        }
+      }
+    },
+    "Public key duplicated" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Public Key doppelt vergeben"
+          }
+        }
+      }
+    },
+    "Another device is transmitting with your public key. Your key may be compromised – consider generating a new one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein anderes Gerät sendet mit deinem Public Key. Dein Schlüssel könnte kompromittiert sein – erzeuge am besten einen neuen."
+          }
+        }
+      }
+    },
+    "Compromised keys replaced" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsichere Schlüssel ersetzt"
+          }
+        }
+      }
+    },
+    "Compromised keys were detected at boot and regenerated." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Start wurden kompromittierte Schlüssel erkannt und neu erzeugt."
+          }
+        }
+      }
+    },
+    "Low-entropy key rejected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsicherer Schlüssel abgelehnt"
+          }
+        }
+      }
+    },
+    "That key is known to be insecure and was not restored. The device generated a new key, which changed the node number." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Schlüssel ist als unsicher bekannt und wurde nicht übernommen. Das Gerät hat einen neuen Schlüssel erzeugt, dadurch hat sich die Node-Nummer geändert."
+          }
+        }
+      }
+    },
+    "Licensed mode active" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lizenzierter Betrieb aktiv"
+          }
+        }
+      }
+    },
+    "The admin channel and the encryption of all channels were removed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Admin-Kanal und die Verschlüsselung aller Kanäle wurden entfernt."
+          }
+        }
+      }
+    },
+    "Node identity will change" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node-Identität ändert sich"
+          }
+        }
+      }
+    },
+    "Signed transmission in licensed mode needs an identity key. Once it is generated, this node's identity (node number) changes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signiertes Senden im lizenzierten Betrieb braucht einen Identitätsschlüssel. Nach dem Erzeugen ändert sich die Identität (Node-Nummer) dieses Nodes."
+          }
+        }
+      }
+    },
+    "Node identity changed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node-Identität geändert"
+          }
+        }
+      }
+    },
+    "A new identity key was generated for signed transmission. This node's identity (node number) has changed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für das signierte Senden wurde ein neuer Identitätsschlüssel erzeugt. Die Identität (Node-Nummer) dieses Nodes hat sich geändert."
+          }
+        }
+      }
+    },
+    "Protected node limit reached" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grenze geschützter Nodes erreicht"
+          }
+        }
+      }
+    },
+    "The node could not be marked as favourite or ignored: the device has no protected slots left." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Node konnte nicht als Favorit oder als ignoriert markiert werden: Das Gerät hat keine geschützten Plätze mehr frei."
+          }
+        }
+      }
+    },
+    "Rebroadcast mode changed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiterleitungsmodus geändert"
+          }
+        }
+      }
+    },
+    "Rebroadcast mode NONE is not allowed for a router role – it was set to ALL." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für eine Router-Rolle ist der Weiterleitungsmodus NONE nicht erlaubt – er wurde auf ALL gesetzt."
+          }
+        }
+      }
+    },
+    "Signature policy unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signatur-Richtlinie nicht verfügbar"
+          }
+        }
+      }
+    },
+    "This firmware build cannot apply the chosen signature policy; it was set to Compatible." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Firmware kann die gewählte Signatur-Richtlinie nicht; sie wurde auf Kompatibel gesetzt."
+          }
+        }
+      }
+    },
+    "Admin key required" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Admin-Schlüssel fehlt"
+          }
+        }
+      }
+    },
+    "Managed mode needs at least one admin key, so it was left disabled." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Managed Mode braucht mindestens einen Admin-Schlüssel und blieb deshalb aus."
+          }
+        }
+      }
+    },
+    "Position precision reduced" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Positionsgenauigkeit reduziert"
+          }
+        }
+      }
+    },
+    "A precise position is not allowed on a public channel – the precision was reduced." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf einem öffentlichen Kanal ist die genaue Position nicht erlaubt – die Genauigkeit wurde verringert."
+          }
+        }
+      }
+    },
+    "Channel has no encryption" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanal ohne Verschlüsselung"
+          }
+        }
+      }
+    },
+    "A channel has a blank key (no encryption) instead of the default key." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Kanal hat einen leeren Schlüssel (keine Verschlüsselung) statt des Standardschlüssels."
+          }
+        }
+      }
+    },
+    "Channel name looks mistyped" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanalname sieht vertippt aus"
+          }
+        }
+      }
+    },
+    "A channel name resembles the name of a modem preset. Type the preset name exactly." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Kanalname ähnelt dem Namen eines Modem-Presets. Den Preset-Namen exakt eintippen."
+          }
+        }
+      }
+    },
+    "Clear the mistyped channel name" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertippten Kanalnamen leeren"
+          }
+        }
+      }
+    },
+    "A channel name resembles the name of a modem preset. Clear the name and the preset name applies automatically." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Kanalname ähnelt dem Namen eines Modem-Presets. Den Namen leeren, dann gilt der Preset-Name automatisch."
+          }
+        }
+      }
+    },
+    "Preset channel with its own key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preset-Kanal mit eigenem Schlüssel"
+          }
+        }
+      }
+    },
+    "A channel matches a modem preset but does not use the default key. Nodes with the default key cannot read it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Kanal entspricht einem Modem-Preset, nutzt aber nicht den Standardschlüssel. Nodes mit dem Standardschlüssel können ihn nicht lesen."
+          }
+        }
+      }
+    },
+    "Channel name matches the old preset" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanalname passt zum alten Preset"
+          }
+        }
+      }
+    },
+    "A channel name matches the previous modem preset. Rename it if it should follow the new preset." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Kanalname entspricht dem vorherigen Modem-Preset. Umbenennen, falls er dem neuen Preset folgen soll."
+          }
+        }
+      }
+    },
+    "Channel name does not follow the preset" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanalname folgt dem Preset nicht"
+          }
+        }
+      }
+    },
+    "A channel name matches the new modem preset but is not updated automatically. Clear the name to fix it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Kanalname entspricht dem neuen Modem-Preset, wird aber nicht automatisch angepasst. Den Namen leeren, um das zu beheben."
+          }
+        }
+      }
+    },
+    "Channel name issues" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auffällige Kanalnamen"
+          }
+        }
+      }
+    },
+    "There may be name issues on one or more channels." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei einem oder mehreren Kanälen gibt es möglicherweise Probleme mit dem Namen."
+          }
+        }
+      }
+    },
+    "Channel key issues" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auffällige Kanalschlüssel"
+          }
+        }
+      }
+    },
+    "There may be key issues on one or more channels." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei einem oder mehreren Kanälen gibt es möglicherweise Probleme mit dem Schlüssel."
+          }
+        }
+      }
+    },
+    "Channel name and key issues" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auffällige Kanalnamen und Kanalschlüssel"
+          }
+        }
+      }
+    },
+    "There may be name and key issues on one or more channels." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei einem oder mehreren Kanälen gibt es möglicherweise Probleme mit Name und Schlüssel."
+          }
+        }
+      }
+    },
+    "Region not recognized" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Region nicht erkannt"
+          }
+        }
+      }
+    },
+    "The LoRa region code is unknown." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der LoRa-Regionscode ist unbekannt."
+          }
+        }
+      }
+    },
+    "Region requires a licence" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Region nur mit Lizenz"
+          }
+        }
+      }
+    },
+    "This LoRa region requires licensed mode." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese LoRa-Region setzt den lizenzierten Betrieb voraus."
+          }
+        }
+      }
+    },
+    "Region not supported by the radio" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Region vom Funkmodul nicht unterstützt"
+          }
+        }
+      }
+    },
+    "This LoRa region needs a frequency band the radio module does not support." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese LoRa-Region braucht ein Frequenzband, das das Funkmodul nicht beherrscht."
+          }
+        }
+      }
+    },
+    "Region changed for the preset" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Region für das Preset gewechselt"
+          }
+        }
+      }
+    },
+    "The selected modem preset moved the node to a compatible sibling region." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das gewählte Modem-Preset hat den Node in eine passende Schwester-Region verschoben."
+          }
+        }
+      }
+    },
+    "Preset invalid for the region" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preset passt nicht zur Region"
+          }
+        }
+      }
+    },
+    "The modem preset is not allowed in this region." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Modem-Preset ist in dieser Region nicht zulässig."
+          }
+        }
+      }
+    },
+    "Bandwidth too wide for the region" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bandbreite zu groß für die Region"
+          }
+        }
+      }
+    },
+    "The requested bandwidth is wider than the region allows." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die gewünschte Bandbreite ist breiter, als die Region erlaubt."
+          }
+        }
+      }
+    },
+    "Frequency slot invalid" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frequenz-Slot ungültig"
+          }
+        }
+      }
+    },
+    "The frequency slot is out of range for this region." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Frequenz-Slot liegt außerhalb des Bereichs dieser Region."
+          }
+        }
+      }
+    },
+    "Serial setting rejected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serial-Einstellung abgelehnt"
+          }
+        }
+      }
+    },
+    "The console port can only be taken over in the output modes NMEA, CalTopo or MS Config." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Konsolen-Schnittstelle lässt sich nur in den Ausgabe-Modi NMEA, CalTopo oder MS Config übernehmen."
+          }
+        }
+      }
+    },
+    "MQTT server unreachable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MQTT-Server nicht erreichbar"
+          }
+        }
+      }
+    },
+    "The MQTT server could not be reached. The settings were saved anyway – check address and credentials." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der MQTT-Server war nicht erreichbar. Die Einstellungen wurden trotzdem gespeichert – Adresse und Zugangsdaten prüfen."
+          }
+        }
+      }
+    },
+    "MQTT proxy required" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MQTT-Proxy nötig"
+          }
+        }
+      }
+    },
+    "A node without its own network connection needs \"MQTT proxy to client\"." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Node ohne eigene Netzwerkverbindung braucht die Einstellung „MQTT über die App (Proxy)“."
+          }
+        }
+      }
+    },
+    "Invalid MQTT port" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MQTT-Port ungültig"
+          }
+        }
+      }
+    },
+    "The address of the default MQTT server must not contain a port." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Adresse des Standard-MQTT-Servers darf keinen Port enthalten."
+          }
+        }
+      }
+    },
+    "OTA refused: invalid hash" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OTA abgelehnt: Prüfsumme ungültig"
+          }
+        }
+      }
+    },
+    "The update cannot start because the firmware hash that was passed is invalid." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Update kann nicht starten, weil die übergebene Firmware-Prüfsumme ungültig ist."
+          }
+        }
+      }
+    },
+    "OTA refused: loader partition missing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OTA abgelehnt: Loader-Partition fehlt"
+          }
+        }
+      }
+    },
+    "No OTA loader partition was found on the device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf dem Gerät wurde keine OTA-Loader-Partition gefunden."
+          }
+        }
+      }
+    },
+    "OTA refused: invalid loader" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OTA abgelehnt: Loader ungültig"
+          }
+        }
+      }
+    },
+    "The device has no valid OTA loader." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Gerät hat keinen gültigen OTA-Loader."
+          }
+        }
+      }
+    },
+    "OTA method not supported" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OTA-Weg nicht unterstützt"
+          }
+        }
+      }
+    },
+    "The OTA loader does not support the requested transfer method." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der OTA-Loader beherrscht den gewünschten Übertragungsweg nicht."
+          }
+        }
+      }
+    },
+    "Rebooting into the OTA loader" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neustart in den OTA-Loader"
+          }
+        }
+      }
+    },
+    "The device restarts and waits for the update." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Gerät startet neu und wartet auf das Update."
+          }
+        }
+      }
+    },
+    "OTA: partition switch failed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OTA: Partitionswechsel fehlgeschlagen"
+          }
+        }
+      }
+    },
+    "The device could not switch to the OTA partition." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Gerät konnte nicht auf die OTA-Partition umschalten."
+          }
+        }
+      }
+    },
+    "Unsigned name change ignored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsignierte Namensänderung ignoriert"
+          }
+        }
+      }
+    },
+    "An unsigned packet tried to change the name or role of a known node and was ignored because of your signature policy. Remove the node to accept its unsigned details again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein unsigniertes Paket wollte Namen oder Rolle eines bekannten Nodes ändern und wurde wegen deiner Signatur-Richtlinie ignoriert. Den Node löschen, um seine unsignierten Angaben wieder anzunehmen."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

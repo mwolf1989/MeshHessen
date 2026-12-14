@@ -417,16 +417,16 @@ struct RefusedRequestTests {
 
     @Test("A newer notice is not cleared by an older notice's timer")
     func transientNoticeTimer() async throws {
-        let state = AppState()
-        state.showTransientNotice(TransientNotice(title: "old", text: ""), for: .milliseconds(50))
-        let newer = TransientNotice(title: "new", text: "")
-        state.showTransientNotice(newer, for: .seconds(30))
+        let notices = DeviceNoticeCenter()
+        notices.show(severity: .warning, title: "old", text: "", duration: .milliseconds(50))
+        notices.show(severity: .warning, title: "new", text: "", duration: .seconds(30))
+        let newer = try #require(notices.current)
         try await Task.sleep(for: .milliseconds(200))
-        #expect(state.transientNotice?.id == newer.id)
+        #expect(notices.current?.id == newer.id)
 
-        state.showTransientNotice(TransientNotice(title: "short", text: ""), for: .milliseconds(50))
+        notices.show(severity: .warning, title: "short", text: "", duration: .milliseconds(50))
         try await Task.sleep(for: .milliseconds(300))
-        #expect(state.transientNotice == nil)
+        #expect(notices.current == nil)
     }
 }
 
