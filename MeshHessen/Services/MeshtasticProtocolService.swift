@@ -1546,56 +1546,31 @@ final class MeshtasticProtocolService {
             )
             onRequestRefused?(refused.dest, refused.kind, routingError)
         }
-        let storageContext: MessageStorageContext? = {
-            if packet.from != 0 && packet.from != myNodeId {
-                return .directMessage(partnerNodeId: packet.from)
-            }
-            guard let message = appState?.findMessageByPacketId(data.requestID) else {
-                let channelIndex = resolvedChannelIndex(for: packet.channel)
-                return channelIndex >= 0 ? .channel(channelIndex) : nil
-            }
-            if message.isDirect {
-                let partnerNodeId = message.fromId == myNodeId ? message.toId : message.fromId
-                return .directMessage(partnerNodeId: partnerNodeId)
-            }
-            return .channel(message.channelIndex)
-        }()
-
-        // For DMs (unicast): ignore the local ACK from our own node — only
-        // mark as acknowledged when the actual destination node responds.
-        // The firmware sends a local routing ACK when it accepts the ToRadio
-        // packet, but that doesn't mean the recipient received it.
-        // For broadcasts/channel messages: accept the local ACK since no
-        // destination node will send a separate ACK.
-        let isFromSelf = packet.from == myNodeId
-        if isFromSelf && routingError == .none {
-            let isDirect = appState?.findMessageByPacketId(data.requestID, context: storageContext)?.isDirect ?? false
-            if isDirect {
-                AppLogger.shared.log(
-                    "[ACK] Local ACK for requestId=\(data.requestID) (ignoring — waiting for destination ACK)",
-                    debug: SettingsService.shared.debugMessages
-                )
-                return
-            }
-            // Broadcast: fall through — accept local ACK as delivery confirmation
+        // Only our own message counts (packet ids are not unique across senders);
+        // its conversation comes from the message, not from who answered.
+        let ownMessage = appState?.findOwnMessage(packetId: data.requestID, myNodeId: myNodeId)
+        let storageContext: MessageStorageContext? = ownMessage.map { message in
+            message.isDirect ? .directMessage(partnerNodeId: message.toId) : .channel(message.channelIndex)
         }
-
-        let deliveryState: MessageDeliveryState
-        if routingError == .none {
-            deliveryState = .acknowledged
-        } else {
-            deliveryState = .failed(routingError.display)
-        }
-
-        appState?.updateDeliveryState(
+        // Who answered decides: the addressee is a receipt, our own node's implicit
+        // ACK (a relay repeated the packet) means forwarded (Android/Windows rules).
+        let event = DeliveryEvent(
+            fromId: packet.from,
+            error: routingError,
+            relayNode: packet.relayNode,
+            bearer: RelayBearer(packet.transportMechanism)
+        )
+        appState?.applyDelivery(
             requestId: data.requestID,
-            state: deliveryState,
+            event: event,
+            myNodeId: myNodeId,
             context: storageContext,
             ackProof: Self.ackProof(from: packet.ackProofStatus)
         )
         coreDataStore?.updateDeliveryState(
             requestId: data.requestID,
-            state: deliveryState,
+            event: event,
+            myNodeId: myNodeId,
             storageContext: storageContext
         )
 
@@ -1605,12 +1580,15 @@ final class MeshtasticProtocolService {
 
         if routingError == .none {
             AppLogger.shared.log(
-                "[ACK] Routing ACK for requestId=\(data.requestID) from \(String(format: "!%08x", packet.from))",
+                "[ACK] Routing ACK for requestId=\(data.requestID) from \(String(format: "!%08x", packet.from))"
+                    + (packet.relayNode != 0 ? String(format: " (relay …%02x)", packet.relayNode) : "")
+                    + (event.bearer != .unknown ? " via \(event.bearer)" : ""),
                 debug: SettingsService.shared.debugMessages
             )
         } else {
             AppLogger.shared.log(
-                "[ACK] Routing NACK for requestId=\(data.requestID): \(routingError.display) (canRetry=\(routingError.canRetry))",
+                "[ACK] Routing NACK for requestId=\(data.requestID) from \(String(format: "!%08x", packet.from)): "
+                    + "\(routingError.wireName) (canRetry=\(routingError.canRetry))",
                 debug: SettingsService.shared.debugMessages
             )
         }

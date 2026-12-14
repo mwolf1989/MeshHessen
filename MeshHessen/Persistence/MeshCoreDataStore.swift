@@ -761,6 +761,45 @@ final class MeshCoreDataStore {
         }
     }
 
+    /// Applies a routing ACK/NAK to our own stored message with the same rules as
+    /// `MessageItem.applyDelivery` (receipt test against the row's `toId`).
+    func updateDeliveryState(
+        requestId: UInt32,
+        event: DeliveryEvent,
+        myNodeId: UInt32,
+        storageContext: MessageStorageContext? = nil
+    ) {
+        guard requestId != 0, isMessageHistoryEnabled() else { return }
+
+        let context = persistenceController.newBackgroundContext()
+        context.perform {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
+            request.fetchLimit = 1
+            let own = NSPredicate(format: "packetId == %lld AND fromId == %lld", Int64(requestId), Int64(myNodeId))
+            switch storageContext {
+            case .channel(let channelIndex):
+                request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+                    own, NSPredicate(format: "isDirect == NO AND channelIndex == %d", channelIndex),
+                ])
+            case .directMessage(let partnerNodeId):
+                request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+                    own, NSPredicate(format: "isDirect == YES AND partnerNodeId == %lld", Int64(partnerNodeId)),
+                ])
+            case nil:
+                request.predicate = own
+            }
+
+            guard let object = try? context.fetch(request).first,
+                  var message = Self.makeMessage(from: object),
+                  message.applyDelivery(event, myNodeId: myNodeId)
+            else { return }
+            object.setValue(Self.deliveryStateString(from: message.deliveryState), forKey: "deliveryState")
+            object.setValue(Self.deliveryErrorString(from: message.deliveryState), forKey: "deliveryError")
+
+            self.save(context: context, label: "delivery")
+        }
+    }
+
     private func upsertConversation(
         in context: NSManagedObjectContext,
         partnerNodeId: UInt32,
@@ -796,6 +835,7 @@ final class MeshCoreDataStore {
         switch state {
         case .none: return "none"
         case .pending: return "pending"
+        case .forwarded: return "forwarded"
         case .acknowledged: return "acknowledged"
         case .failed: return "failed"
         }
@@ -1047,6 +1087,8 @@ final class MeshCoreDataStore {
         switch value {
         case "pending":
             return .pending
+        case "forwarded":
+            return .forwarded
         case "acknowledged":
             return .acknowledged
         case "failed":

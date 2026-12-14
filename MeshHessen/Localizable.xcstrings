@@ -24396,6 +24396,66 @@
           }
         }
       }
+    },
+    "✓✓ Forwarded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "✓✓ Weitergeleitet"
+          }
+        }
+      }
+    },
+    "Forwarded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weitergeleitet"
+          }
+        }
+      }
+    },
+    "Relayed – another node has passed the message on, the recipient has not confirmed yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weitergeleitet – ein anderer Node hat die Nachricht weitergegeben, der Empfänger hat noch nicht bestätigt"
+          }
+        }
+      }
+    },
+    "heard on the air" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "per Funk gehört"
+          }
+        }
+      }
+    },
+    "only heard via MQTT, the radio keeps retrying" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nur über MQTT gehört, die Funk-Wiederholungen laufen weiter"
+          }
+        }
+      }
+    },
+    "only heard via the local network (UDP), the radio keeps retrying" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nur über das lokale Netz (UDP) gehört, die Funk-Wiederholungen laufen weiter"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

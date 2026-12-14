@@ -42,6 +42,8 @@ struct MessageSearchField: View {
 struct DeliveryStateLabel: View {
     let state: MessageDeliveryState
     var ackProof: AckProof = .absent
+    var relayNode: UInt32 = 0
+    var relayBearer: RelayBearer = .unknown
 
     var body: some View {
         switch state {
@@ -51,6 +53,14 @@ struct DeliveryStateLabel: View {
             Text("Warte auf ACK…")
                 .font(.caption2)
                 .foregroundStyle(.orange)
+        case .forwarded:
+            let help = Self.forwardedHelp(relayNode: relayNode, bearer: relayBearer)
+            Text("✓✓ Forwarded")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .help(help)
+                .accessibilityLabel("Forwarded")
+                .accessibilityValue(help)
         case .acknowledged:
             HStack(spacing: 3) {
                 Text("Zugestellt")
@@ -63,6 +73,28 @@ struct DeliveryStateLabel: View {
                 .font(.caption2)
                 .foregroundStyle(.red)
         }
+    }
+}
+
+extension DeliveryStateLabel {
+    /// Tooltip of a forwarded message: what it means, the relay's id byte and
+    /// how its copy was heard (Windows `StatusTooltip` for `Relayed`).
+    static func forwardedHelp(relayNode: UInt32, bearer: RelayBearer) -> String {
+        var text = String(localized: "Relayed – another node has passed the message on, the recipient has not confirmed yet")
+        if relayNode != 0 {
+            text += String(format: " (…%02x)", relayNode & 0xFF)
+        }
+        switch bearer {
+        case .lora:
+            text += " · " + String(localized: "heard on the air")
+        case .mqtt:
+            text += " · " + String(localized: "only heard via MQTT, the radio keeps retrying")
+        case .udp:
+            text += " · " + String(localized: "only heard via the local network (UDP), the radio keeps retrying")
+        case .unknown:
+            break
+        }
+        return text
     }
 }
 
@@ -339,7 +371,12 @@ struct MessageBubbleView: View {
 
             if isMine {
                 HStack(spacing: 6) {
-                    DeliveryStateLabel(state: message.deliveryState, ackProof: message.ackProof)
+                    DeliveryStateLabel(
+                        state: message.deliveryState,
+                        ackProof: message.ackProof,
+                        relayNode: message.relayNode,
+                        relayBearer: message.relayBearer
+                    )
                     if case .failed = message.deliveryState, let onRetry {
                         Button("Erneut senden", action: onRetry)
                             .buttonStyle(.link)

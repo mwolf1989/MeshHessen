@@ -377,6 +377,51 @@ final class AppState {
         }
     }
 
+    /// Our own message with this packet id (packet ids are not unique across senders).
+    func findOwnMessage(packetId: UInt32, myNodeId: UInt32) -> MessageItem? {
+        if let message = allMessages.first(where: { $0.packetId == packetId && $0.fromId == myNodeId }) {
+            return message
+        }
+        for conversation in dmConversations.values {
+            if let message = conversation.messages.first(where: { $0.packetId == packetId && $0.fromId == myNodeId }) {
+                return message
+            }
+        }
+        return nil
+    }
+
+    /// Applies a routing ACK/NAK to our own message in every in-memory copy
+    /// (`MessageItem.applyDelivery`), keeping the `mergedAckProof` rule.
+    func applyDelivery(
+        requestId: UInt32,
+        event: DeliveryEvent,
+        myNodeId: UInt32,
+        context: MessageStorageContext? = nil,
+        ackProof: AckProof = .absent
+    ) {
+        let proofState: MessageDeliveryState = event.isAck ? .acknowledged : .none
+        func apply(_ message: inout MessageItem) {
+            message.applyDelivery(event, myNodeId: myNodeId)
+            message.ackProof = Self.mergedAckProof(message.ackProof, incoming: ackProof, state: proofState)
+        }
+        let isOwn: (MessageItem) -> Bool = { $0.packetId == requestId && $0.fromId == myNodeId }
+
+        if let allIdx = allMessages.firstIndex(where: {
+            isOwn($0) && (context == nil || context == .channel($0.channelIndex))
+        }) {
+            apply(&allMessages[allIdx])
+            let channelIndex = allMessages[allIdx].channelIndex
+            if let channelMessageIndex = channelMessages[channelIndex]?.firstIndex(where: isOwn) {
+                apply(&channelMessages[channelIndex]![channelMessageIndex])
+            }
+        }
+
+        for key in dmConversations.keys where context == nil || context == .directMessage(partnerNodeId: key) {
+            guard let msgIndex = dmConversations[key]?.messages.firstIndex(where: isOwn) else { continue }
+            apply(&dmConversations[key]!.messages[msgIndex])
+        }
+    }
+
     /// Only an acknowledgement carries a proof verdict, and an absent verdict
     /// from a duplicate ACK never erases a verdict already recorded.
     static func mergedAckProof(_ current: AckProof, incoming: AckProof, state: MessageDeliveryState) -> AckProof {
