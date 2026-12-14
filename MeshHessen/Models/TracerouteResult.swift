@@ -22,6 +22,10 @@ struct TracerouteResult: Identifiable, Codable, Equatable, Sendable {
     let targetName: String
     let hops: [TracerouteHop]
     var responseTime: Date?
+    /// Return leg after the target: relays of `route_back`, then our own node with the
+    /// SNR our radio measured on the reply. `nil` for results stored before the return
+    /// leg was recorded, empty when the reply carried no return leg.
+    var returnHops: [TracerouteHop]?
 
     /// The best available timestamp for history filtering and presentation.
     var receivedAt: Date {
@@ -58,7 +62,8 @@ struct TracerouteResult: Identifiable, Codable, Equatable, Sendable {
         targetNodeId: UInt32,
         targetName: String,
         hops: [TracerouteHop] = [],
-        responseTime: Date? = nil
+        responseTime: Date? = nil,
+        returnHops: [TracerouteHop]? = nil
     ) {
         self.id = id
         self.requestId = requestId
@@ -70,6 +75,7 @@ struct TracerouteResult: Identifiable, Codable, Equatable, Sendable {
         self.targetName = targetName
         self.hops = hops
         self.responseTime = responseTime
+        self.returnHops = returnHops
     }
 
     /// Returns the distance from this hop to the following hop, if both positions are known.
@@ -161,6 +167,61 @@ struct TracerouteHop: Identifiable, Codable, Equatable, Sendable {
             + cos(latitude1) * cos(latitude2)
             * sin(longitudeDelta / 2) * sin(longitudeDelta / 2)
         return earthRadius * 2 * atan2(sqrt(a), sqrt(1 - a))
+    }
+}
+
+// MARK: - Legs
+
+/// One node on a traceroute leg with the raw SNR (dB × 4) of the link into it; `nil` = not reported.
+struct TracerouteLink: Equatable, Sendable {
+    let nodeId: UInt32
+    let encodedSnr: Int32?
+}
+
+/// Both legs of a traceroute as the firmware fills `RouteDiscovery`: towards the destination
+/// every relay appends its id and the SNR it heard the previous hop with, the destination only
+/// its SNR; on the way back the same happens in `route_back` / `snr_back`, and our own node
+/// appends the SNR it heard the last hop with. So `snrTowards[i]` belongs to `route[i]` (last
+/// entry: the destination) and `snrBack[i]` to `routeBack[i]` (last entry: us). Windows
+/// `TraceroutePath`.
+enum TraceroutePath {
+    /// Us → relays → destination.
+    nonisolated static func forward(
+        source: UInt32,
+        destination: UInt32,
+        route: [UInt32],
+        snrTowards: [Int32]
+    ) -> [TracerouteLink] {
+        leg(from: source, to: destination, relays: route, snrs: snrTowards)
+    }
+
+    /// Destination → relays → us. Empty when the reply carries no return leg at all (very old
+    /// firmware); with return relays but no SNRs (pre-2.3 firmware) the hops carry no values.
+    nonisolated static func back(
+        source: UInt32,
+        destination: UInt32,
+        routeBack: [UInt32],
+        snrBack: [Int32]
+    ) -> [TracerouteLink] {
+        guard !routeBack.isEmpty || !snrBack.isEmpty else { return [] }
+        return leg(from: destination, to: source, relays: routeBack, snrs: snrBack)
+    }
+
+    private nonisolated static func leg(
+        from start: UInt32,
+        to end: UInt32,
+        relays: [UInt32],
+        snrs: [Int32]
+    ) -> [TracerouteLink] {
+        var links = [TracerouteLink(nodeId: start, encodedSnr: nil)]
+        for (index, relay) in relays.enumerated() {
+            links.append(TracerouteLink(nodeId: relay, encodedSnr: snrs.indices.contains(index) ? snrs[index] : nil))
+        }
+        links.append(TracerouteLink(
+            nodeId: end,
+            encodedSnr: snrs.count > relays.count ? snrs[relays.count] : nil
+        ))
+        return links
     }
 }
 
@@ -590,17 +651,10 @@ final class TracerouteStore: @unchecked Sendable {
         let nodes = saveData.nodes.reduce(into: [UInt32: WindowsTracerouteNode]()) { result, node in
             result[node.nodeId] = node
         }
-        let hops = route.enumerated().map { index, nodeId in
+        func windowsHop(_ nodeId: UInt32, snr: Float?, idPrefix: String, index: Int) -> TracerouteHop {
             let node = nodes[nodeId]
-            let encodedSnr = result.snrTowards.indices.contains(index) ? result.snrTowards[index] : Int.min
-            let snr: Float?
-            if encodedSnr < Int(Int32.min) || encodedSnr > Int(Int32.max) {
-                snr = nil
-            } else {
-                snr = TracerouteHop.decodedSNR(Int32(encodedSnr))
-            }
             return TracerouteHop(
-                id: stableUUID("windows-hop-\(result.requestId)-\(nodeId)-\(index)-\(result.receivedAt.timeIntervalSince1970)"),
+                id: stableUUID("\(idPrefix)-\(result.requestId)-\(nodeId)-\(index)-\(result.receivedAt.timeIntervalSince1970)"),
                 nodeId: nodeId,
                 nodeName: nodeId == TracerouteHop.unknownNodeId
                     ? String(localized: "Unknown intermediate hop")
@@ -610,6 +664,34 @@ final class TracerouteStore: @unchecked Sendable {
                 longitude: node?.longitude,
                 viaMqtt: result.isViaMqtt
             )
+        }
+        let hops = route.enumerated().map { index, nodeId in
+            let encodedSnr = result.snrTowards.indices.contains(index) ? result.snrTowards[index] : Int.min
+            return windowsHop(nodeId, snr: TracerouteHop.decodedSNR(int32(encodedSnr)), idPrefix: "windows-hop", index: index)
+        }
+        // Return leg (Windows writes `SnrBack` since #85): relays, then the source node.
+        let backLinks = TraceroutePath.back(
+            source: result.sourceNodeId,
+            destination: result.destinationNodeId,
+            routeBack: result.routeBack,
+            snrBack: (result.snrBack ?? []).map { int32($0) ?? Int32(Int8.min) }
+        )
+        var returnHops: [TracerouteHop] = []
+        for (index, link) in backLinks.enumerated().dropFirst() {
+            let snr = TracerouteHop.decodedSNR(link.encodedSnr)
+            if index == backLinks.count - 1 {
+                let source = nodes[link.nodeId]
+                returnHops.append(TracerouteHop(
+                    id: stableUUID("windows-back-\(result.requestId)-\(link.nodeId)-\(index)-\(result.receivedAt.timeIntervalSince1970)"),
+                    nodeId: link.nodeId,
+                    nodeName: String(localized: "Me (source)"),
+                    snr: snr,
+                    latitude: source?.latitude,
+                    longitude: source?.longitude
+                ))
+            } else {
+                returnHops.append(windowsHop(link.nodeId, snr: snr, idPrefix: "windows-back", index: index))
+            }
         }
         let id = stableUUID(
             "windows-result-\(result.requestId)-\(result.sourceNodeId)-\(result.destinationNodeId)-\(result.receivedAt.timeIntervalSince1970)"
@@ -627,8 +709,14 @@ final class TracerouteStore: @unchecked Sendable {
                 ?? nodes[result.destinationNodeId]?.name.nonEmpty
                 ?? String(format: "!%08x", result.destinationNodeId),
             hops: hops,
-            responseTime: nil
+            responseTime: nil,
+            returnHops: returnHops
         )
+    }
+
+    /// Windows stores SNRs as JSON integers; values outside `Int32` are not measurements.
+    private static func int32(_ value: Int) -> Int32? {
+        value < Int(Int32.min) || value > Int(Int32.max) ? nil : Int32(value)
     }
 
     private static func stableUUID(_ value: String) -> UUID {
@@ -687,6 +775,8 @@ private struct WindowsTracerouteResult: Decodable {
     let routeForward: [UInt32]
     let snrTowards: [Int]
     let routeBack: [UInt32]
+    /// Missing in files written before the return leg was shown.
+    let snrBack: [Int]?
 
     private enum CodingKeys: String, CodingKey {
         case requestId = "RequestId"
@@ -697,6 +787,7 @@ private struct WindowsTracerouteResult: Decodable {
         case routeForward = "RouteForward"
         case snrTowards = "SnrTowards"
         case routeBack = "RouteBack"
+        case snrBack = "SnrBack"
     }
 }
 

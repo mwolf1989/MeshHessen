@@ -465,6 +465,14 @@ private struct TracerouteResultCard: View {
                     .foregroundStyle(.secondary)
             }
 
+            legHeader("→ Towards (request)")
+            TracerouteHopRow(
+                number: 0,
+                hop: sourceHop,
+                distanceToNext: result.hops.first.flatMap { sourceHop.distance(to: $0) },
+                showsArrow: !result.hops.isEmpty,
+                showsSnr: false
+            )
             ForEach(result.hops) { hop in
                 let index = result.hops.firstIndex(where: { $0.id == hop.id }) ?? 0
                 TracerouteHopRow(
@@ -480,6 +488,29 @@ private struct TracerouteResultCard: View {
                     }
                 }
             }
+
+            if let returnHops = result.returnHops, !returnHops.isEmpty, let targetHop = result.hops.last {
+                legHeader("← Back (reply)")
+                    .padding(.top, 4)
+                TracerouteHopRow(
+                    number: 0,
+                    hop: targetHop,
+                    distanceToNext: returnHops.first.flatMap { targetHop.distance(to: $0) },
+                    showsArrow: true,
+                    showsSnr: false
+                )
+                ForEach(Array(returnHops.enumerated()), id: \.element.id) { index, hop in
+                    TracerouteHopRow(
+                        number: index + 1,
+                        hop: hop,
+                        distanceToNext: returnHops.indices.contains(index + 1)
+                            ? hop.distance(to: returnHops[index + 1])
+                            : nil,
+                        showsArrow: index < returnHops.count - 1,
+                        showsMissingSnr: true
+                    )
+                }
+            }
         }
         .padding(12)
         .background(isSelected ? Color.accentColor.opacity(0.10) : Color.secondary.opacity(0.06))
@@ -489,6 +520,24 @@ private struct TracerouteResultCard: View {
                 .strokeBorder(isSelected ? Color.accentColor.opacity(0.6) : .clear, lineWidth: 1)
         }
     }
+
+    /// Our own node as the start of the forward leg, at the position captured with the trace.
+    private var sourceHop: TracerouteHop {
+        TracerouteHop(
+            id: result.id,
+            nodeId: result.sourceNodeId ?? 0,
+            nodeName: String(localized: "Me (source)"),
+            latitude: result.sourceLatitude,
+            longitude: result.sourceLongitude
+        )
+    }
+
+    private func legHeader(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.caption)
+            .fontWeight(.semibold)
+            .foregroundStyle(.secondary)
+    }
 }
 
 private struct TracerouteHopRow: View {
@@ -496,6 +545,10 @@ private struct TracerouteHopRow: View {
     let hop: TracerouteHop
     let distanceToNext: Double?
     let showsArrow: Bool
+    /// The first row of a leg is where it starts: there is no link into it to measure.
+    var showsSnr = true
+    /// Return-leg rows show "?" when the node reported no SNR (pre-2.3 firmware).
+    var showsMissingSnr = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -525,15 +578,22 @@ private struct TracerouteHopRow: View {
 
                 Spacer()
 
-                if let snr = hop.snr {
+                if showsSnr, let snr = hop.snr {
                     Text(String(format: "%.1f dB", snr))
                         .font(.caption)
                         .foregroundStyle(snrColor(snr))
+                } else if showsSnr, showsMissingSnr {
+                    Text(verbatim: "?")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .help("No SNR reported for this hop")
                 }
 
-                Text(String(format: "!%08x", hop.nodeId))
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.tertiary)
+                if hop.nodeId != 0 {
+                    Text(String(format: "!%08x", hop.nodeId))
+                        .font(.system(.caption2, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                }
             }
             .accessibilityElement(children: .combine)
 

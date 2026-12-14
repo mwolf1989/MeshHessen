@@ -136,6 +136,29 @@ struct TracerouteHistoryParityTests {
         #expect(imported[0].sourceNodeId == nil)
         #expect(imported[0].requestId == nil)
         #expect(imported[0].hops[0].distanceToNext == nil)
+        #expect(imported[0].returnHops == nil)
+    }
+
+    @Test("a stored result without returnHops decodes with nil; a return leg round-trips")
+    func returnHopsAreOptional() throws {
+        let withoutReturnLeg = makeResult(
+            id: uuid(7),
+            sourceNodeId: 1,
+            targetNodeId: 2,
+            receivedAt: Date(timeIntervalSince1970: 1_800_000_000)
+        )
+        let encoded = try JSONEncoder().encode(withoutReturnLeg)
+        let json = try #require(String(data: encoded, encoding: .utf8))
+        #expect(!json.contains("returnHops"))
+        #expect(try JSONDecoder().decode(TracerouteResult.self, from: encoded).returnHops == nil)
+
+        var withReturnLeg = withoutReturnLeg
+        withReturnLeg.returnHops = [TracerouteHop(id: uuid(8), nodeId: 1, nodeName: "Me", snr: 6.25)]
+        let decoded = try JSONDecoder().decode(
+            TracerouteResult.self,
+            from: try JSONEncoder().encode(withReturnLeg)
+        )
+        #expect(decoded.returnHops == withReturnLeg.returnHops)
     }
 
     @Test("Windows TracerouteSaveData JSON imports names, positions and scaled SNR")

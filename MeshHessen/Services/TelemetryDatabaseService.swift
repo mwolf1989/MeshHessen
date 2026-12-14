@@ -1719,6 +1719,31 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         }
     }
 
+    /// The same rows as `rfLinkSnrRows`, newest first, so the first row of a node pair is
+    /// its latest observation (map layer "All RF links"; Windows relies on an unordered read).
+    func meshRfLinkRows(since cutoff: Date) async -> [RfLinkSnrRow] {
+        await read(default: []) { service, db in
+            var rows: [RfLinkSnrRow] = []
+            service.forEachRow(
+                """
+                SELECT observer, neighbor, snr FROM rf_links
+                WHERE snr IS NOT NULL AND last_seen >= ?
+                ORDER BY last_seen DESC
+                """,
+                on: db,
+                bind: { sqlite3_bind_double($0, 1, cutoff.timeIntervalSince1970) },
+                row: { statement in
+                    rows.append(RfLinkSnrRow(
+                        observer: UInt32(truncatingIfNeeded: sqlite3_column_int64(statement, 0)),
+                        neighbor: UInt32(truncatingIfNeeded: sqlite3_column_int64(statement, 1)),
+                        snr: sqlite3_column_double(statement, 2)
+                    ))
+                }
+            )
+            return rows
+        }
+    }
+
     /// Every SNR measurement of the direction "`observer` heard `neighbor`" since `cutoff`:
     /// traceroute/NeighborInfo history from `rf_link_obs`, plus — when the own node is the
     /// observer — every direct RF reception (0 hops, not MQTT, SNR measured) from

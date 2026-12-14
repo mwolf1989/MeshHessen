@@ -2828,19 +2828,8 @@ final class MeshtasticProtocolService {
         // Build TracerouteResult
         var hops: [TracerouteHop] = []
         for (i, hopNodeId) in hopNodeIds.enumerated() {
-            let isUnknown = hopNodeId == TracerouteHop.unknownNodeId
-            let hopNode = isUnknown ? nil : appState?.node(forId: hopNodeId)
             let encodedSNR = i < snrTowards.count ? snrTowards[i] : nil
-            hops.append(TracerouteHop(
-                nodeId: hopNodeId,
-                nodeName: isUnknown
-                    ? String(localized: "Unknown intermediate hop")
-                    : hopNode?.name ?? nodeDisplayName(hopNodeId),
-                snr: TracerouteHop.decodedSNR(encodedSNR),
-                latitude: hopNode?.latitude,
-                longitude: hopNode?.longitude,
-                viaMqtt: hopNode?.viaMqtt ?? false
-            ))
+            hops.append(tracerouteRelayHop(hopNodeId, encodedSNR: encodedSNR))
         }
 
         // Add the target node as the final hop
@@ -2857,6 +2846,13 @@ final class MeshtasticProtocolService {
             viaMqtt: targetNode?.viaMqtt ?? false
         ))
 
+        // Return leg: element 0 of the back path is the target, already the last forward hop.
+        let returnHops = tracerouteReturnHops(
+            destination: packet.from,
+            routeBack: route.routeBack,
+            snrBack: route.snrBack
+        )
+
         // Check if this is a response to a pending request
         if let requestId = data.requestID != 0 ? data.requestID : nil,
            let pending = pendingTraceroutes.removeValue(forKey: requestId) {
@@ -2871,7 +2867,8 @@ final class MeshtasticProtocolService {
                 targetNodeId: pending.targetNodeId,
                 targetName: pending.targetName,
                 hops: hops,
-                responseTime: responseTime
+                responseTime: responseTime,
+                returnHops: returnHops
             )
             storeTracerouteResult(completed)
         } else {
@@ -2884,7 +2881,8 @@ final class MeshtasticProtocolService {
                 targetNodeId: packet.from,
                 targetName: from,
                 hops: hops,
-                responseTime: Date()
+                responseTime: Date(),
+                returnHops: returnHops
             )
             storeTracerouteResult(result)
         }
@@ -2918,6 +2916,51 @@ final class MeshtasticProtocolService {
                 }
             }
         }
+    }
+
+    /// A relay (or unknown intermediate hop) of a traceroute leg with its decoded SNR.
+    private func tracerouteRelayHop(_ nodeId: UInt32, encodedSNR: Int32?) -> TracerouteHop {
+        let isUnknown = nodeId == TracerouteHop.unknownNodeId
+        let node = isUnknown ? nil : appState?.node(forId: nodeId)
+        return TracerouteHop(
+            nodeId: nodeId,
+            nodeName: isUnknown
+                ? String(localized: "Unknown intermediate hop")
+                : node?.name ?? nodeDisplayName(nodeId),
+            snr: TracerouteHop.decodedSNR(encodedSNR),
+            latitude: node?.latitude,
+            longitude: node?.longitude,
+            viaMqtt: node?.viaMqtt ?? false
+        )
+    }
+
+    /// The return leg after the target: relays of `route_back` with the SNR they heard the
+    /// previous hop with, then our own node with our radio's reading of the reply. Empty when
+    /// the reply carries no return leg (very old firmware).
+    private func tracerouteReturnHops(
+        destination: UInt32,
+        routeBack: [UInt32],
+        snrBack: [Int32]
+    ) -> [TracerouteHop] {
+        let links = TraceroutePath.back(
+            source: myNodeId,
+            destination: destination,
+            routeBack: routeBack,
+            snrBack: snrBack
+        )
+        guard links.count > 1 else { return [] }
+        let ownCoordinate = appState?.effectiveOwnCoordinate()
+        var returnHops = links.dropFirst().dropLast().map { link in
+            tracerouteRelayHop(link.nodeId, encodedSNR: link.encodedSnr)
+        }
+        returnHops.append(TracerouteHop(
+            nodeId: myNodeId,
+            nodeName: String(localized: "Me (source)"),
+            snr: TracerouteHop.decodedSNR(links.last?.encodedSnr),
+            latitude: ownCoordinate?.latitude,
+            longitude: ownCoordinate?.longitude
+        ))
+        return returnHops
     }
 
     /// Adjacent hop pairs of a traceroute reply as directed RF observations. The
@@ -4675,7 +4718,8 @@ final class MeshtasticProtocolService {
                 type,
                 destinationId: destinationId,
                 timestamp: UInt32(clamping: Int(Date().timeIntervalSince1970)),
-                ownUser: type == .userInfo ? makeOwnUser() : nil
+                ownUser: type == .userInfo ? makeOwnUser() : nil,
+                ownNodeId: myNodeId
             )
         } catch {
             AppLogger.shared.log("[Protocol] Could not encode \(type.rawValue) request: \(error.localizedDescription)")
@@ -4711,7 +4755,8 @@ final class MeshtasticProtocolService {
         _ type: NodeInfoRequestType,
         destinationId: UInt32,
         timestamp: UInt32,
-        ownUser: Meshtastic_User? = nil
+        ownUser: Meshtastic_User? = nil,
+        ownNodeId: UInt32 = 0
     ) throws -> Meshtastic_Data {
         var data = Meshtastic_Data()
         data.wantResponse = true
@@ -4732,6 +4777,26 @@ final class MeshtasticProtocolService {
 
         case .paxCounter:
             data.portnum = .paxcounterApp
+
+        case .neighborInfo:
+            // The module answers want_response with the node's neighbour table (at most one
+            // reply per 3 min). Remote nodes get an empty payload like the Android app sends;
+            // our own node gets Android's dummy NeighborInfo (one neighbour id 0 / SNR 0, which
+            // the firmware ignores) so it answers without recording a phantom neighbour first.
+            data.portnum = .neighborinfoApp
+            if ownNodeId != 0, destinationId == ownNodeId {
+                var neighbor = Meshtastic_Neighbor()
+                neighbor.nodeID = 0
+                neighbor.snr = 0
+                neighbor.lastRxTime = timestamp
+                neighbor.nodeBroadcastIntervalSecs = 3600
+                var info = Meshtastic_NeighborInfo()
+                info.nodeID = ownNodeId
+                info.lastSentByID = ownNodeId
+                info.nodeBroadcastIntervalSecs = 3600
+                info.neighbors = [neighbor]
+                data.payload = try info.serializedData()
+            }
 
         case .deviceMetrics, .environmentMetrics, .airQualityMetrics,
              .powerMetrics, .localStats, .hostMetrics:

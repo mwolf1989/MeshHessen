@@ -426,6 +426,7 @@ private struct URLSettingField: View {
 // MARK: - Data
 
 private struct DataSettingsPane: View {
+    @Environment(\.appState) private var appState
     @Bindable var settings: SettingsService
     let telemetryDatabase: TelemetryDatabaseService
 
@@ -532,13 +533,17 @@ private struct DataSettingsPane: View {
                     TextField("Longitude", value: $settings.myLongitude, format: .number)
                         .textFieldStyle(.roundedBorder)
                 }
-                Text("Used for distance calculations when the connected node has no position.")
+                Toggle("Use the connected node's position as my position", isOn: $settings.ownPositionFromNode)
+                Text("Used for the map pin, distances and directions. With the option on, the connected node's position is used while it reports one.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
         .padding()
+        .onChange(of: settings.ownPositionFromNode) {
+            appState.recalculateAllDistances()
+        }
         .alert(
             "Delete all telemetry data?",
             isPresented: $confirmTelemetryDeletion
