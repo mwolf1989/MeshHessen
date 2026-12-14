@@ -244,4 +244,30 @@ struct NodeListModelTests {
         comparator.order = .forward
         #expect(comparator.listSort == NodeListSort(column: .snr, ascending: true))
     }
+
+    // MARK: - Step 7
+
+    @Test("The node-list filter persists across SettingsService instances")
+    func filterRoundTrip() throws {
+        let suiteName = "MeshHessenTests.NodeListFilter.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = SettingsService(defaults: defaults)
+        #expect(settings.nodeListFilter == NodeListFilter())
+        let stored = NodeListFilter(age: .sixHours, favoritesOnly: true, infrastructureOnly: false,
+                                    directOnly: true, hideMqtt: true, showIgnored: true)
+        settings.nodeListFilter = stored
+
+        #expect(SettingsService(defaults: defaults).nodeListFilter == stored)
+
+        settings.nodeListFilter = NodeListFilter()
+        #expect(SettingsService(defaults: defaults).nodeListFilter == NodeListFilter())
+    }
+
+    @Test("A stored filter with missing keys decodes with defaults")
+    func filterDecodesPartialJson() throws {
+        let filter = try JSONDecoder().decode(NodeListFilter.self, from: Data(#"{"directOnly":true}"#.utf8))
+        #expect(filter == NodeListFilter(directOnly: true))
+    }
 }

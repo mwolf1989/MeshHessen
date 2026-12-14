@@ -7,7 +7,6 @@ struct NodeListView: View {
     @Environment(\.openWindow) private var openWindow
     @State private var settings = SettingsService.shared
     @Binding var selectedNodeId: UInt32?
-    @State private var filter = NodeListFilter()
     @State private var showNodeInfo: NodeInfo?
     @State private var tracerouteTarget: NodeInfo?
     @State private var telemetryTarget: NodeInfo?
@@ -15,7 +14,7 @@ struct NodeListView: View {
     @State private var kioskState = KioskState.shared
 
     private var sortedNodes: [NodeInfo] {
-        NodeListModel.apply(appState.filteredNodes, filter: filter, defaultOrder: settings.nodeSortOrder)
+        NodeListModel.apply(appState.filteredNodes, filter: settings.nodeListFilter, defaultOrder: settings.nodeSortOrder)
     }
 
     var body: some View {
@@ -117,22 +116,22 @@ struct NodeListView: View {
     }
 
     private var hasAdvancedFilter: Bool {
-        filter.isActive
+        settings.nodeListFilter.isActive
     }
 
     private var nodeFilterBar: some View {
         HStack(spacing: 6) {
             Menu {
-                Picker("Last Heard", selection: $filter.age) {
+                Picker("Last Heard", selection: $settings.nodeListFilter.age) {
                     ForEach(NodeAgeFilter.allCases) { ageOption in
                         Text(ageOption.displayName).tag(ageOption)
                     }
                 }
                 Divider()
-                Toggle("Favorites only", isOn: $filter.favoritesOnly)
-                Toggle("Infrastructure only", isOn: $filter.infrastructureOnly)
-                Toggle("Direct RF only", isOn: $filter.directOnly)
-                Toggle("Hide MQTT nodes", isOn: $filter.hideMqtt)
+                Toggle("Favorites only", isOn: $settings.nodeListFilter.favoritesOnly)
+                Toggle("Infrastructure only", isOn: $settings.nodeListFilter.infrastructureOnly)
+                Toggle("Direct RF only", isOn: $settings.nodeListFilter.directOnly)
+                Toggle("Hide MQTT nodes", isOn: $settings.nodeListFilter.hideMqtt)
             } label: {
                 Label("Filter", systemImage: hasAdvancedFilter ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                     .labelStyle(.iconOnly)
@@ -162,7 +161,7 @@ struct NodeListView: View {
 
             if hasAdvancedFilter {
                 Button("Clear Filters", systemImage: "xmark.circle") {
-                    filter = NodeListFilter()
+                    settings.nodeListFilter = NodeListFilter()
                 }
                 .labelStyle(.iconOnly)
             }

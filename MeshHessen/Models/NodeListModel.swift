@@ -48,6 +48,9 @@ struct NodeListFilter: Codable, Equatable, Sendable {
               !favoritesOnly || node.isFavorite,
               !infrastructureOnly || node.isInfrastructure
         else { return false }
+        // Plan 038 hook: once `NodeInfo.isIgnored` exists, add
+        // `node.passesIgnoredFilter(showIgnored: showIgnored)` here and the
+        // "Show ignored nodes" toggle in both filter menus.
         guard directOnly || hideMqtt else { return true }
         let linkClass = NodeLinkClass.classify(node, now: now)
         return (!directOnly || linkClass == .direct) && (!hideMqtt || linkClass != .mqttOnly)

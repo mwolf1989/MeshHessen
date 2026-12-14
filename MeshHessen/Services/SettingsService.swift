@@ -7,6 +7,7 @@ final class SettingsService {
     static let shared = SettingsService()
 
     private static let telemetryChartMetricsKey = "telemetryChartMetrics"
+    private static let nodeListFilterKey = "nodeListFilter.v1"
     private static let settingsSchemaVersion = 1
 
     private let defaults: UserDefaults
@@ -24,6 +25,8 @@ final class SettingsService {
         self.nodeSortOrder = NodeSortOrder(
             rawValue: defaults.string(forKey: "nodeSortOrder") ?? ""
         ) ?? .name
+        self.nodeListFilter = defaults.data(forKey: Self.nodeListFilterKey)
+            .flatMap { try? JSONDecoder().decode(NodeListFilter.self, from: $0) } ?? NodeListFilter()
         self.telemetryChartMetrics = Self.loadTelemetryChartMetrics(from: defaults)
     }
 
@@ -173,6 +176,18 @@ final class SettingsService {
             guard nodeSortOrder != oldValue else { return }
             defaults.set(nodeSortOrder.rawValue, forKey: "nodeSortOrder")
             AppLogger.shared.log("[Settings] nodeSortOrder: \(nodeSortOrder.rawValue)", debug: true)
+        }
+    }
+
+    /// Advanced node-list filter shared by the table, tiles and sidebar.
+    var nodeListFilter: NodeListFilter {
+        didSet {
+            guard nodeListFilter != oldValue else { return }
+            do {
+                defaults.set(try JSONEncoder().encode(nodeListFilter), forKey: Self.nodeListFilterKey)
+            } catch {
+                AppLogger.shared.log("[Settings] nodeListFilter encode failed: \(error)")
+            }
         }
     }
 

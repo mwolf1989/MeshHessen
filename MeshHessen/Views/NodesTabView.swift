@@ -9,7 +9,6 @@ struct NodesTabView: View {
     @State private var settings = SettingsService.shared
     @State private var kioskState = KioskState.shared
     @State private var selectedNodeId: UInt32?
-    @State private var filter = NodeListFilter()
     /// Table header sort; wins over the menu order while set, not persisted.
     @State private var columnSort: [NodeColumnComparator] = []
     @State private var showNodeInfo: NodeInfo?
@@ -20,7 +19,7 @@ struct NodesTabView: View {
     private var sortedNodes: [NodeInfo] {
         NodeListModel.apply(
             appState.filteredNodes,
-            filter: filter,
+            filter: settings.nodeListFilter,
             sort: settings.fancyNodeListEnabled ? .none : (columnSort.first?.listSort ?? .none),
             defaultOrder: settings.nodeSortOrder
         )
@@ -257,22 +256,22 @@ struct NodesTabView: View {
     // MARK: - Controls and actions
 
     private var hasAdvancedFilter: Bool {
-        filter.isActive
+        settings.nodeListFilter.isActive
     }
 
     private var nodeFilterBar: some View {
         HStack(spacing: 8) {
             Menu {
-                Picker("Last Heard", selection: $filter.age) {
+                Picker("Last Heard", selection: $settings.nodeListFilter.age) {
                     ForEach(NodeAgeFilter.allCases) { ageOption in
                         Text(ageOption.displayName).tag(ageOption)
                     }
                 }
                 Divider()
-                Toggle("Favorites only", isOn: $filter.favoritesOnly)
-                Toggle("Infrastructure only", isOn: $filter.infrastructureOnly)
-                Toggle("Direct RF only", isOn: $filter.directOnly)
-                Toggle("Hide MQTT nodes", isOn: $filter.hideMqtt)
+                Toggle("Favorites only", isOn: $settings.nodeListFilter.favoritesOnly)
+                Toggle("Infrastructure only", isOn: $settings.nodeListFilter.infrastructureOnly)
+                Toggle("Direct RF only", isOn: $settings.nodeListFilter.directOnly)
+                Toggle("Hide MQTT nodes", isOn: $settings.nodeListFilter.hideMqtt)
             } label: {
                 Label(
                     "Filter",
@@ -316,7 +315,7 @@ struct NodesTabView: View {
 
             if hasAdvancedFilter {
                 Button("Clear Filters", systemImage: "xmark.circle") {
-                    filter = NodeListFilter()
+                    settings.nodeListFilter = NodeListFilter()
                 }
                 .labelStyle(.iconOnly)
                 .help("Clear filters")
