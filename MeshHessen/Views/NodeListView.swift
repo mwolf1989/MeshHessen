@@ -7,11 +7,7 @@ struct NodeListView: View {
     @Environment(\.openWindow) private var openWindow
     @State private var settings = SettingsService.shared
     @Binding var selectedNodeId: UInt32?
-    @State private var ageFilter = NodeAgeFilter.all
-    @State private var favoritesOnly = false
-    @State private var infrastructureOnly = false
-    @State private var directOnly = false
-    @State private var hideMqttNodes = false
+    @State private var filter = NodeListFilter()
     @State private var showNodeInfo: NodeInfo?
     @State private var tracerouteTarget: NodeInfo?
     @State private var telemetryTarget: NodeInfo?
@@ -19,14 +15,7 @@ struct NodeListView: View {
     @State private var kioskState = KioskState.shared
 
     private var sortedNodes: [NodeInfo] {
-        let filtered = appState.filteredNodes.filter { node in
-            ageFilter.includes(lastHeard: node.lastHeard)
-                && (!favoritesOnly || node.isFavorite)
-                && (!infrastructureOnly || node.isInfrastructure)
-                && (!directOnly || node.isDirectRF)
-                && (!hideMqttNodes || !node.viaMqtt)
-        }
-        return settings.nodeSortOrder.sorted(filtered)
+        NodeListModel.apply(appState.filteredNodes, filter: filter, defaultOrder: settings.nodeSortOrder)
     }
 
     var body: some View {
@@ -128,22 +117,22 @@ struct NodeListView: View {
     }
 
     private var hasAdvancedFilter: Bool {
-        ageFilter != .all || favoritesOnly || infrastructureOnly || directOnly || hideMqttNodes
+        filter.isActive
     }
 
     private var nodeFilterBar: some View {
         HStack(spacing: 6) {
             Menu {
-                Picker("Last Heard", selection: $ageFilter) {
-                    ForEach(NodeAgeFilter.allCases) { filter in
-                        Text(filter.displayName).tag(filter)
+                Picker("Last Heard", selection: $filter.age) {
+                    ForEach(NodeAgeFilter.allCases) { ageOption in
+                        Text(ageOption.displayName).tag(ageOption)
                     }
                 }
                 Divider()
-                Toggle("Favorites only", isOn: $favoritesOnly)
-                Toggle("Infrastructure only", isOn: $infrastructureOnly)
-                Toggle("Direct RF only", isOn: $directOnly)
-                Toggle("Hide MQTT nodes", isOn: $hideMqttNodes)
+                Toggle("Favorites only", isOn: $filter.favoritesOnly)
+                Toggle("Infrastructure only", isOn: $filter.infrastructureOnly)
+                Toggle("Direct RF only", isOn: $filter.directOnly)
+                Toggle("Hide MQTT nodes", isOn: $filter.hideMqtt)
             } label: {
                 Label("Filter", systemImage: hasAdvancedFilter ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                     .labelStyle(.iconOnly)
@@ -173,11 +162,7 @@ struct NodeListView: View {
 
             if hasAdvancedFilter {
                 Button("Clear Filters", systemImage: "xmark.circle") {
-                    ageFilter = .all
-                    favoritesOnly = false
-                    infrastructureOnly = false
-                    directOnly = false
-                    hideMqttNodes = false
+                    filter = NodeListFilter()
                 }
                 .labelStyle(.iconOnly)
             }

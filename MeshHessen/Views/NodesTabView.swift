@@ -9,26 +9,14 @@ struct NodesTabView: View {
     @State private var settings = SettingsService.shared
     @State private var kioskState = KioskState.shared
     @State private var selectedNodeId: UInt32?
-    @State private var ageFilter = NodeAgeFilter.all
-    @State private var favoritesOnly = false
-    @State private var infrastructureOnly = false
-    @State private var directOnly = false
-    @State private var hideMqttNodes = false
+    @State private var filter = NodeListFilter()
     @State private var showNodeInfo: NodeInfo?
     @State private var tracerouteTarget: NodeInfo?
     @State private var telemetryTarget: NodeInfo?
     @State private var remoteAdminTarget: NodeInfo?
 
     private var sortedNodes: [NodeInfo] {
-        let filtered = appState.filteredNodes.filter { node in
-            ageFilter.includes(lastHeard: node.lastHeard)
-                && (!favoritesOnly || node.isFavorite)
-                && (!infrastructureOnly || node.isInfrastructure)
-                && (!directOnly || node.isDirectRF)
-                && (!hideMqttNodes || !node.viaMqtt)
-        }
-        // NodeSortOrder also gives own, favorite and pinned nodes stable priority.
-        return settings.nodeSortOrder.sorted(filtered)
+        NodeListModel.apply(appState.filteredNodes, filter: filter, defaultOrder: settings.nodeSortOrder)
     }
 
     var body: some View {
@@ -250,22 +238,22 @@ struct NodesTabView: View {
     // MARK: - Controls and actions
 
     private var hasAdvancedFilter: Bool {
-        ageFilter != .all || favoritesOnly || infrastructureOnly || directOnly || hideMqttNodes
+        filter.isActive
     }
 
     private var nodeFilterBar: some View {
         HStack(spacing: 8) {
             Menu {
-                Picker("Last Heard", selection: $ageFilter) {
-                    ForEach(NodeAgeFilter.allCases) { filter in
-                        Text(filter.displayName).tag(filter)
+                Picker("Last Heard", selection: $filter.age) {
+                    ForEach(NodeAgeFilter.allCases) { ageOption in
+                        Text(ageOption.displayName).tag(ageOption)
                     }
                 }
                 Divider()
-                Toggle("Favorites only", isOn: $favoritesOnly)
-                Toggle("Infrastructure only", isOn: $infrastructureOnly)
-                Toggle("Direct RF only", isOn: $directOnly)
-                Toggle("Hide MQTT nodes", isOn: $hideMqttNodes)
+                Toggle("Favorites only", isOn: $filter.favoritesOnly)
+                Toggle("Infrastructure only", isOn: $filter.infrastructureOnly)
+                Toggle("Direct RF only", isOn: $filter.directOnly)
+                Toggle("Hide MQTT nodes", isOn: $filter.hideMqtt)
             } label: {
                 Label(
                     "Filter",
@@ -309,11 +297,7 @@ struct NodesTabView: View {
 
             if hasAdvancedFilter {
                 Button("Clear Filters", systemImage: "xmark.circle") {
-                    ageFilter = .all
-                    favoritesOnly = false
-                    infrastructureOnly = false
-                    directOnly = false
-                    hideMqttNodes = false
+                    filter = NodeListFilter()
                 }
                 .labelStyle(.iconOnly)
                 .help("Clear filters")
