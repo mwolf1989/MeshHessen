@@ -281,4 +281,27 @@ struct DisplayMirrorTests {
             signature: 43, offset: 0, total: 0, regions: []))
         #expect(unrelated == nil)
     }
+
+    @Test("The assembler remembers whether the last frame was RGB565")
+    func lastFrameFormat() {
+        var assembler = DisplayMirrorAssembler()
+        #expect(assembler.lastFrameWasRGB565 == false)
+
+        var rect = Meshtastic_DisplayFrame()
+        rect.format = .rgb565
+        rect.width = 4
+        rect.height = 2
+        rect.frameID = 1
+        rect.rectWidth = 1
+        rect.rectHeight = 1
+        rect.totalSize = 2
+        rect.data = Data([0x00, 0xF8])
+        #expect(assembler.ingest(frame: rect) != nil)
+        #expect(assembler.lastFrameWasRGB565)
+
+        let mono = assembler.ingest(frame: Self.monoChunk(
+            width: 8, height: 8, frameID: 2, offset: 0, data: [UInt8](repeating: 0, count: 8), total: 8))
+        #expect(mono != nil)
+        #expect(assembler.lastFrameWasRGB565 == false)
+    }
 }

@@ -2574,28 +2574,133 @@ final class MeshtasticProtocolService {
 
     // MARK: - Display mirror (firmware 2.8, local connection only)
 
-    /// Starts or stops continuous display mirroring. Unlike most admin bool verbs,
-    /// `false` is meaningful here: it stops the stream.
-    func setDisplayMirror(_ enabled: Bool) async {
+    /// How long the device gets to answer a mirror request. PhoneAPI (firmware
+    /// 2.8.3+) answers at once; older firmware and locked builds stay silent.
+    nonisolated static let displayMirrorAckTimeout: Duration = .seconds(4)
+
+    /// Starts or stops continuous display mirroring and waits for the device's
+    /// answer: an ACK, a NAK (BAD_REQUEST before the handshake finished,
+    /// NOT_AUTHORIZED on a locked device, NO_RESPONSE when every mirror slot is
+    /// taken) or silence (`.unanswered`). nil when nothing was sent. Unlike most
+    /// admin bool verbs, `false` is meaningful here: it stops the stream.
+    @discardableResult
+    func setDisplayMirror(
+        _ enabled: Bool,
+        ackTimeout: Duration = MeshtasticProtocolService.displayMirrorAckTimeout
+    ) async -> AdminWriteOutcome? {
+        let requestID = await sendSetDisplayMirror(enabled)
+        return await awaitLocalAdminOutcome(requestID, timeout: ackTimeout, label: "set_display_mirror(\(enabled))")
+    }
+
+    /// Requests a single framebuffer frame and waits for the device's answer (as
+    /// `setDisplayMirror`). The frame itself arrives as `FromRadio.displayFrame` chunks.
+    @discardableResult
+    func requestDisplayFrame(
+        ackTimeout: Duration = MeshtasticProtocolService.displayMirrorAckTimeout
+    ) async -> AdminWriteOutcome? {
+        let requestID = await sendDisplayFrameRequest()
+        return await awaitLocalAdminOutcome(requestID, timeout: ackTimeout, label: "get_display_frame_request")
+    }
+
+    /// Send half of `setDisplayMirror`: puts the request on the wire and returns its
+    /// packet id (nil without a link or session key), so a caller can send several
+    /// requests before waiting for any answer.
+    func sendSetDisplayMirror(_ enabled: Bool) async -> UInt32? {
         await ensureSessionKey()
-        guard !sessionPasskey.isEmpty else { return }
+        guard !sessionPasskey.isEmpty else {
+            AppLogger.shared.log("[DisplayMirror] set_display_mirror(\(enabled)) not sent: no session key")
+            return nil
+        }
         var admin = Meshtastic_AdminMessage()
         admin.setDisplayMirror = enabled
         admin.sessionPasskey = sessionPasskey
-        await sendAdminMessage(admin)
-        AppLogger.shared.log("[DisplayMirror] set_display_mirror(\(enabled)) sent")
+        let requestID = await sendAdminPacket(admin, toNodeID: myNodeId, wantResponse: true)
+        AppLogger.shared.log("[DisplayMirror] set_display_mirror(\(enabled)) sent=\(requestID != nil)")
+        return requestID
     }
 
-    /// Requests a single framebuffer frame. There is no AdminMessage response; the
-    /// frame arrives as `FromRadio.displayFrame` chunks.
-    func requestDisplayFrame() async {
+    /// Send half of `requestDisplayFrame`; see `sendSetDisplayMirror`.
+    func sendDisplayFrameRequest() async -> UInt32? {
         await ensureSessionKey()
-        guard !sessionPasskey.isEmpty else { return }
+        guard !sessionPasskey.isEmpty else {
+            AppLogger.shared.log("[DisplayMirror] get_display_frame_request not sent: no session key")
+            return nil
+        }
         var admin = Meshtastic_AdminMessage()
         admin.getDisplayFrameRequest = true
         admin.sessionPasskey = sessionPasskey
-        await sendAdminMessage(admin)
-        AppLogger.shared.log("[DisplayMirror] get_display_frame_request sent", debug: true)
+        let requestID = await sendAdminPacket(admin, toNodeID: myNodeId, wantResponse: true)
+        AppLogger.shared.log("[DisplayMirror] get_display_frame_request sent=\(requestID != nil)", debug: true)
+        return requestID
+    }
+
+    /// Await half: the device's answer to a local admin request sent by one of the
+    /// send halves above. nil when the request was not sent; silence until the
+    /// timeout (or a cancelled wait) is `.unanswered`.
+    func awaitLocalAdminOutcome(
+        _ requestID: UInt32?,
+        timeout: Duration = MeshtasticProtocolService.displayMirrorAckTimeout,
+        label: String = "request"
+    ) async -> AdminWriteOutcome? {
+        guard let requestID else { return nil }
+        let outcome: AdminWriteOutcome
+        do {
+            outcome = try await awaitAdminOutcome(requestID: requestID, timeout: timeout)
+        } catch {
+            outcome = .unanswered
+        }
+        AppLogger.shared.log("[DisplayMirror] \(label) → \(Self.describe(outcome))")
+        return outcome
+    }
+
+    private nonisolated static func describe(_ outcome: AdminWriteOutcome?) -> String {
+        switch outcome {
+        case nil: return "not sent"
+        case .acknowledged?: return "ACK"
+        case .rejected(let error)?: return "NAK \(error.wireName)"
+        case .unanswered?: return "no answer"
+        }
+    }
+
+    // MARK: - Remote input (display mirror remote control)
+
+    /// Pure builder for `sendInputEvent`; nil when the passkey is empty.
+    nonisolated static func makeInputEventAdmin(
+        eventCode: UInt32,
+        kbChar: UInt32 = 0,
+        touchX: UInt32 = 0,
+        touchY: UInt32 = 0,
+        sessionPasskey: Data
+    ) -> Meshtastic_AdminMessage? {
+        guard !sessionPasskey.isEmpty else { return nil }
+        var event = Meshtastic_AdminMessage.InputEvent()
+        event.eventCode = eventCode
+        event.kbChar = kbChar
+        event.touchX = touchX
+        event.touchY = touchY
+        var admin = Meshtastic_AdminMessage()
+        admin.sendInputEvent = event
+        admin.sessionPasskey = sessionPasskey
+        return admin
+    }
+
+    /// Remote input for the connected device's own UI (a navigation code from
+    /// `DisplayMirrorInput`, a typed character as `.anyKey` + `kbChar`, or a touch at
+    /// panel coordinates). Fire and forget, like the Windows client: no ack wait.
+    func sendInputEvent(eventCode: UInt32, kbChar: UInt32 = 0, touchX: UInt32 = 0, touchY: UInt32 = 0) async {
+        await ensureSessionKey()
+        guard let admin = Self.makeInputEventAdmin(
+            eventCode: eventCode, kbChar: kbChar, touchX: touchX, touchY: touchY,
+            sessionPasskey: sessionPasskey
+        ) else {
+            AppLogger.shared.log("[DisplayMirror] input event not sent: no session key")
+            return
+        }
+        let sent = await sendAdminMessage(admin)
+        AppLogger.shared.log(
+            "[DisplayMirror] input event \(eventCode) char=\(kbChar) touch=\(touchX),\(touchY) sent=\(sent)",
+            debug: true
+        )
     }
 
     private func requestSecurityConfig() async {

@@ -474,6 +474,19 @@ struct MainView: View {
 
         // Export menu
         if !kioskState.isFeatureLocked(.tools) {
+            // Shown while the connected device reports a display (firmware 2.8);
+            // one window scene, so a second click only brings it to the front.
+            if appState.connectionState.isConnected, coordinator.protocol_.displayInfo != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        openWindow(id: "display-mirror")
+                    } label: {
+                        Label("Device Display", systemImage: "display")
+                    }
+                    .help("Mirror and remote-control the device display")
+                }
+            }
+
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("Virtual Node / MQTT Status…") {

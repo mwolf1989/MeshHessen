@@ -87,6 +87,9 @@ struct DisplayMirrorAssembler {
     private(set) var palette: Palette?
     /// Last completed mono frame, re-rendered when its palette arrives later.
     private var lastMonoFrame: Frame?
+    /// Format of the last completed frame. Only the colour UI (MUI) sends RGB565,
+    /// and it takes taps whether or not the panel has a touch layer.
+    private(set) var lastFrameWasRGB565 = false
 
     init() {}
 
@@ -95,6 +98,7 @@ struct DisplayMirrorAssembler {
     /// Feeds one frame chunk; returns the rendered image when a frame completes.
     mutating func ingest(frame chunk: Meshtastic_DisplayFrame) -> DisplayMirrorImage? {
         guard let frame = handleFrameChunk(chunk) else { return nil }
+        lastFrameWasRGB565 = frame.isRGB565
         if !frame.isRGB565 { lastMonoFrame = frame }
         return Self.image(for: frame, palette: palette)
     }

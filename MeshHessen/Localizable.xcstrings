@@ -26984,6 +26984,166 @@
           }
         }
       }
+    },
+    "All mirror slots of the device are taken – another app is mirroring already." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Spiegel-Plätze des Geräts sind belegt – eine andere App spiegelt bereits."
+          }
+        }
+      }
+    },
+    "The device refused mirroring: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Gerät hat die Spiegelung abgelehnt: %@"
+          }
+        }
+      }
+    },
+    "No answer to the mirror request. The device needs firmware 2.8.3 or newer and a local connection (USB, Bluetooth or TCP); a locked device does not answer at all." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Antwort auf die Spiegel-Anfrage. Das Gerät braucht Firmware 2.8.3 oder neuer und eine lokale Verbindung (USB, Bluetooth oder TCP); ein gesperrtes Gerät antwortet gar nicht."
+          }
+        }
+      }
+    },
+    "The mirror request could not be sent to the device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Spiegel-Anfrage konnte nicht an das Gerät gesendet werden."
+          }
+        }
+      }
+    },
+    "🎮 Remote control" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "🎮 Fernbedienung"
+          }
+        }
+      }
+    },
+    "Pass keyboard and mouse on to the device: arrow keys = navigation, Return = select, Esc = back, text = keyboard input; click = tap, right-click = long press (touch devices)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tastatur und Maus an das Gerät weiterreichen: Pfeiltasten = Navigation, Return = Auswählen, Esc = Zurück, Text = Tastatureingabe; Klick = Tippen, Rechtsklick = langes Drücken (Touch-Geräte)"
+          }
+        }
+      }
+    },
+    "↩ Back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "↩ Zurück"
+          }
+        }
+      }
+    },
+    "⟳ Request frame" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⟳ Bild anfordern"
+          }
+        }
+      }
+    },
+    "Left" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links"
+          }
+        }
+      }
+    },
+    "Up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoch"
+          }
+        }
+      }
+    },
+    "Down" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runter"
+          }
+        }
+      }
+    },
+    "Right" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechts"
+          }
+        }
+      }
+    },
+    "View only. Switch on “Remote control” to operate the device from here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Ansicht. „Fernbedienung“ einschalten, um das Gerät von hier aus zu bedienen."
+          }
+        }
+      }
+    },
+    "Remote control active – keys and typed text go to the device, a click into the image taps there (right-click = long press)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fernbedienung aktiv – Tasten und getippter Text gehen an das Gerät, ein Klick ins Bild tippt dort (Rechtsklick = langes Drücken)."
+          }
+        }
+      }
+    },
+    "Remote control active – arrow keys, Return, Esc and typed text go to the device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fernbedienung aktiv – Pfeiltasten, Return, Esc und getippter Text gehen an das Gerät."
+          }
+        }
+      }
+    },
+    "Mirror and remote-control the device display" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geräteanzeige spiegeln und fernbedienen"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
