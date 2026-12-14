@@ -61,4 +61,9 @@ enum FirmwareCapabilities {
     static func supportsEsp32Ota(_ firmware: String?) -> Bool {
         atLeast(firmware, 2, 7, 17)
     }
+
+    /// `AdminMessage.add_contact` on the local node (firmware 2.7.12+).
+    static func supportsAddContact(_ firmware: String?) -> Bool {
+        atLeast(firmware, 2, 7, 12)
+    }
 }
