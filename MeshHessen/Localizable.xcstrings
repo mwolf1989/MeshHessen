@@ -7199,6 +7199,26 @@
         }
       }
     },
+    "Encrypted with the channel key – the sending node had no public key for the peer; anyone holding this channel can read it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit dem Kanalschlüssel verschlüsselt – der sendende Node hatte keinen Public Key des Gegenübers; jeder mit diesem Kanal kann mitlesen"
+          }
+        }
+      }
+    },
+    "End-to-end encrypted (PKI): only the recipient can read this message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende-zu-Ende verschlüsselt (PKI): nur der Empfänger kann diese Nachricht lesen"
+          }
+        }
+      }
+    },
     "Enables verbose logging in the Debug tab" : {
       "localizations" : {
         "de" : {

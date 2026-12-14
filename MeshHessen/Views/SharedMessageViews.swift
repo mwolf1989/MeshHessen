@@ -297,6 +297,11 @@ struct MessageBubbleView: View {
     @State private var showNoteEditor = false
     @State private var noteDraft = ""
 
+    private static let pkiHelp = Text("End-to-end encrypted (PKI): only the recipient can read this message")
+    private static let channelKeyHelp = Text(
+        "Encrypted with the channel key – the sending node had no public key for the peer; anyone holding this channel can read it"
+    )
+
     var body: some View {
         VStack(alignment: isMine ? .trailing : .leading, spacing: 2) {
             // Header: sender name, optional color dot, optional MQTT indicator, timestamp
@@ -319,6 +324,11 @@ struct MessageBubbleView: View {
                         .help("Via MQTT")
                 }
                 Spacer(minLength: 0)
+                if message.isDirect, let isPki = message.isPki {
+                    Text(verbatim: isPki ? "🔒" : "🔓")
+                        .font(.caption2)
+                        .help(isPki ? Self.pkiHelp : Self.channelKeyHelp)
+                }
                 Text(message.timeLabel())
                     .font(.caption2)
                     .foregroundStyle(.tertiary)

@@ -466,6 +466,7 @@ final class AppState {
         if let hopCount = incoming.hopCount { merged.hopCount = hopCount }
         if let receivedSnr = incoming.receivedSnr { merged.receivedSnr = receivedSnr }
         if let receivedRssi = incoming.receivedRssi { merged.receivedRssi = receivedRssi }
+        if let isPki = incoming.isPki { merged.isPki = isPki }
 
         if incoming.deliveryState != .none {
             merged.deliveryState = incoming.deliveryState

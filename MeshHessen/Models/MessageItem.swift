@@ -256,6 +256,11 @@ struct MessageItem: Identifiable, Sendable {
     /// can be decrypted once the sender's public key is known. `nil` otherwise.
     var cipher: Data? = nil
 
+    /// How a direct message was encrypted: `true` end-to-end (PKI, 🔒), `false` with the
+    /// channel key (🔓, readable by anyone on the channel), `nil` unknown — channel
+    /// messages, placeholders and rows stored before the flag existed.
+    var isPki: Bool? = nil
+
     /// Whether the 🔑 action can do something: an encrypted placeholder with ciphertext.
     var canRetryDecrypt: Bool { isEncrypted && cipher?.isEmpty == false }
 
@@ -381,6 +386,8 @@ struct MessageItem: Identifiable, Sendable {
         decrypted.isEncrypted = false
         decrypted.cipher = nil
         decrypted.hasAlertBell = hasAlertBell
+        // Only our private key could open it: the sender used PKI.
+        decrypted.isPki = true
         if let replyToPacketId { decrypted.replyToPacketId = replyToPacketId }
         return decrypted
     }

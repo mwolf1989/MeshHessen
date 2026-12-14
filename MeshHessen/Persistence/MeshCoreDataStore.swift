@@ -693,6 +693,10 @@ final class MeshCoreDataStore {
             if let receivedRssi = message.receivedRssi {
                 messageObject.setValue(Int32(clamping: receivedRssi), forKey: "receivedRssi")
             }
+            // nil means unknown: never erase a flag captured earlier.
+            if let isPki = message.isPki {
+                messageObject.setValue(isPki, forKey: "isPki")
+            }
 
             let persistedReactions = Self.decodeReactions(messageObject.value(forKey: "reactionsData") as? Data)
             let mergedReactions = Self.mergingReactions(persistedReactions, with: message.reactionsByEmoji)
@@ -1134,7 +1138,8 @@ final class MeshCoreDataStore {
             receivedSnr: receivedSnr,
             receivedRssi: receivedRssi,
             reactionsByEmoji: Self.decodeReactions(object.value(forKey: "reactionsData") as? Data),
-            cipher: object.value(forKey: "cipher") as? Data
+            cipher: object.value(forKey: "cipher") as? Data,
+            isPki: (object.value(forKey: "isPki") as? NSNumber)?.boolValue
         )
         let isDirect = object.value(forKey: "isDirect") as? Bool ?? false
         return isDirect ? message : message.normalizingUnknownChannel()

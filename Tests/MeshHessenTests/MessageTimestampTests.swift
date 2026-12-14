@@ -147,6 +147,53 @@ struct MessageTimestampTests {
         #expect(MessageItem.insertionIndex(for: first, in: []) == 0)
     }
 
+    // MARK: - 🔒 / 🔓
+
+    @Test("A PKI DM is marked 🔒, a channel-key DM 🔓, a broadcast stays unknown")
+    func incomingPkiFlag() throws {
+        let harness = try makeHarness()
+        defer { harness.cleanUp() }
+
+        try harness.injectText("geheim", id: 0x501, to: RemoteAdminHarness.me, rxTime: 0, pkiEncrypted: true)
+        try harness.injectText("offen", id: 0x502, to: RemoteAdminHarness.me, rxTime: 0, pkiEncrypted: false)
+        try harness.injectText("an alle", id: 0x503, rxTime: 0, pkiEncrypted: false)
+
+        let dms = try #require(harness.state.dmConversations[Self.sender]?.messages)
+        #expect(dms.first { $0.packetId == 0x501 }?.isPki == true)
+        #expect(dms.first { $0.packetId == 0x502 }?.isPki == false)
+        let broadcast = try #require(harness.channelMessage(id: 0x503))
+        #expect(broadcast.isPki == nil)
+    }
+
+    @Test("An outgoing DM is 🔒 when the peer's key is known; its echo keeps the flag")
+    func outgoingPkiFlag() async throws {
+        let harness = try makeHarness()
+        defer { harness.cleanUp() }
+        var metadata = Meshtastic_DeviceMetadata()
+        metadata.firmwareVersion = "2.7.14"
+        var fromRadio = Meshtastic_FromRadio()
+        fromRadio.metadata = metadata
+        harness.service.onVirtualFromRadioPayload(try fromRadio.serializedData())
+
+        let keyless: UInt32 = 0x0000_0088
+        harness.service.nodeKeyService.checkAndUpdate(
+            nodeId: Self.sender, shortName: "ALT", longName: "Alter Funk",
+            publicKey: Data((0..<32).map { UInt8($0 + 1) })
+        )
+
+        await harness.service.sendTextMessage("mit Schlüssel", toNodeId: Self.sender)
+        await harness.service.sendTextMessage("ohne Schlüssel", toNodeId: keyless)
+
+        let withKey = try #require(harness.state.dmConversations[Self.sender]?.messages.last)
+        #expect(withKey.isPki == true)
+        #expect(harness.state.dmConversations[keyless]?.messages.last?.isPki == false)
+
+        // The radio echoes our own DM decoded and without the flag: the bubble keeps 🔒.
+        let packetId = try #require(withKey.packetId)
+        try harness.injectText("mit Schlüssel", id: packetId, from: RemoteAdminHarness.me, to: Self.sender, rxTime: 0)
+        #expect(harness.state.dmConversations[Self.sender]?.messages.last?.isPki == true)
+    }
+
     // MARK: - Label
 
     private static var berlin: Calendar {
