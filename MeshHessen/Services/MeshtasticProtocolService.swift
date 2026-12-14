@@ -92,6 +92,8 @@ final class MeshtasticProtocolService {
     var connectionService: (any ConnectionService)?
     /// Key store for the contact pushed before a DM; tests inject a temporary one.
     var nodeKeyService: NodeKeyService = .shared
+    /// Per-conversation chat log files; tests inject one in a temporary directory.
+    var messageLogger: MessageLogger = .shared
     var onFromRadioPayloadReceived: ((Data) -> Void)?
     var onMqttProxyMessageReceived: ((Meshtastic_MqttClientProxyMessage) -> Void)?
     var onMqttConfigurationReceived: ((Meshtastic_ModuleConfig.MQTTConfig) -> Void)?
@@ -1039,7 +1041,8 @@ final class MeshtasticProtocolService {
         let text = parsed.text
         let hasAlertBell = parsed.hasAlertBell
 
-        let ts = formatTime()
+        // The radio's receive time: backlog replayed after a reconnect keeps its real time.
+        let messageDate = MessageNotificationService.messageDate(rxTime: packet.rxTime, now: Date())
         let from = nodeDisplayName(packet.from)
         let node = appState?.node(forId: packet.from)
         if node == nil, !isInitializing, myNodeId != 0, packet.from != myNodeId {
@@ -1053,9 +1056,10 @@ final class MeshtasticProtocolService {
         }
 
         let msg = MessageItem(
+            createdAt: messageDate,
             packetId: packet.id == 0 ? nil : packet.id,
             replyToPacketId: data.replyID == 0 ? nil : data.replyID,
-            time: ts,
+            time: formatTime(messageDate),
             from: from,
             fromId: packet.from,
             toId: packet.to,
@@ -1076,7 +1080,6 @@ final class MeshtasticProtocolService {
             AppLogger.shared.log("[MSG] From: \(from) To: \(String(format: "%08x", packet.to)) CH:\(packet.channel) MQTT:\(packet.viaMqtt) Bell:\(hasAlertBell) | \(text)", debug: true)
         }
 
-        let messageDate = MessageNotificationService.messageDate(rxTime: packet.rxTime, now: Date())
         let isOwn = packet.from == myNodeId
 
         // Is it a DM?
@@ -1086,7 +1089,7 @@ final class MeshtasticProtocolService {
             appState?.addOrUpdateDM(msg, myNodeId: myNodeId)
             let partnerNodeId = packet.from == myNodeId ? packet.to : packet.from
             coreDataStore?.upsertMessage(msg, isDirect: true, partnerNodeId: partnerNodeId, partnerName: nodeDisplayName(partnerNodeId))
-            MessageLogger.shared.logDirectMessage(msg, partnerName: from,
+            messageLogger.logDirectMessage(msg, partnerName: from,
                 partnerNodeId: packet.from == myNodeId ? packet.to : packet.from)
             if hasAlertBell { triggerAlertBell(msg) }
             MessageNotificationService.shared.handleIncoming(
@@ -1114,7 +1117,7 @@ final class MeshtasticProtocolService {
             }
         } else {
             // Broadcast / channel message
-            MessageLogger.shared.logChannelMessage(msg)
+            messageLogger.logChannelMessage(msg)
             deliver(msg)
             if hasAlertBell { triggerAlertBell(msg) }
             MessageNotificationService.shared.handleIncoming(
@@ -1158,9 +1161,11 @@ final class MeshtasticProtocolService {
             isEncrypted: true
         )
         let node = appState?.node(forId: packet.from)
+        let heardTime = heardAt(packet)
         var message = MessageItem(
+            createdAt: heardTime,
             packetId: packet.id == 0 ? nil : packet.id,
-            time: formatTime(),
+            time: formatTime(heardTime),
             from: nodeDisplayName(packet.from),
             fromId: packet.from,
             toId: packet.to,
@@ -1411,6 +1416,8 @@ final class MeshtasticProtocolService {
             lastGoodChannel: lastGoodChannel[entry.from]
         )
         packet.pkiEncrypted = true
+        // The placeholder's receive time, so the fallback path does not stamp "now".
+        packet.rxTime = UInt32(clamping: Int(entry.receivedAt.timeIntervalSince1970))
         packet.decoded = data
 
         switch data.portnum {
@@ -1455,7 +1462,7 @@ final class MeshtasticProtocolService {
             partnerNodeId: entry.from,
             partnerName: nodeDisplayName(entry.from)
         )
-        MessageLogger.shared.logDirectMessage(message, partnerName: message.from, partnerNodeId: entry.from)
+        messageLogger.logDirectMessage(message, partnerName: message.from, partnerNodeId: entry.from)
         if hasAlertBell { triggerAlertBell(message) }
         MessageNotificationService.shared.handleIncoming(
             message,
@@ -2424,13 +2431,14 @@ final class MeshtasticProtocolService {
         )
 
         // Inject as a channel message so the user sees it
-        let ts = formatTime()
+        let heardTime = waypoint.receivedAt
         let chIndex = resolvedChannelIndex(for: packet.channel)
         let chName = channelName(for: Int(packet.channel))
         let node = appState?.node(forId: packet.from)
         let msg = MessageItem(
+            createdAt: heardTime,
             packetId: packet.id,
-            time: ts, from: from, fromId: packet.from, toId: packet.to,
+            time: formatTime(heardTime), from: from, fromId: packet.from, toId: packet.to,
             message: String(localized: "📍 Waypoint: \(waypoint.displayName) (\(String(format: "%.5f", waypoint.latitude)), \(String(format: "%.5f", waypoint.longitude)))"),
             channelIndex: chIndex,
             channelName: chName,
@@ -4582,11 +4590,11 @@ final class MeshtasticProtocolService {
         if isBroadcast {
             appState?.appendMessage(outgoing)
             coreDataStore?.upsertMessage(outgoing, isDirect: false, partnerNodeId: nil)
-            MessageLogger.shared.logChannelMessage(outgoing)
+            messageLogger.logChannelMessage(outgoing)
         } else {
             appState?.addOrUpdateDM(outgoing, myNodeId: myId)
             coreDataStore?.upsertMessage(outgoing, isDirect: true, partnerNodeId: toNodeId, partnerName: nodeDisplayName(toNodeId))
-            MessageLogger.shared.logDirectMessage(outgoing, partnerName: nodeDisplayName(toNodeId), partnerNodeId: toNodeId)
+            messageLogger.logDirectMessage(outgoing, partnerName: nodeDisplayName(toNodeId), partnerNodeId: toNodeId)
         }
 
         if !isBroadcast {

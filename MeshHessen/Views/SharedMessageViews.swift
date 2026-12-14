@@ -319,7 +319,7 @@ struct MessageBubbleView: View {
                         .help("Via MQTT")
                 }
                 Spacer(minLength: 0)
-                Text(message.time)
+                Text(message.timeLabel())
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
