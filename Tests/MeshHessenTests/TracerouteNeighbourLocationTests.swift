@@ -239,3 +239,38 @@ struct MeshRfLinkSegmentTests {
         #expect(older.count == 4)
     }
 }
+
+@Suite("Bearing to a node")
+struct GeoMathTests {
+    @Test("Bearings format as degrees plus one of eight compass points", arguments: [
+        (0.0, "0° N"),
+        (47.0, "47° NE"),
+        (180.0, "180° S"),
+        (359.6, "0° N"),
+        (22.4, "22° N"),
+        (22.6, "23° NE"),
+        (270.0, "270° W"),
+    ])
+    func formatting(degrees: Double, expected: String) {
+        #expect(GeoMath.formattedBearing(degrees) == expected)
+    }
+
+    @Test("Frankfurt → Kassel points north-north-east (about 23°)")
+    func frankfurtToKassel() {
+        let bearing = GeoMath.bearingDegrees(
+            from: (latitude: 50.1109, longitude: 8.6821),
+            to: (latitude: 51.3127, longitude: 9.4797)
+        )
+        #expect(bearing > 20 && bearing < 25)
+    }
+
+    @Test("Bearings are normalised to 0 ..< 360")
+    func normalised() {
+        let west = GeoMath.bearingDegrees(from: (latitude: 50, longitude: 9), to: (latitude: 50, longitude: 8))
+        #expect(west > 260 && west < 280)
+        let south = GeoMath.bearingDegrees(from: (latitude: 51, longitude: 9), to: (latitude: 50, longitude: 9))
+        #expect(abs(south - 180) < 0.001)
+        let distance = GeoMath.distanceMeters(from: (latitude: 51, longitude: 9), to: (latitude: 50, longitude: 9))
+        #expect(abs(distance - 111_195) < 100)
+    }
+}

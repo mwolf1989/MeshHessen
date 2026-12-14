@@ -29,9 +29,52 @@ struct NodeInfoSheet: View {
     @State private var showRemoteAdmin = false
     @State private var kioskState = KioskState.shared
     @State private var firstSeen: Date?
+    /// Set while a position request waits for the reply (cleared by a new position or after 60 s).
+    @State private var positionRequestId: UUID?
 
     private var isOwnNode: Bool {
         appState.myNodeInfo?.nodeId == node.id
+    }
+
+    /// Bearing from "here" to the node; "–" when both are within a metre of each other.
+    private var direction: String? {
+        guard !isOwnNode,
+              let latitude = node.latitude, let longitude = node.longitude,
+              let own = appState.effectiveOwnCoordinate() else { return nil }
+        let target = (latitude: latitude, longitude: longitude)
+        guard GeoMath.distanceMeters(from: own, to: target) >= 1 else { return "–" }
+        return GeoMath.formattedBearing(GeoMath.bearingDegrees(from: own, to: target))
+    }
+
+    @ViewBuilder
+    private var requestPositionControl: some View {
+        HStack(spacing: 8) {
+            Button("Request position", systemImage: "location.magnifyingglass") {
+                positionRequestId = UUID()
+                Task { await coordinator.protocol_.requestNodeInfo(.position, from: node.id) }
+            }
+            .controlSize(.small)
+            .disabled(positionRequestId != nil)
+            if positionRequestId != nil {
+                ProgressView()
+                    .controlSize(.mini)
+                Text("Position requested…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .task(id: positionRequestId) {
+            guard positionRequestId != nil else { return }
+            do {
+                try await Task.sleep(for: .seconds(60))
+            } catch {
+                return
+            }
+            positionRequestId = nil
+        }
+        .onChange(of: [node.latitude, node.longitude]) {
+            positionRequestId = nil
+        }
     }
 
     var body: some View {
@@ -197,11 +240,26 @@ struct NodeInfoSheet: View {
                         Text(km >= 1 ? String(format: "%.2f km", km) : String(format: "%.0f m", node.distanceMeters))
                     }
                 }
-                if let lat = node.latitude, let lon = node.longitude {
+                if let direction {
+                    GridRow {
+                        Text("Direction").foregroundStyle(.secondary)
+                        Text(direction)
+                    }
+                }
+                if node.latitude != nil || !isOwnNode {
                     GridRow {
                         Text("Position").foregroundStyle(.secondary)
-                        Text(String(format: "%.5f, %.5f", lat, lon))
-                            .font(.system(.caption, design: .monospaced))
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let lat = node.latitude, let lon = node.longitude {
+                                Text(String(format: "%.5f, %.5f", lat, lon))
+                                    .font(.system(.caption, design: .monospaced))
+                            } else {
+                                Text("Unknown").foregroundStyle(.secondary)
+                            }
+                            if !isOwnNode {
+                                requestPositionControl
+                            }
+                        }
                     }
                 }
                 if node.lastHeard > 0 {
