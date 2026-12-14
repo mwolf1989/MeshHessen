@@ -274,3 +274,45 @@ struct GeoMathTests {
         #expect(abs(distance - 111_195) < 100)
     }
 }
+
+@Suite("Own position source")
+struct OwnPositionSourceTests {
+    private let explicit = (50.1, 8.6)
+    private let node = (51.3, 9.5)
+
+    private func resolve(fromNode: Bool, explicit: (Double, Double)?, node: (Double, Double)?) -> [Double]? {
+        AppState.resolveOwnCoordinate(fromNode: fromNode, explicit: explicit, node: node)
+            .map { [$0.latitude, $0.longitude] }
+    }
+
+    @Test("Off: the client position wins, the node's position is the fallback")
+    func clientFirst() {
+        #expect(resolve(fromNode: false, explicit: explicit, node: node) == [50.1, 8.6])
+        #expect(resolve(fromNode: false, explicit: nil, node: node) == [51.3, 9.5])
+        #expect(resolve(fromNode: false, explicit: nil, node: nil) == nil)
+    }
+
+    @Test("On: the node's position wins while it reports one")
+    func nodeFirst() {
+        #expect(resolve(fromNode: true, explicit: explicit, node: node) == [51.3, 9.5])
+        #expect(resolve(fromNode: true, explicit: explicit, node: nil) == [50.1, 8.6])
+        #expect(resolve(fromNode: true, explicit: nil, node: nil) == nil)
+    }
+
+    @Test("On: an exact 0/0 node position is no fix")
+    func zeroIsNoFix() {
+        #expect(resolve(fromNode: true, explicit: explicit, node: (0, 0)) == [50.1, 8.6])
+        #expect(resolve(fromNode: true, explicit: nil, node: (0, 0)) == nil)
+    }
+
+    @Test("The setting defaults to off and persists")
+    func settingDefault() throws {
+        let suiteName = "MeshHessenTests-OwnPosition-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = SettingsService(defaults: defaults)
+        #expect(settings.ownPositionFromNode == false)
+        settings.ownPositionFromNode = true
+        #expect(SettingsService(defaults: defaults).ownPositionFromNode)
+    }
+}

@@ -597,6 +597,16 @@ final class AppState {
     }
 
     func recalculateDistance(for nodeId: UInt32) {
+        // A new position of the connected node moves "here" when it is the source of it.
+        if nodeId == myNodeInfo?.nodeId,
+           SettingsService.shared.ownPositionFromNode || !SettingsService.shared.hasExplicitOwnPosition {
+            recalculateAllDistances()
+            return
+        }
+        recalculateSingleDistance(for: nodeId)
+    }
+
+    private func recalculateSingleDistance(for nodeId: UInt32) {
         guard let node = nodes[nodeId],
               let nLat = node.latitude, let nLon = node.longitude
         else { return }
@@ -629,22 +639,39 @@ final class AppState {
 
     func effectiveOwnCoordinate() -> (latitude: Double, longitude: Double)? {
         let settings = SettingsService.shared
-        if settings.hasExplicitOwnPosition {
-            return (settings.myLatitude, settings.myLongitude)
+        let nodePosition: (Double, Double)? = myNodeInfo.flatMap { nodes[$0.nodeId] }.flatMap { node in
+            guard let latitude = node.latitude, let longitude = node.longitude else { return nil }
+            return (latitude, longitude)
         }
+        return Self.resolveOwnCoordinate(
+            fromNode: settings.ownPositionFromNode,
+            explicit: settings.hasExplicitOwnPosition ? (settings.myLatitude, settings.myLongitude) : nil,
+            node: nodePosition
+        )
+    }
 
-        if let myNodeId = myNodeInfo?.nodeId,
-           let myNode = nodes[myNodeId],
-           let lat = myNode.latitude,
-           let lon = myNode.longitude {
-            return (lat, lon)
+    /// "Here": with `fromNode` the connected node's position wins while it reports one (exact
+    /// 0/0 is the firmware's "no fix"), else the position set in the client. Without it the
+    /// client position wins and the node's position is the fallback.
+    nonisolated static func resolveOwnCoordinate(
+        fromNode: Bool,
+        explicit: (Double, Double)?,
+        node: (Double, Double)?
+    ) -> (latitude: Double, longitude: Double)? {
+        if fromNode, let node, node.0 != 0 || node.1 != 0 {
+            return (node.0, node.1)
         }
-
+        if let explicit {
+            return (explicit.0, explicit.1)
+        }
+        if !fromNode, let node {
+            return (node.0, node.1)
+        }
         return nil
     }
 
     func recalculateAllDistances() {
-        for id in nodes.keys { recalculateDistance(for: id) }
+        for id in nodes.keys { recalculateSingleDistance(for: id) }
     }
 
     // MARK: - Node renumbering (plan 037)

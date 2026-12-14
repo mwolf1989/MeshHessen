@@ -26294,6 +26294,26 @@
           }
         }
       }
+    },
+    "Use the connected node's position as my position" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standort des verbundenen Nodes als eigenen Standort verwenden"
+          }
+        }
+      }
+    },
+    "Used for the map pin, distances and directions. With the option on, the connected node's position is used while it reports one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gilt für den Karten-Pin, Entfernungen und Richtungen. Mit der Option gilt die Position des verbundenen Nodes, solange er eine meldet."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

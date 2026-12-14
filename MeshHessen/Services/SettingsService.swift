@@ -397,6 +397,20 @@ final class SettingsService {
         defaults.object(forKey: "myLatitude") != nil && defaults.object(forKey: "myLongitude") != nil
     }
 
+    /// "Here" follows the connected node's reported position (GPS or fixed position) while it
+    /// reports one; otherwise the position set in the client applies (Windows #107).
+    var ownPositionFromNode: Bool {
+        get {
+            access(keyPath: \.ownPositionFromNode)
+            return defaults.bool(forKey: "ownPositionFromNode")
+        }
+        set {
+            withMutation(keyPath: \.ownPositionFromNode) {
+                defaults.set(newValue, forKey: "ownPositionFromNode")
+            }
+        }
+    }
+
     var mapSource: String {
         get {
             access(keyPath: \.mapSource)
