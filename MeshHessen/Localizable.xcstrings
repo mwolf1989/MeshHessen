@@ -24046,6 +24046,206 @@
           }
         }
       }
+    },
+    "Recipient's public key missing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Public Key des Empfängers fehlt"
+          }
+        }
+      }
+    },
+    "No route to the recipient is known." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Weg zum Empfänger bekannt."
+          }
+        }
+      }
+    },
+    "A node on the way refused the delivery." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Node auf dem Weg hat die Zustellung abgelehnt."
+          }
+        }
+      }
+    },
+    "Timed out – no answer." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitüberschreitung – keine Antwort."
+          }
+        }
+      }
+    },
+    "The node could not transmit the packet – transmitting is switched off or the region is not set." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Node konnte das Paket nicht aussenden – Senden ist abgeschaltet oder die Region ist nicht gesetzt."
+          }
+        }
+      }
+    },
+    "No acknowledgement despite all retries – the recipient is unreachable or the link is congested." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trotz aller Wiederholungen keine Bestätigung – der Empfänger ist nicht erreichbar oder die Strecke ist ausgelastet."
+          }
+        }
+      }
+    },
+    "The recipient could not decrypt the packet: channel or key do not match. For a direct message it usually still holds an old key of yours (e.g. after a factory reset or reflash) – it has to delete your node and learn it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Empfänger konnte das Paket nicht entschlüsseln: Kanal oder Schlüssel passen nicht. Bei einer Direktnachricht hat er meist noch einen alten Schlüssel von dir (z. B. nach Werksreset oder Neuflashen) – er muss deinen Node bei sich löschen und neu kennenlernen."
+          }
+        }
+      }
+    },
+    "The packet is too large for the radio link." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Paket ist zu groß für die Funkstrecke."
+          }
+        }
+      }
+    },
+    "The recipient got the request but did not answer it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Empfänger hat die Anfrage erhalten, aber nicht beantwortet."
+          }
+        }
+      }
+    },
+    "Duty cycle limit reached – the node may not transmit right now. Try again later." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sendezeit-Limit (Duty Cycle) erreicht – der Node darf gerade nicht senden. Später erneut versuchen."
+          }
+        }
+      }
+    },
+    "The node rejected the request as invalid." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Node hat die Anfrage als ungültig abgelehnt."
+          }
+        }
+      }
+    },
+    "Not authorized." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht berechtigt."
+          }
+        }
+      }
+    },
+    "Encrypting for the recipient failed (PKI)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Verschlüsselung für den Empfänger ist fehlgeschlagen (PKI)."
+          }
+        }
+      }
+    },
+    "The recipient does not know your key yet. Your node has sent it its node info – simply send again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Empfänger kennt deinen Schlüssel noch nicht. Dein Node hat ihm seine Node-Info nachgeschickt – einfach erneut senden."
+          }
+        }
+      }
+    },
+    "The admin session key has expired or is invalid – repeat the operation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Admin-Sitzungsschlüssel ist abgelaufen oder ungültig – Vorgang wiederholen."
+          }
+        }
+      }
+    },
+    "Your key is not stored as an admin key on the target node." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Schlüssel ist am Ziel-Node nicht als Admin-Schlüssel hinterlegt."
+          }
+        }
+      }
+    },
+    "Too many requests in a short time – the node dropped this one. Wait a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu viele Anfragen in kurzer Zeit – der Node hat diese hier verworfen. Kurz warten."
+          }
+        }
+      }
+    },
+    "The node has no public key of the recipient and sent nothing. Request the recipient's user info first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Node hat keinen Public Key des Empfängers und hat nichts gesendet. Erst die Benutzer-Info des Empfängers anfordern."
+          }
+        }
+      }
+    },
+    "The node reported an error this app does not know yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Node hat einen Fehler gemeldet, den diese App noch nicht kennt."
+          }
+        }
+      }
+    },
+    "The node refused: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Node hat abgelehnt: %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

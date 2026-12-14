@@ -46,7 +46,7 @@ final class MeshtasticProtocolService {
             case .invalidTarget:
                 return String(localized: "The administration target is invalid.")
             case .routingFailed(let error):
-                let message = String(localized: "The administration request failed: \(error.display).")
+                let message = String(localized: "The node refused: \(error.describe)")
                 guard let hint = error.adminHint else { return message }
                 return message + "\n\n" + hint
             case .adminTimedOut(let operation):
@@ -1438,7 +1438,13 @@ final class MeshtasticProtocolService {
         // (field number 3, varint type) that isn't in our slim proto.
         // Parse it from the raw payload to determine success vs. error code.
         let errorCode = parseRoutingErrorReason(from: data.payload)
-        let routingError = RoutingError(rawValue: errorCode) ?? .none
+        let routingError = RoutingError.from(code: errorCode)
+        if routingError == .unknown {
+            AppLogger.shared.log(
+                "[ACK] Unknown routing error code \(errorCode) for requestId=\(data.requestID)",
+                debug: true
+            )
+        }
         let matchedAdminRequest = adminRoutingTracker.record(
             requestID: data.requestID,
             sourceNodeID: packet.from,
