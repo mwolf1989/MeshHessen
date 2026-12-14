@@ -264,6 +264,18 @@ nonisolated enum Meshtastic_TelemetrySensorType: SwiftProtobuf.Enum, Swift.CaseI
   ///
   /// AS3935 Franklin lightning sensor
   case as3935 // = 57
+
+  ///
+  /// TI INA228 20-bit current, voltage and power monitor
+  case ina228 // = 58
+
+  ///
+  /// Analog Devices MAX31865 RTD-to-digital converter (PT100/PT1000)
+  case max31865 // = 59
+
+  ///
+  /// Sensirion SGP40 VOC sensor, reporting a VOC Index via the Sensirion gas index algorithm
+  case sgp40 // = 61
   case UNRECOGNIZED(Int)
 
   init() {
@@ -330,6 +342,9 @@ nonisolated enum Meshtastic_TelemetrySensorType: SwiftProtobuf.Enum, Swift.CaseI
     case 55: self = .hm330X
     case 56: self = .sen6X
     case 57: self = .as3935
+    case 58: self = .ina228
+    case 59: self = .max31865
+    case 61: self = .sgp40
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -394,6 +409,9 @@ nonisolated enum Meshtastic_TelemetrySensorType: SwiftProtobuf.Enum, Swift.CaseI
     case .hm330X: return 55
     case .sen6X: return 56
     case .as3935: return 57
+    case .ina228: return 58
+    case .max31865: return 59
+    case .sgp40: return 61
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -458,6 +476,9 @@ nonisolated enum Meshtastic_TelemetrySensorType: SwiftProtobuf.Enum, Swift.CaseI
     .hm330X,
     .sen6X,
     .as3935,
+    .ina228,
+    .max31865,
+    .sgp40,
   ]
 
 }
@@ -2273,7 +2294,7 @@ nonisolated struct Meshtastic_SEN6XState: Sendable {
 fileprivate nonisolated let _protobuf_package = "meshtastic"
 
 nonisolated extension Meshtastic_TelemetrySensorType: SwiftProtobuf._ProtoNameProviding {
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SENSOR_UNSET\0\u{1}BME280\0\u{1}BME680\0\u{1}MCP9808\0\u{1}INA260\0\u{1}INA219\0\u{1}BMP280\0\u{1}SHTC3\0\u{1}LPS22\0\u{1}QMC6310\0\u{1}QMI8658\0\u{1}QMC5883L\0\u{1}SHT31\0\u{1}PMSA003I\0\u{1}INA3221\0\u{1}BMP085\0\u{1}RCWL9620\0\u{1}SHT4X\0\u{1}VEML7700\0\u{1}MLX90632\0\u{1}OPT3001\0\u{1}LTR390UV\0\u{1}TSL25911FN\0\u{1}AHT10\0\u{1}DFROBOT_LARK\0\u{1}NAU7802\0\u{1}BMP3XX\0\u{1}ICM20948\0\u{1}MAX17048\0\u{1}CUSTOM_SENSOR\0\u{1}MAX30102\0\u{1}MLX90614\0\u{1}SCD4X\0\u{1}RADSENS\0\u{1}INA226\0\u{1}DFROBOT_RAIN\0\u{1}DPS310\0\u{1}RAK12035\0\u{1}MAX17261\0\u{1}PCT2075\0\u{1}ADS1X15\0\u{1}ADS1X15_ALT\0\u{1}SFA30\0\u{1}SEN5X\0\u{1}TSL2561\0\u{1}BH1750\0\u{1}HDC1080\0\u{1}SHT21\0\u{1}STC31\0\u{1}SCD30\0\u{1}SHTXX\0\u{1}DS248X\0\u{1}MMC5983MA\0\u{1}ICM42607P\0\u{1}SPA06\0\u{1}HM330X\0\u{1}SEN6X\0\u{1}AS3935\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SENSOR_UNSET\0\u{1}BME280\0\u{1}BME680\0\u{1}MCP9808\0\u{1}INA260\0\u{1}INA219\0\u{1}BMP280\0\u{1}SHTC3\0\u{1}LPS22\0\u{1}QMC6310\0\u{1}QMI8658\0\u{1}QMC5883L\0\u{1}SHT31\0\u{1}PMSA003I\0\u{1}INA3221\0\u{1}BMP085\0\u{1}RCWL9620\0\u{1}SHT4X\0\u{1}VEML7700\0\u{1}MLX90632\0\u{1}OPT3001\0\u{1}LTR390UV\0\u{1}TSL25911FN\0\u{1}AHT10\0\u{1}DFROBOT_LARK\0\u{1}NAU7802\0\u{1}BMP3XX\0\u{1}ICM20948\0\u{1}MAX17048\0\u{1}CUSTOM_SENSOR\0\u{1}MAX30102\0\u{1}MLX90614\0\u{1}SCD4X\0\u{1}RADSENS\0\u{1}INA226\0\u{1}DFROBOT_RAIN\0\u{1}DPS310\0\u{1}RAK12035\0\u{1}MAX17261\0\u{1}PCT2075\0\u{1}ADS1X15\0\u{1}ADS1X15_ALT\0\u{1}SFA30\0\u{1}SEN5X\0\u{1}TSL2561\0\u{1}BH1750\0\u{1}HDC1080\0\u{1}SHT21\0\u{1}STC31\0\u{1}SCD30\0\u{1}SHTXX\0\u{1}DS248X\0\u{1}MMC5983MA\0\u{1}ICM42607P\0\u{1}SPA06\0\u{1}HM330X\0\u{1}SEN6X\0\u{1}AS3935\0\u{1}INA228\0\u{1}MAX31865\0\u{2}\u{2}SGP40\0")
 }
 
 nonisolated extension Meshtastic_DeviceMetrics: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {

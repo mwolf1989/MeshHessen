@@ -1100,6 +1100,21 @@ enum TelemetrySensorType {
    * AS3935 Franklin lightning sensor
    */
   AS3935 = 57;
+
+  /*
+   * TI INA228 20-bit current, voltage and power monitor
+   */
+  INA228 = 58;
+
+  /*
+   * Analog Devices MAX31865 RTD-to-digital converter (PT100/PT1000)
+   */
+  MAX31865 = 59;
+
+  /*
+   * Sensirion SGP40 VOC sensor, reporting a VOC Index via the Sensirion gas index algorithm
+   */
+  SGP40 = 61;
 }
 
 /*

@@ -677,7 +677,7 @@ final class MeshtasticProtocolService {
         case .mqttClientProxyMessage(let message):
             onMqttProxyMessageReceived?(message)
         case .clientNotification(let note):
-            AppLogger.shared.log("[Protocol] ClientNotification: \(note.message)")
+            AppLogger.shared.log("[Protocol] ClientNotification \(note.level) \(note.type): \(note.message)")
             onClientNotification?(note)
         case .displayFrame(let frame):
             onDisplayFrame?(frame)
@@ -2111,7 +2111,9 @@ final class MeshtasticProtocolService {
         }
         AppLogger.shared.log(
             "[Protocol] DeviceMetadata: FW=\(meta.firmwareVersion), HW=\(meta.hwModel), "
-                + "wifi=\(meta.hasWifi_p), bt=\(meta.hasBluetooth_p)",
+                + "wifi=\(meta.hasWifi_p), bt=\(meta.hasBluetooth_p)"
+                + (meta.bootloaderVersion != 0 ? String(format: ", bootloader=0x%06X", meta.bootloaderVersion) : "")
+                + (meta.bleAddress.isEmpty ? "" : ", ble=\(meta.bleAddress)"),
             debug: SettingsService.shared.debugDevice
         )
     }

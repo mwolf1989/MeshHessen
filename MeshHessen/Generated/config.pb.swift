@@ -788,6 +788,14 @@ nonisolated struct Meshtastic_Config: Sendable {
     var deviceBatteryInaAddress: UInt32 = 0
 
     ///
+    /// Open circuit voltage curve for battery percentage estimation, in millivolts per cell.
+    /// Firmware divides the measured pack voltage by the board's cell count before comparing.
+    /// Provide exactly 11 entries, for 100%, 90%, ... 0% in that order (full to empty).
+    /// If unset or shorter than 11, the device's built-in curve is used. More than 11 entries
+    /// can't be decoded (max_count is 11), so the whole message is rejected.
+    var ocv: [UInt32] = []
+
+    ///
     /// If non-zero, we want powermon log outputs.  With the particular (bitfield) sources enabled.
     /// Note: we picked an ID of 32 so that lower more efficient IDs can be used for more frequently used options.
     var powermonEnables: UInt64 = 0
@@ -996,6 +1004,14 @@ nonisolated struct Meshtastic_Config: Sendable {
     ///
     /// NOTE: This field was marked as deprecated in the .proto file.
     var compassNorthTop: Bool = false
+
+    ///
+    /// If true, the bearings and distance screen is replaced by the radar minimap.
+    var bearingsViewRadar: Bool = false
+
+    ///
+    /// If true, the radar minimap only plots favorite nodes.
+    var radarFavoritesOnly: Bool = false
 
     ///
     /// Flip screen vertically, for cases that mount the screen upside down
@@ -1509,7 +1525,7 @@ nonisolated struct Meshtastic_Config: Sendable {
     }
 
     ///
-    /// Set where LORA FEM is enabled, disabled, or not present
+    /// Set whether the LoRa FEM LNA is enabled, disabled, automatic, or not present
     var femLnaMode: Meshtastic_Config.LoRaConfig.FEM_LNA_Mode {
       get {_storage._femLnaMode}
       set {_uniqueStorage()._femLnaMode = newValue}
@@ -1520,6 +1536,15 @@ nonisolated struct Meshtastic_Config: Sendable {
     var serialHalOnly: Bool {
       get {_storage._serialHalOnly}
       set {_uniqueStorage()._serialHalOnly = newValue}
+    }
+
+    ///
+    /// Act as a transparent LoRa modem: run RadioLib on-device but do no encryption, decryption, or mesh routing.
+    /// The connected client sets the PHY settings via this LoRaConfig, supplies fully-formed (already-encrypted) frames to transmit verbatim,
+    /// and receives every frame the radio hears delivered raw (never decrypted) back over the API.
+    var transparentMode: Bool {
+      get {_storage._transparentMode}
+      set {_uniqueStorage()._transparentMode = newValue}
     }
 
     var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -1552,7 +1577,7 @@ nonisolated struct Meshtastic_Config: Sendable {
       case jp // = 5
 
       ///
-      /// Australia / New Zealand
+      /// Australia / Brazil / New Zealand (915-928MHz)
       case anz // = 6
 
       ///
@@ -1839,7 +1864,7 @@ nonisolated struct Meshtastic_Config: Sendable {
 
       ///
       /// Very Long Range - Slow
-      /// Deprecated in 2.5: Works only with txco and is unusably slow
+      /// Deprecated: works only with a TCXO and is unusably slow.
       ///
       /// NOTE: This enum value was marked as deprecated in the .proto file
       case veryLongSlow // = 2
@@ -2012,6 +2037,10 @@ nonisolated struct Meshtastic_Config: Sendable {
       ///
       /// FEM_LNA is not present on the device
       case notPresent // = 2
+
+      ///
+      /// FEM_LNA is present; the firmware switches it in or bypasses it from the measured noise floor
+      case auto // = 3
       case UNRECOGNIZED(Int)
 
       init() {
@@ -2023,6 +2052,7 @@ nonisolated struct Meshtastic_Config: Sendable {
         case 0: self = .disabled
         case 1: self = .enabled
         case 2: self = .notPresent
+        case 3: self = .auto
         default: self = .UNRECOGNIZED(rawValue)
         }
       }
@@ -2032,6 +2062,7 @@ nonisolated struct Meshtastic_Config: Sendable {
         case .disabled: return 0
         case .enabled: return 1
         case .notPresent: return 2
+        case .auto: return 3
         case .UNRECOGNIZED(let i): return i
         }
       }
@@ -2041,6 +2072,7 @@ nonisolated struct Meshtastic_Config: Sendable {
         .disabled,
         .enabled,
         .notPresent,
+        .auto,
       ]
 
     }
@@ -2157,29 +2189,50 @@ nonisolated struct Meshtastic_Config: Sendable {
     var adminChannelEnabled: Bool = false
 
     ///
-    /// Determines the packet signature policy applied to remotely received mesh packets.
+    /// Determines whether this device signs the packets it sends, and which received packets it accepts.
+    /// See PacketSignaturePolicy.
     var packetSignaturePolicy: Meshtastic_Config.SecurityConfig.PacketSignaturePolicy = .compatible
 
     var unknownFields = SwiftProtobuf.UnknownStorage()
 
     ///
-    /// Controls how the device authenticates remotely received mesh packets.
+    /// Controls whether the device signs the packets it sends with XEdDSA, and which received packets it accepts.
+    /// In every mode a packet whose signature is malformed or fails verification is dropped, except a traceroute,
+    /// and so is a signed NodeInfo whose public key is not the key that signed it or does not hash to the sender's
+    /// node number.
+    /// A traceroute is never signed, and a signature on one is ignored: every hop rewrites it.
+    /// A channel with use_aead set overrides this policy: its packets are never signed, and are not dropped
+    /// for lacking a signature, because the AES-CCM tag authenticates them.
     nonisolated enum PacketSignaturePolicy: SwiftProtobuf.Enum, Swift.CaseIterable {
       typealias RawValue = Int
 
       ///
-      /// Accept unsigned packets for maximum compatibility while still rejecting malformed or invalid signatures.
-      /// This is the default to avoid legacy nodes dropping signed packets during rebroadcast.
+      /// Packets are not signed. Unsigned packets are accepted, including from nodes that have signed before,
+      /// and an unsigned NodeInfo may update such a node's name and role.
+      /// Signatures are still checked: a signed packet whose signature is malformed or fails verification is
+      /// dropped. A signature from a node whose key is not yet known cannot be checked, and the packet is
+      /// accepted as unsigned.
+      /// This is the default: firmware before 2.8 strips signatures when relaying.
       case compatible // = 0
 
       ///
-      /// Prefer authenticated packets while retaining compatibility with unsigned packets from nodes not known to sign.
-      /// Rejects unsigned, signable broadcasts from nodes that have previously signed.
+      /// Broadcasts are signed, and NodeInfo and position even when unicast. Licensed (ham) mode has no PKI, so it
+      /// also signs the unicasts PKI would cover; its acks carry an ack proof instead of a signature.
+      /// Unsigned packets are accepted, including from nodes that have signed before, but an unsigned NodeInfo
+      /// does not change the name or role of a node that has signed before.
+      /// Recommended only on a mesh with no relays running firmware older than 2.8: those strip signatures, so a
+      /// signer's NodeInfo relayed through them arrives unsigned and its name and role changes are not applied.
+      /// The same holds for a node that has signed before and no longer signs.
       case balanced // = 1
 
       ///
-      /// Accept only packets authenticated by a verified XEdDSA signature or successful PKI decryption.
-      /// Unsigned, malformed, invalid, or unverifiable packets are ignored.
+      /// Broadcasts are signed, and NodeInfo and position even when unicast. Licensed (ham) mode has no PKI, so it
+      /// also signs the unicasts PKI would cover; its acks carry an ack proof instead of a signature.
+      /// Only packets with a verified signature, or PKI-encrypted packets, are accepted.
+      /// Unsigned packets are dropped, except acks and other routing packets, which carry their own proof,
+      /// traceroutes, and key verification messages, which the users' security number authenticates.
+      /// A signature from a node whose key is not yet known cannot be checked, and the packet is dropped,
+      /// except a traceroute.
       case strict // = 2
       case UNRECOGNIZED(Int)
 
@@ -2636,7 +2689,7 @@ nonisolated extension Meshtastic_Config.PositionConfig.GpsMode: SwiftProtobuf._P
 
 nonisolated extension Meshtastic_Config.PowerConfig: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = Meshtastic_Config.protoMessageName + ".PowerConfig"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}is_power_saving\0\u{3}on_battery_shutdown_after_secs\0\u{3}adc_multiplier_override\0\u{3}wait_bluetooth_secs\0\u{4}\u{2}sds_secs\0\u{3}ls_secs\0\u{3}min_wake_secs\0\u{3}device_battery_ina_address\0\u{4}\u{17}powermon_enables\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}is_power_saving\0\u{3}on_battery_shutdown_after_secs\0\u{3}adc_multiplier_override\0\u{3}wait_bluetooth_secs\0\u{4}\u{2}sds_secs\0\u{3}ls_secs\0\u{3}min_wake_secs\0\u{3}device_battery_ina_address\0\u{1}ocv\0\u{4}\u{16}powermon_enables\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2652,6 +2705,7 @@ nonisolated extension Meshtastic_Config.PowerConfig: SwiftProtobuf.Message, Swif
       case 7: try { try decoder.decodeSingularUInt32Field(value: &self.lsSecs) }()
       case 8: try { try decoder.decodeSingularUInt32Field(value: &self.minWakeSecs) }()
       case 9: try { try decoder.decodeSingularUInt32Field(value: &self.deviceBatteryInaAddress) }()
+      case 10: try { try decoder.decodeRepeatedUInt32Field(value: &self.ocv) }()
       case 32: try { try decoder.decodeSingularUInt64Field(value: &self.powermonEnables) }()
       default: break
       }
@@ -2683,6 +2737,9 @@ nonisolated extension Meshtastic_Config.PowerConfig: SwiftProtobuf.Message, Swif
     if self.deviceBatteryInaAddress != 0 {
       try visitor.visitSingularUInt32Field(value: self.deviceBatteryInaAddress, fieldNumber: 9)
     }
+    if !self.ocv.isEmpty {
+      try visitor.visitPackedUInt32Field(value: self.ocv, fieldNumber: 10)
+    }
     if self.powermonEnables != 0 {
       try visitor.visitSingularUInt64Field(value: self.powermonEnables, fieldNumber: 32)
     }
@@ -2698,6 +2755,7 @@ nonisolated extension Meshtastic_Config.PowerConfig: SwiftProtobuf.Message, Swif
     if lhs.lsSecs != rhs.lsSecs {return false}
     if lhs.minWakeSecs != rhs.minWakeSecs {return false}
     if lhs.deviceBatteryInaAddress != rhs.deviceBatteryInaAddress {return false}
+    if lhs.ocv != rhs.ocv {return false}
     if lhs.powermonEnables != rhs.powermonEnables {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
@@ -2838,7 +2896,7 @@ nonisolated extension Meshtastic_Config.NetworkConfig.IpV4Config: SwiftProtobuf.
 
 nonisolated extension Meshtastic_Config.DisplayConfig: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = Meshtastic_Config.protoMessageName + ".DisplayConfig"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}screen_on_secs\0\u{3}gps_format\0\u{3}auto_screen_carousel_secs\0\u{3}compass_north_top\0\u{3}flip_screen\0\u{1}units\0\u{1}oled\0\u{1}displaymode\0\u{3}heading_bold\0\u{3}wake_on_tap_or_motion\0\u{3}compass_orientation\0\u{3}use_12h_clock\0\u{3}use_long_node_name\0\u{3}enable_message_bubbles\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}screen_on_secs\0\u{3}gps_format\0\u{3}auto_screen_carousel_secs\0\u{3}compass_north_top\0\u{3}flip_screen\0\u{1}units\0\u{1}oled\0\u{1}displaymode\0\u{3}heading_bold\0\u{3}wake_on_tap_or_motion\0\u{3}compass_orientation\0\u{3}use_12h_clock\0\u{3}use_long_node_name\0\u{3}enable_message_bubbles\0\u{3}bearings_view_radar\0\u{3}radar_favorites_only\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2860,6 +2918,8 @@ nonisolated extension Meshtastic_Config.DisplayConfig: SwiftProtobuf.Message, Sw
       case 12: try { try decoder.decodeSingularBoolField(value: &self.use12HClock) }()
       case 13: try { try decoder.decodeSingularBoolField(value: &self.useLongNodeName) }()
       case 14: try { try decoder.decodeSingularBoolField(value: &self.enableMessageBubbles) }()
+      case 15: try { try decoder.decodeSingularBoolField(value: &self.bearingsViewRadar) }()
+      case 16: try { try decoder.decodeSingularBoolField(value: &self.radarFavoritesOnly) }()
       default: break
       }
     }
@@ -2908,6 +2968,12 @@ nonisolated extension Meshtastic_Config.DisplayConfig: SwiftProtobuf.Message, Sw
     if self.enableMessageBubbles != false {
       try visitor.visitSingularBoolField(value: self.enableMessageBubbles, fieldNumber: 14)
     }
+    if self.bearingsViewRadar != false {
+      try visitor.visitSingularBoolField(value: self.bearingsViewRadar, fieldNumber: 15)
+    }
+    if self.radarFavoritesOnly != false {
+      try visitor.visitSingularBoolField(value: self.radarFavoritesOnly, fieldNumber: 16)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2916,6 +2982,8 @@ nonisolated extension Meshtastic_Config.DisplayConfig: SwiftProtobuf.Message, Sw
     if lhs.gpsFormat != rhs.gpsFormat {return false}
     if lhs.autoScreenCarouselSecs != rhs.autoScreenCarouselSecs {return false}
     if lhs.compassNorthTop != rhs.compassNorthTop {return false}
+    if lhs.bearingsViewRadar != rhs.bearingsViewRadar {return false}
+    if lhs.radarFavoritesOnly != rhs.radarFavoritesOnly {return false}
     if lhs.flipScreen != rhs.flipScreen {return false}
     if lhs.units != rhs.units {return false}
     if lhs.oled != rhs.oled {return false}
@@ -2953,7 +3021,7 @@ nonisolated extension Meshtastic_Config.DisplayConfig.CompassOrientation: SwiftP
 
 nonisolated extension Meshtastic_Config.LoRaConfig: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = Meshtastic_Config.protoMessageName + ".LoRaConfig"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}use_preset\0\u{3}modem_preset\0\u{1}bandwidth\0\u{3}spread_factor\0\u{3}coding_rate\0\u{3}frequency_offset\0\u{1}region\0\u{3}hop_limit\0\u{3}tx_enabled\0\u{3}tx_power\0\u{3}channel_num\0\u{3}override_duty_cycle\0\u{3}sx126x_rx_boosted_gain\0\u{3}override_frequency\0\u{3}pa_fan_disabled\0\u{4}X\u{1}ignore_incoming\0\u{3}ignore_mqtt\0\u{3}config_ok_to_mqtt\0\u{3}fem_lna_mode\0\u{3}serial_hal_only\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}use_preset\0\u{3}modem_preset\0\u{1}bandwidth\0\u{3}spread_factor\0\u{3}coding_rate\0\u{3}frequency_offset\0\u{1}region\0\u{3}hop_limit\0\u{3}tx_enabled\0\u{3}tx_power\0\u{3}channel_num\0\u{3}override_duty_cycle\0\u{3}sx126x_rx_boosted_gain\0\u{3}override_frequency\0\u{3}pa_fan_disabled\0\u{4}X\u{1}ignore_incoming\0\u{3}ignore_mqtt\0\u{3}config_ok_to_mqtt\0\u{3}fem_lna_mode\0\u{3}serial_hal_only\0\u{3}transparent_mode\0")
 
   fileprivate class _StorageClass {
     var _usePreset: Bool = false
@@ -2976,6 +3044,7 @@ nonisolated extension Meshtastic_Config.LoRaConfig: SwiftProtobuf.Message, Swift
     var _configOkToMqtt: Bool = false
     var _femLnaMode: Meshtastic_Config.LoRaConfig.FEM_LNA_Mode = .disabled
     var _serialHalOnly: Bool = false
+    var _transparentMode: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -3006,6 +3075,7 @@ nonisolated extension Meshtastic_Config.LoRaConfig: SwiftProtobuf.Message, Swift
       _configOkToMqtt = source._configOkToMqtt
       _femLnaMode = source._femLnaMode
       _serialHalOnly = source._serialHalOnly
+      _transparentMode = source._transparentMode
     }
   }
 
@@ -3044,6 +3114,7 @@ nonisolated extension Meshtastic_Config.LoRaConfig: SwiftProtobuf.Message, Swift
         case 105: try { try decoder.decodeSingularBoolField(value: &_storage._configOkToMqtt) }()
         case 106: try { try decoder.decodeSingularEnumField(value: &_storage._femLnaMode) }()
         case 107: try { try decoder.decodeSingularBoolField(value: &_storage._serialHalOnly) }()
+        case 108: try { try decoder.decodeSingularBoolField(value: &_storage._transparentMode) }()
         default: break
         }
       }
@@ -3112,6 +3183,9 @@ nonisolated extension Meshtastic_Config.LoRaConfig: SwiftProtobuf.Message, Swift
       if _storage._serialHalOnly != false {
         try visitor.visitSingularBoolField(value: _storage._serialHalOnly, fieldNumber: 107)
       }
+      if _storage._transparentMode != false {
+        try visitor.visitSingularBoolField(value: _storage._transparentMode, fieldNumber: 108)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -3141,6 +3215,7 @@ nonisolated extension Meshtastic_Config.LoRaConfig: SwiftProtobuf.Message, Swift
         if _storage._configOkToMqtt != rhs_storage._configOkToMqtt {return false}
         if _storage._femLnaMode != rhs_storage._femLnaMode {return false}
         if _storage._serialHalOnly != rhs_storage._serialHalOnly {return false}
+        if _storage._transparentMode != rhs_storage._transparentMode {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -3159,7 +3234,7 @@ nonisolated extension Meshtastic_Config.LoRaConfig.ModemPreset: SwiftProtobuf._P
 }
 
 nonisolated extension Meshtastic_Config.LoRaConfig.FEM_LNA_Mode: SwiftProtobuf._ProtoNameProviding {
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DISABLED\0\u{1}ENABLED\0\u{1}NOT_PRESENT\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DISABLED\0\u{1}ENABLED\0\u{1}NOT_PRESENT\0\u{1}AUTO\0")
 }
 
 nonisolated extension Meshtastic_Config.BluetoothConfig: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
