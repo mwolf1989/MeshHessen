@@ -92,6 +92,8 @@ final class MeshtasticProtocolService {
     var connectionService: (any ConnectionService)?
     /// Key store for the contact pushed before a DM; tests inject a temporary one.
     var nodeKeyService: NodeKeyService = .shared
+    /// Per-conversation chat log files; tests inject one in a temporary directory.
+    var messageLogger: MessageLogger = .shared
     var onFromRadioPayloadReceived: ((Data) -> Void)?
     var onMqttProxyMessageReceived: ((Meshtastic_MqttClientProxyMessage) -> Void)?
     var onMqttConfigurationReceived: ((Meshtastic_ModuleConfig.MQTTConfig) -> Void)?
@@ -920,6 +922,9 @@ final class MeshtasticProtocolService {
                     if let decoded = try? Meshtastic_Data(serializedBytes: plaintext) {
                         var decryptedPacket = packet
                         decryptedPacket.decoded = decoded
+                        // Decrypted with our private key: the sender used PKI, even though
+                        // the firmware left `pki_encrypted` false.
+                        decryptedPacket.pkiEncrypted = true
                         AppLogger.shared.log("[PKI] Decrypted packet from \(nodeDisplayName(packet.from)) portnum=\(decoded.portnum)", debug: true)
                         recordRequestEcho(decryptedPacket)
                         // Re-enter dispatch with decoded payload
@@ -1039,7 +1044,8 @@ final class MeshtasticProtocolService {
         let text = parsed.text
         let hasAlertBell = parsed.hasAlertBell
 
-        let ts = formatTime()
+        // The radio's receive time: backlog replayed after a reconnect keeps its real time.
+        let messageDate = MessageNotificationService.messageDate(rxTime: packet.rxTime, now: Date())
         let from = nodeDisplayName(packet.from)
         let node = appState?.node(forId: packet.from)
         if node == nil, !isInitializing, myNodeId != 0, packet.from != myNodeId {
@@ -1052,10 +1058,13 @@ final class MeshtasticProtocolService {
             )
         }
 
+        let isBroadcast = packet.to == 0xFFFFFFFF || packet.to == 0
+        let isDirectMessage = !isBroadcast && (packet.to == myNodeId || packet.from == myNodeId)
         let msg = MessageItem(
+            createdAt: messageDate,
             packetId: packet.id == 0 ? nil : packet.id,
             replyToPacketId: data.replyID == 0 ? nil : data.replyID,
-            time: ts,
+            time: formatTime(messageDate),
             from: from,
             fromId: packet.from,
             toId: packet.to,
@@ -1069,24 +1078,24 @@ final class MeshtasticProtocolService {
             hasAlertBell: hasAlertBell,
             hopCount: packet.viaMqtt ? nil : Self.hopCount(hopStart: packet.hopStart, hopLimit: packet.hopLimit),
             receivedSnr: packet.viaMqtt || packet.rxSnr == 0 ? nil : packet.rxSnr,
-            receivedRssi: packet.viaMqtt || packet.rxRssi == 0 ? nil : Int(packet.rxRssi)
+            receivedRssi: packet.viaMqtt || packet.rxRssi == 0 ? nil : Int(packet.rxRssi),
+            // A decoded echo of our own DM leaves the send-time guess alone (nil does not merge).
+            isPki: isDirectMessage && packet.from != myNodeId ? packet.pkiEncrypted : nil
         )
 
         if SettingsService.shared.debugMessages {
             AppLogger.shared.log("[MSG] From: \(from) To: \(String(format: "%08x", packet.to)) CH:\(packet.channel) MQTT:\(packet.viaMqtt) Bell:\(hasAlertBell) | \(text)", debug: true)
         }
 
-        let messageDate = MessageNotificationService.messageDate(rxTime: packet.rxTime, now: Date())
         let isOwn = packet.from == myNodeId
 
         // Is it a DM?
-        let isBroadcast = packet.to == 0xFFFFFFFF || packet.to == 0
-        if !isBroadcast && (packet.to == myNodeId || packet.from == myNodeId) {
+        if isDirectMessage {
             // Direct message
             appState?.addOrUpdateDM(msg, myNodeId: myNodeId)
             let partnerNodeId = packet.from == myNodeId ? packet.to : packet.from
             coreDataStore?.upsertMessage(msg, isDirect: true, partnerNodeId: partnerNodeId, partnerName: nodeDisplayName(partnerNodeId))
-            MessageLogger.shared.logDirectMessage(msg, partnerName: from,
+            messageLogger.logDirectMessage(msg, partnerName: from,
                 partnerNodeId: packet.from == myNodeId ? packet.to : packet.from)
             if hasAlertBell { triggerAlertBell(msg) }
             MessageNotificationService.shared.handleIncoming(
@@ -1114,7 +1123,7 @@ final class MeshtasticProtocolService {
             }
         } else {
             // Broadcast / channel message
-            MessageLogger.shared.logChannelMessage(msg)
+            messageLogger.logChannelMessage(msg)
             deliver(msg)
             if hasAlertBell { triggerAlertBell(msg) }
             MessageNotificationService.shared.handleIncoming(
@@ -1158,9 +1167,11 @@ final class MeshtasticProtocolService {
             isEncrypted: true
         )
         let node = appState?.node(forId: packet.from)
+        let heardTime = heardAt(packet)
         var message = MessageItem(
+            createdAt: heardTime,
             packetId: packet.id == 0 ? nil : packet.id,
-            time: formatTime(),
+            time: formatTime(heardTime),
             from: nodeDisplayName(packet.from),
             fromId: packet.from,
             toId: packet.to,
@@ -1411,6 +1422,8 @@ final class MeshtasticProtocolService {
             lastGoodChannel: lastGoodChannel[entry.from]
         )
         packet.pkiEncrypted = true
+        // The placeholder's receive time, so the fallback path does not stamp "now".
+        packet.rxTime = UInt32(clamping: Int(entry.receivedAt.timeIntervalSince1970))
         packet.decoded = data
 
         switch data.portnum {
@@ -1455,7 +1468,7 @@ final class MeshtasticProtocolService {
             partnerNodeId: entry.from,
             partnerName: nodeDisplayName(entry.from)
         )
-        MessageLogger.shared.logDirectMessage(message, partnerName: message.from, partnerNodeId: entry.from)
+        messageLogger.logDirectMessage(message, partnerName: message.from, partnerNodeId: entry.from)
         if hasAlertBell { triggerAlertBell(message) }
         MessageNotificationService.shared.handleIncoming(
             message,
@@ -2424,13 +2437,14 @@ final class MeshtasticProtocolService {
         )
 
         // Inject as a channel message so the user sees it
-        let ts = formatTime()
+        let heardTime = waypoint.receivedAt
         let chIndex = resolvedChannelIndex(for: packet.channel)
         let chName = channelName(for: Int(packet.channel))
         let node = appState?.node(forId: packet.from)
         let msg = MessageItem(
+            createdAt: heardTime,
             packetId: packet.id,
-            time: ts, from: from, fromId: packet.from, toId: packet.to,
+            time: formatTime(heardTime), from: from, fromId: packet.from, toId: packet.to,
             message: String(localized: "📍 Waypoint: \(waypoint.displayName) (\(String(format: "%.5f", waypoint.latitude)), \(String(format: "%.5f", waypoint.longitude)))"),
             channelIndex: chIndex,
             channelName: chName,
@@ -4557,6 +4571,7 @@ final class MeshtasticProtocolService {
         packet.decoded = Self.makeTextMessageData(text: text, replyToPacketId: replyTargetId)
 
         // Optimistic local message so the sender sees it immediately.
+        let isBroadcast = toNodeId == 0xFFFFFFFF || toNodeId == 0
         let ts = formatTime()
         let myId = myNodeId
         let myName = appState?.myNodeInfo?.longName.isEmpty == false
@@ -4575,18 +4590,18 @@ final class MeshtasticProtocolService {
             message: text,
             channelIndex: channelIndex,
             channelName: channelName(for: channelIndex),
-            deliveryState: .pending
+            deliveryState: .pending,
+            isPki: isBroadcast ? nil : hasPeerPublicKey(toNodeId)
         )
 
-        let isBroadcast = toNodeId == 0xFFFFFFFF || toNodeId == 0
         if isBroadcast {
             appState?.appendMessage(outgoing)
             coreDataStore?.upsertMessage(outgoing, isDirect: false, partnerNodeId: nil)
-            MessageLogger.shared.logChannelMessage(outgoing)
+            messageLogger.logChannelMessage(outgoing)
         } else {
             appState?.addOrUpdateDM(outgoing, myNodeId: myId)
             coreDataStore?.upsertMessage(outgoing, isDirect: true, partnerNodeId: toNodeId, partnerName: nodeDisplayName(toNodeId))
-            MessageLogger.shared.logDirectMessage(outgoing, partnerName: nodeDisplayName(toNodeId), partnerNodeId: toNodeId)
+            messageLogger.logDirectMessage(outgoing, partnerName: nodeDisplayName(toNodeId), partnerNodeId: toNodeId)
         }
 
         if !isBroadcast {
@@ -4608,6 +4623,13 @@ final class MeshtasticProtocolService {
     }
 
     // MARK: - DM contact push
+
+    /// Best guess for the 🔒/🔓 marker of an outgoing DM: our node encrypts with PKI when it
+    /// holds the peer's 32-byte key, which `ensureLocalContactForDM` pushes before sending.
+    private func hasPeerPublicKey(_ nodeId: UInt32) -> Bool {
+        let stored = nodeKeyService.publicKey(for: nodeId).flatMap { $0.isEmpty ? nil : $0 }
+        return (stored ?? appState?.node(forId: nodeId)?.publicKey)?.count == 32
+    }
 
     /// The node's identity for `add_contact`, or nil without a 32-byte public key (a keyless
     /// contact is never sent). Names: live node, then the key store, then the placeholder.

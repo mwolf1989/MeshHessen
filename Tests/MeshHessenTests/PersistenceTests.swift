@@ -233,6 +233,96 @@ struct PersistenceTests {
         #expect(migratedNode.value(forKey: "isInNodeDatabase") as? Bool == true)
     }
 
+    @Test("isPki true, false and nil survive persistence; channel messages stay nil")
+    @MainActor
+    func isPkiRoundTrip() async throws {
+        let (store, _) = makeStore()
+        let partner: UInt32 = 0x0000_0333
+        for (id, flag) in [(UInt32(901), Bool?.some(true)), (902, false), (903, nil)] {
+            var message = MessageItem(
+                packetId: id, time: "", from: "Peer", fromId: partner, toId: 1,
+                message: "DM \(id)", channelIndex: 0, channelName: ""
+            )
+            message.isPki = flag
+            store.upsertMessage(message, isDirect: true, partnerNodeId: partner, partnerName: "Peer")
+        }
+        // A later copy without the flag must not erase it.
+        store.upsertMessage(
+            MessageItem(packetId: 901, time: "", from: "Peer", fromId: partner, toId: 1,
+                        message: "DM 901", channelIndex: 0, channelName: ""),
+            isDirect: true, partnerNodeId: partner, partnerName: "Peer"
+        )
+        store.upsertMessage(sampleMessage(packetId: 904), isDirect: false, partnerNodeId: nil)
+        try await Task.sleep(for: .milliseconds(200))
+
+        let state = AppState()
+        _ = store.hydrate(appState: state)
+        let dms = try #require(state.dmConversations[partner]?.messages)
+        #expect(dms.first { $0.packetId == 901 }?.isPki == true)
+        #expect(dms.first { $0.packetId == 902 }?.isPki == false)
+        #expect(dms.first { $0.packetId == 903 }.map { $0.isPki == nil } == true)
+        let channelMessage = try #require(state.channelMessages[0]?.first { $0.packetId == 904 })
+        #expect(channelMessage.isPki == nil)
+    }
+
+    @Test("A version 5 store migrates and its messages read back with isPki unknown")
+    func version5StoreMigration() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MeshHessenMigrationTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let oldURL = directory.appendingPathComponent("v5.sqlite")
+        let migratedURL = directory.appendingPathComponent("v6.sqlite")
+        let oldModel = TestModelFactory.makeVersion5Model()
+        let currentModel = TestModelFactory.makeModel()
+        #expect(oldModel.entitiesByName["MHMessageEntity"]?.attributesByName["isPki"] == nil)
+        #expect(currentModel.entitiesByName["MHMessageEntity"]?.attributesByName["isPki"] != nil)
+
+        let oldContainer = NSPersistentContainer(name: "MeshHessenV5", managedObjectModel: oldModel)
+        let oldDescription = NSPersistentStoreDescription(url: oldURL)
+        oldDescription.type = NSSQLiteStoreType
+        oldContainer.persistentStoreDescriptions = [oldDescription]
+        try await loadPersistentStores(for: oldContainer)
+
+        let stored = NSEntityDescription.insertNewObject(forEntityName: "MHMessageEntity", into: oldContainer.viewContext)
+        stored.setValue(UUID(), forKey: "messageUUID")
+        stored.setValue("packet:66:55:dm:66", forKey: "persistenceKey")
+        stored.setValue(Int64(55), forKey: "packetId")
+        stored.setValue(Int64(66), forKey: "fromId")
+        stored.setValue(Int64(1), forKey: "toId")
+        stored.setValue(Date(), forKey: "createdAt")
+        stored.setValue("vor dem Update", forKey: "messageText")
+        stored.setValue(true, forKey: "isDirect")
+        stored.setValue(Int64(66), forKey: "partnerNodeId")
+        try oldContainer.viewContext.save()
+        let oldStore = try #require(oldContainer.persistentStoreCoordinator.persistentStores.first)
+        try oldContainer.persistentStoreCoordinator.remove(oldStore)
+
+        let mapping = try NSMappingModel.inferredMappingModel(forSourceModel: oldModel, destinationModel: currentModel)
+        let migrationManager = NSMigrationManager(sourceModel: oldModel, destinationModel: currentModel)
+        try migrationManager.migrateStore(
+            from: oldURL,
+            sourceType: NSSQLiteStoreType,
+            options: nil,
+            with: mapping,
+            toDestinationURL: migratedURL,
+            destinationType: NSSQLiteStoreType,
+            destinationOptions: nil
+        )
+
+        let currentContainer = NSPersistentContainer(name: "MeshHessenV6", managedObjectModel: currentModel)
+        let currentDescription = NSPersistentStoreDescription(url: migratedURL)
+        currentDescription.type = NSSQLiteStoreType
+        currentContainer.persistentStoreDescriptions = [currentDescription]
+        try await loadPersistentStores(for: currentContainer)
+
+        let request = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
+        let migrated = try #require(currentContainer.viewContext.fetch(request).first)
+        #expect(migrated.value(forKey: "messageText") as? String == "vor dem Update")
+        #expect(migrated.value(forKey: "isPki") == nil)
+    }
+
     @Test("messageExists returns true for existing packetId")
     func messageExistsTrue() async throws {
         let (store, _) = makeStore()
@@ -596,5 +686,58 @@ struct PersistenceTests {
 
         let messages = store.fetchChannelMessages(channelIndex: 0, limit: 3)
         #expect(messages.count == 3)
+    }
+
+    // MARK: - Hydration floor
+
+    @Test("Newest per partner lists every conversation and the newest per channel floors the history")
+    @MainActor
+    func hydrationFloorPerConversation() async throws {
+        let (store, _) = makeStore()
+        let now = Date()
+        let quietPartner: UInt32 = 0x0000_0101
+        let busyPartner: UInt32 = 0x0000_0102
+        let me: UInt32 = 0x0000_0001
+
+        func dm(_ id: UInt32, from partner: UInt32, at date: Date) -> MessageItem {
+            MessageItem(
+                createdAt: date, packetId: id, time: "", from: "Peer", fromId: partner, toId: me,
+                message: "DM \(id)", channelIndex: 0, channelName: ""
+            )
+        }
+
+        store.upsertChannel(ChannelInfo(id: 0, name: "Primary", psk: "", role: "PRIMARY",
+                                        uplinkEnabled: false, downlinkEnabled: false))
+        store.upsertChannel(ChannelInfo(id: 2, name: "Ruhig", psk: "", role: "SECONDARY",
+                                        uplinkEnabled: false, downlinkEnabled: false))
+
+        // A partner whose only message is three days old.
+        store.upsertMessage(dm(1, from: quietPartner, at: now.addingTimeInterval(-3 * 86_400)),
+                            isDirect: true, partnerNodeId: quietPartner, partnerName: "Quiet")
+        // A busy partner with 25 messages in the last hours: the 24-h rule keeps all of them.
+        for index in 0..<25 {
+            store.upsertMessage(
+                dm(UInt32(100 + index), from: busyPartner, at: now.addingTimeInterval(-Double(25 - index) * 300)),
+                isDirect: true, partnerNodeId: busyPartner, partnerName: "Busy"
+            )
+        }
+        // A quiet channel with 30 messages from last week: only its newest 20.
+        let lastWeek = now.addingTimeInterval(-7 * 86_400)
+        for index in 0..<30 {
+            var message = sampleMessage(packetId: UInt32(1_000 + index), channelIndex: 2)
+            message.createdAt = lastWeek.addingTimeInterval(Double(index) * 60)
+            store.upsertMessage(message, isDirect: false, partnerNodeId: nil)
+        }
+        try await Task.sleep(for: .milliseconds(300))
+
+        let state = AppState()
+        _ = store.hydrate(appState: state)
+
+        #expect(state.dmConversations[quietPartner]?.messages.map(\.packetId) == [1])
+        #expect(state.dmConversations[busyPartner]?.messages.count == 25)
+        let quietChannel = try #require(state.channelMessages[2])
+        #expect(quietChannel.count == 20)
+        #expect(quietChannel.map(\.packetId) == (1_010..<1_030).map { UInt32($0) })
+        #expect(state.channelMessages[0]?.isEmpty ?? true)
     }
 }

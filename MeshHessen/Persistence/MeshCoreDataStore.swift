@@ -32,6 +32,9 @@ final class MeshCoreDataStore {
     /// Initial hydration mirrors the Windows client: recent history is shown
     /// immediately and older messages are available through cursor paging.
     private let initialMessageHistoryInterval: TimeInterval = 24 * 60 * 60
+    /// Every channel and DM partner starts with at least its newest messages, even
+    /// when nothing arrived in the last 24 h (Windows `HistoryFloor`).
+    private let initialMessagesPerConversation = 20
 
     init(
         persistenceController: PersistenceController,
@@ -380,13 +383,17 @@ final class MeshCoreDataStore {
         before cursor: MessagePageCursor? = nil
     ) -> MessagePage {
         fetchMessagePage(
-            predicate: NSCompoundPredicate(andPredicateWithSubpredicates: [
-                NSPredicate(format: "isDirect == NO"),
-                NSPredicate(format: "channelIndex == %d", Int32(channelIndex)),
-            ]),
+            predicate: Self.channelHistoryPredicate(channelIndex: channelIndex),
             limit: limit,
             before: cursor
         )
+    }
+
+    private static func channelHistoryPredicate(channelIndex: Int) -> NSPredicate {
+        NSCompoundPredicate(andPredicateWithSubpredicates: [
+            NSPredicate(format: "isDirect == NO"),
+            NSPredicate(format: "channelIndex == %d", Int32(channelIndex)),
+        ])
     }
 
     /// Cursor-based page of direct-message history.
@@ -396,13 +403,17 @@ final class MeshCoreDataStore {
         before cursor: MessagePageCursor? = nil
     ) -> MessagePage {
         fetchMessagePage(
-            predicate: NSCompoundPredicate(andPredicateWithSubpredicates: [
-                NSPredicate(format: "isDirect == YES"),
-                NSPredicate(format: "partnerNodeId == %lld", Int64(partnerNodeId)),
-            ]),
+            predicate: Self.directHistoryPredicate(partnerNodeId: partnerNodeId),
             limit: limit,
             before: cursor
         )
+    }
+
+    private static func directHistoryPredicate(partnerNodeId: UInt32) -> NSPredicate {
+        NSCompoundPredicate(andPredicateWithSubpredicates: [
+            NSPredicate(format: "isDirect == YES"),
+            NSPredicate(format: "partnerNodeId == %lld", Int64(partnerNodeId)),
+        ])
     }
 
     /// Fetches channel messages with paging support.
@@ -682,6 +693,10 @@ final class MeshCoreDataStore {
             if let receivedRssi = message.receivedRssi {
                 messageObject.setValue(Int32(clamping: receivedRssi), forKey: "receivedRssi")
             }
+            // nil means unknown: never erase a flag captured earlier.
+            if let isPki = message.isPki {
+                messageObject.setValue(isPki, forKey: "isPki")
+            }
 
             let persistedReactions = Self.decodeReactions(messageObject.value(forKey: "reactionsData") as? Data)
             let mergedReactions = Self.mergingReactions(persistedReactions, with: message.reactionsByEmoji)
@@ -940,47 +955,93 @@ final class MeshCoreDataStore {
             NSPredicate(format: "createdAt == nil"),
         ])
         messageRequest.fetchLimit = 10_000 // Safety cap for large databases
-        if let messages = try? context.fetch(messageRequest) {
-            var seenPersistenceKeys = Set<String>()
-            for object in messages {
-                guard var message = Self.makeMessage(from: object) else { continue }
-                // Stored before the sender's NodeInfo was known: show the name now known.
-                if NodeInfo.isPlaceholderName(message.from, for: message.fromId),
-                   let senderName = appState.node(forId: message.fromId)?.name,
-                   !NodeInfo.isPlaceholderName(senderName, for: message.fromId) {
-                    message.from = senderName
-                }
+        var seenPersistenceKeys = Set<String>()
 
-                let isDirect = object.value(forKey: "isDirect") as? Bool ?? false
-                let storedPartnerNodeId = UInt32(clamping: (object.value(forKey: "partnerNodeId") as? Int64) ?? 0)
-                let partnerNodeId = storedPartnerNodeId == 0
-                    ? (message.fromId == appState.myNodeInfo?.nodeId ? message.toId : message.fromId)
-                    : storedPartnerNodeId
-                let storageContext = messageStorageContext(
-                    isDirect: isDirect,
+        func apply(_ object: NSManagedObject) {
+            guard var message = Self.makeMessage(from: object) else { return }
+            // Stored before the sender's NodeInfo was known: show the name now known.
+            if NodeInfo.isPlaceholderName(message.from, for: message.fromId),
+               let senderName = appState.node(forId: message.fromId)?.name,
+               !NodeInfo.isPlaceholderName(senderName, for: message.fromId) {
+                message.from = senderName
+            }
+
+            let isDirect = object.value(forKey: "isDirect") as? Bool ?? false
+            let storedPartnerNodeId = UInt32(clamping: (object.value(forKey: "partnerNodeId") as? Int64) ?? 0)
+            let partnerNodeId = storedPartnerNodeId == 0
+                ? (message.fromId == appState.myNodeInfo?.nodeId ? message.toId : message.fromId)
+                : storedPartnerNodeId
+            let storageContext = messageStorageContext(
+                isDirect: isDirect,
+                partnerNodeId: partnerNodeId,
+                channelIndex: message.channelIndex
+            )
+            guard seenPersistenceKeys.insert(message.persistenceKey(in: storageContext)).inserted else {
+                return
+            }
+
+            if isDirect {
+                appState.addOrUpdateDM(
+                    message,
+                    myNodeId: appState.myNodeInfo?.nodeId ?? 0,
                     partnerNodeId: partnerNodeId,
-                    channelIndex: message.channelIndex
+                    markUnread: false
                 )
-                guard seenPersistenceKeys.insert(message.persistenceKey(in: storageContext)).inserted else {
-                    continue
-                }
-
-                if isDirect {
-                    appState.addOrUpdateDM(
-                        message,
-                        myNodeId: appState.myNodeInfo?.nodeId ?? 0,
-                        partnerNodeId: partnerNodeId,
-                        markUnread: false
-                    )
-                    stats.directMessages += 1
-                } else {
-                    appState.appendMessage(message, markUnread: false)
-                    stats.channelMessages += 1
-                }
+                stats.directMessages += 1
+            } else {
+                appState.appendMessage(message, markUnread: false)
+                stats.channelMessages += 1
             }
         }
 
+        if let messages = try? context.fetch(messageRequest) {
+            messages.forEach(apply)
+        }
+
+        // 5. A quiet channel or an older DM conversation still opens with context:
+        // each one with fewer than the floor gets its newest messages.
+        var floorObjects: [NSManagedObject] = []
+        let historyFloor = initialMessagesPerConversation
+        for channelIndex in Set(appState.channels.map(\.id)).sorted()
+        where (appState.channelMessages[channelIndex]?.count ?? 0) < historyFloor {
+            floorObjects += newestMessages(
+                matching: Self.channelHistoryPredicate(channelIndex: channelIndex),
+                limit: historyFloor,
+                in: context
+            )
+        }
+        for (partnerNodeId, conversation) in appState.dmConversations
+        where conversation.messages.count < historyFloor {
+            floorObjects += newestMessages(
+                matching: Self.directHistoryPredicate(partnerNodeId: partnerNodeId),
+                limit: historyFloor,
+                in: context
+            )
+        }
+        floorObjects
+            .sorted {
+                ($0.value(forKey: "createdAt") as? Date ?? .distantPast)
+                    < ($1.value(forKey: "createdAt") as? Date ?? .distantPast)
+            }
+            .forEach(apply)
+
         return stats
+    }
+
+    /// Newest `limit` rows matching `predicate`, newest first.
+    private func newestMessages(
+        matching predicate: NSPredicate,
+        limit: Int,
+        in context: NSManagedObjectContext
+    ) -> [NSManagedObject] {
+        let request = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
+        request.predicate = predicate
+        request.sortDescriptors = [
+            NSSortDescriptor(key: "createdAt", ascending: false),
+            NSSortDescriptor(key: "persistenceKey", ascending: false),
+        ]
+        request.fetchLimit = limit
+        return (try? context.fetch(request)) ?? []
     }
 
     private func makeNode(from object: NSManagedObject) -> NodeInfo? {
@@ -1077,7 +1138,8 @@ final class MeshCoreDataStore {
             receivedSnr: receivedSnr,
             receivedRssi: receivedRssi,
             reactionsByEmoji: Self.decodeReactions(object.value(forKey: "reactionsData") as? Data),
-            cipher: object.value(forKey: "cipher") as? Data
+            cipher: object.value(forKey: "cipher") as? Data,
+            isPki: (object.value(forKey: "isPki") as? NSNumber)?.boolValue
         )
         let isDirect = object.value(forKey: "isDirect") as? Bool ?? false
         return isDirect ? message : message.normalizingUnknownChannel()

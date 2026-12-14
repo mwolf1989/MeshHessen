@@ -256,6 +256,11 @@ struct MessageItem: Identifiable, Sendable {
     /// can be decrypted once the sender's public key is known. `nil` otherwise.
     var cipher: Data? = nil
 
+    /// How a direct message was encrypted: `true` end-to-end (PKI, 🔒), `false` with the
+    /// channel key (🔓, readable by anyone on the channel), `nil` unknown — channel
+    /// messages, placeholders and rows stored before the flag existed.
+    var isPki: Bool? = nil
+
     /// Whether the 🔑 action can do something: an encrypted placeholder with ciphertext.
     var canRetryDecrypt: Bool { isEncrypted && cipher?.isEmpty == false }
 
@@ -296,6 +301,48 @@ struct MessageItem: Identifiable, Sendable {
 
     /// Whether this message has any reactions
     var hasReactions: Bool { !reactionsByEmoji.isEmpty }
+
+    // MARK: - Time
+
+    /// Bubble label derived from `createdAt` (Windows `FormatTime`): `HH:mm` today,
+    /// "Yesterday HH:mm", else the numeric day and month plus `HH:mm`. Rows without
+    /// a stored date keep their stored `time` text.
+    func timeLabel(now: Date = Date(), calendar: Calendar = .current) -> String {
+        guard createdAt != .distantPast else { return time }
+
+        let clockFormatter = DateFormatter()
+        clockFormatter.locale = Locale(identifier: "en_US_POSIX")
+        clockFormatter.calendar = calendar
+        clockFormatter.timeZone = calendar.timeZone
+        clockFormatter.dateFormat = "HH:mm"
+        let clock = clockFormatter.string(from: createdAt)
+
+        if calendar.isDate(createdAt, inSameDayAs: now) {
+            return clock
+        }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(createdAt, inSameDayAs: yesterday) {
+            return String(localized: "Yesterday \(clock)")
+        }
+
+        let dayFormatter = DateFormatter()
+        dayFormatter.locale = calendar.locale ?? .current
+        dayFormatter.calendar = calendar
+        dayFormatter.timeZone = calendar.timeZone
+        dayFormatter.setLocalizedDateFormatFromTemplate("ddMM")
+        return "\(dayFormatter.string(from: createdAt)) \(clock)"
+    }
+
+    /// Position that keeps `list` sorted by `createdAt` (Windows `InsertByTime`).
+    /// Scans from the end, so the newest message is appended in O(1); equal times
+    /// keep arrival order.
+    static func insertionIndex(for message: MessageItem, in list: [MessageItem]) -> Int {
+        var index = list.endIndex
+        while index > list.startIndex, list[index - 1].createdAt > message.createdAt {
+            index -= 1
+        }
+        return index
+    }
 
     /// Applies a routing ACK/NAK to one of our own messages, with the Android rules
     /// (Windows `MessageItem.ApplyDelivery`): only an ACK from the addressed node is a
@@ -339,6 +386,8 @@ struct MessageItem: Identifiable, Sendable {
         decrypted.isEncrypted = false
         decrypted.cipher = nil
         decrypted.hasAlertBell = hasAlertBell
+        // Only our private key could open it: the sender used PKI.
+        decrypted.isPki = true
         if let replyToPacketId { decrypted.replyToPacketId = replyToPacketId }
         return decrypted
     }

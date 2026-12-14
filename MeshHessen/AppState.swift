@@ -154,9 +154,14 @@ final class AppState {
             return
         }
 
-        allMessages.append(msg)
+        // Backlog replayed after a reconnect carries older radio times: keep the lists sorted.
+        allMessages.insert(msg, at: MessageItem.insertionIndex(for: msg, in: allMessages))
         if msg.hasKnownChannel {
-            channelMessages[msg.channelIndex, default: []].append(msg)
+            let channelList = channelMessages[msg.channelIndex, default: []]
+            channelMessages[msg.channelIndex, default: []].insert(
+                msg,
+                at: MessageItem.insertionIndex(for: msg, in: channelList)
+            )
         }
 
         // Increment unread counter for incoming messages that arrive in an inactive channel
@@ -258,8 +263,11 @@ final class AppState {
             if let current = dmConversations[partnerId]?.messages[existing] {
                 dmConversations[partnerId]?.messages[existing] = mergeMessage(existing: current, incoming: msg)
             }
-        } else {
-            dmConversations[partnerId]?.messages.append(msg)
+        } else if let conversation = dmConversations[partnerId] {
+            conversation.messages.insert(
+                msg,
+                at: MessageItem.insertionIndex(for: msg, in: conversation.messages)
+            )
             isNewMessage = true
         }
         // Only mark unread for incoming messages, not our own, and not while
@@ -435,6 +443,7 @@ final class AppState {
         if let hopCount = incoming.hopCount { merged.hopCount = hopCount }
         if let receivedSnr = incoming.receivedSnr { merged.receivedSnr = receivedSnr }
         if let receivedRssi = incoming.receivedRssi { merged.receivedRssi = receivedRssi }
+        if let isPki = incoming.isPki { merged.isPki = isPki }
 
         if incoming.deliveryState != .none {
             merged.deliveryState = incoming.deliveryState

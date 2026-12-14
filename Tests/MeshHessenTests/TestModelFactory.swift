@@ -24,9 +24,16 @@ enum TestModelFactory {
         return model
     }
 
+    /// Schema version 5, before the DM encryption flag `isPki`.
+    static func makeVersion5Model() -> NSManagedObjectModel {
+        let model = makeModel()
+        model.entitiesByName["MHMessageEntity"]?.properties.removeAll { $0.name == "isPki" }
+        return model
+    }
+
     /// Schema version 4, before the late-PKI-decryption `cipher` attribute.
     static func makeVersion4Model() -> NSManagedObjectModel {
-        let model = makeModel()
+        let model = makeVersion5Model()
         model.entitiesByName["MHMessageEntity"]?.properties.removeAll { $0.name == "cipher" }
         return model
     }
@@ -134,6 +141,7 @@ enum TestModelFactory {
             int32("receivedRssi"),
             binary("reactionsData"),
             binary("cipher"),
+            bool("isPki"),
         ]
         e.uniquenessConstraints = [["persistenceKey"]]
         return e
