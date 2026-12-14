@@ -1,8 +1,9 @@
 @preconcurrency import CoreBluetooth
 import Foundation
 
-/// BLE connection to a Meshtastic node via CoreBluetooth
-/// Uses FromNum notifications to drain queued packets, with polling only as a fallback.
+/// BLE connection to a Meshtastic node via CoreBluetooth.
+/// One `BleReadPump` per link reads FROMRADIO after FROMNUM notifications and writes, with a
+/// slow safety poll (fast when FROMNUM notifications are unavailable).
 final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked Sendable {
     let type: ConnectionType = .bluetooth
 
@@ -52,15 +53,26 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
     private var connectTimeoutTask: Task<Void, Never>?
     private var targetDeviceName: String = ""
     private var targetDeviceAddress: String = ""
-    private var pollingTask: Task<Void, Never>?
+    /// Advertising RSSI of the target seen by a `didDiscover` during this connect (bluetoothQueue).
+    private var connectDiscoveryRssi: Int?
     private var writeContinuation: CheckedContinuation<Void, Error>?
     private var readContinuation: CheckedContinuation<Data, Error>?
     private let operationTurnLock = NSLock()
     private var operationTurnHeld = false
     private var operationTurnWaiters: [CheckedContinuation<Void, Error>] = []
-    private let drainLock = NSLock()
-    private var needsDrain = false
-    private var isDraining = false
+
+    /// Safety poll while FROMNUM notifications are subscribed: catches a lost notification.
+    static let pollIntervalWithNotify: Duration = .milliseconds(1500)
+    /// Poll cadence while FROMNUM notifications are missing or refused.
+    static let pollIntervalWithoutNotify: Duration = .milliseconds(250)
+    static let statsLogInterval: Duration = .seconds(600)
+
+    /// Counters of the current link (reset per connection; the service instance is reused).
+    let linkStats = BleLinkStats()
+    private let pumpLock = NSLock()
+    private var readPump: BleReadPump?
+    private var pumpTask: Task<Void, Never>?
+    private var statsLogTask: Task<Void, Never>?
 
     // Discovered peripherals during scan (keyed by UUID for fast lookup)
     private var knownPeripherals: [UUID: CBPeripheral] = [:]
@@ -167,52 +179,93 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
         stateLock.withLock { connected = value }
     }
 
-    private func requestDrain() {
-        var shouldStart = false
-        drainLock.withLock {
-            needsDrain = true
-            if !isDraining {
-                isDraining = true
-                shouldStart = true
+    // MARK: - Read pump
+
+    /// Starts the link's single FROMRADIO reader, replacing any previous one (service re-discovery
+    /// on a live link lands here again). Runs on `bluetoothQueue`.
+    private func startReadPump(for peripheral: CBPeripheral) {
+        stopReadPump(logStats: false)
+
+        let rssi = discoveredPeripherals.first { $0.peripheral.identifier == peripheral.identifier }?.rssi.intValue
+            ?? connectDiscoveryRssi
+        linkStats.reset(connectedAt: Date(), pollInterval: Self.pollIntervalWithoutNotify, connectRssiDbm: rssi)
+
+        let pump = BleReadPump(
+            readOnce: { [weak self] in
+                guard let self else { return .failed("connection service released") }
+                return await self.readFromRadioOnce()
+            },
+            onData: { [weak self] data in
+                AppLogger.shared.log("[BLE] Received \(data.count) bytes", debug: SettingsService.shared.debugBluetooth)
+                self?.onDataReceived?(data)
+            },
+            stats: linkStats,
+            pollInterval: Self.pollIntervalWithoutNotify,
+            log: { AppLogger.shared.log($0) }
+        )
+        pump.onLinkLost = { [weak self] reason in
+            AppLogger.shared.log("[BLE] Link lost: \(reason) — disconnecting so the reconnect can take over")
+            self?.disconnect()
+        }
+        let stats = linkStats
+        pumpLock.withLock {
+            readPump = pump
+            pumpTask = Task { await pump.run() }
+            statsLogTask = Task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: Self.statsLogInterval)
+                    guard !Task.isCancelled else { break }
+                    AppLogger.shared.log(stats.snapshot().toLogLine())
+                }
             }
         }
-
-        guard shouldStart else { return }
-        Task { await runDrainLoop() }
+        pump.signal(.initial)  // packets may already be queued
     }
 
-    private func resetDrainState() {
-        drainLock.withLock {
-            needsDrain = false
-            isDraining = false
+    /// Stops the reader before any pending read is cancelled, so our own teardown never counts
+    /// as a failed read. Safe to call twice; the stats line is logged once per link.
+    private func stopReadPump(logStats: Bool) {
+        let (pump, task, statsTask) = pumpLock.withLock {
+            let taken = (readPump, pumpTask, statsLogTask)
+            readPump = nil
+            pumpTask = nil
+            statsLogTask = nil
+            return taken
+        }
+        task?.cancel()
+        statsTask?.cancel()
+        if logStats, pump != nil {
+            AppLogger.shared.log(linkStats.snapshot().toLogLine())
         }
     }
 
-    private func runDrainLoop() async {
-        while true {
-            drainLock.withLock {
-                needsDrain = false
-            }
+    private func signalReadPump(_ trigger: BleDrainTrigger) {
+        pumpLock.withLock { readPump }?.signal(trigger)
+    }
 
-            await drainFromRadio()
+    private func setReadPumpNotifying(_ subscribed: Bool) {
+        let interval = subscribed ? Self.pollIntervalWithNotify : Self.pollIntervalWithoutNotify
+        pumpLock.withLock { readPump }?.pollInterval = interval
+        linkStats.setNotifySubscribed(subscribed, pollInterval: interval)
+    }
 
-            let shouldContinue = drainLock.withLock { needsDrain }
-            if !shouldContinue {
-                break
-            }
+    /// One FROMRADIO read under the GATT operation turn. Never throws: every problem is a failed read.
+    private func readFromRadioOnce() async -> BleReadResult {
+        do {
+            try await waitForOperationTurn()
+        } catch {
+            return .failed("GATT turn cancelled")
         }
+        defer { releaseOperationTurn() }
 
-        var shouldRestart = false
-        drainLock.withLock {
-            isDraining = false
-            if needsDrain, isConnected {
-                isDraining = true
-                shouldRestart = true
-            }
+        guard let peripheral, let fromRadioChar, isConnected else {
+            return .failed("not connected")
         }
-
-        if shouldRestart {
-            Task { await runDrainLoop() }
+        do {
+            let data = try await readWithResponse(from: fromRadioChar, on: peripheral)
+            return data.isEmpty ? .empty : .of(data)
+        } catch {
+            return .failed(error.localizedDescription)
         }
     }
 
@@ -284,6 +337,7 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
 
                 self.targetDeviceAddress = address
                 self.targetDeviceName = name
+                self.connectDiscoveryRssi = nil
                 self.storeConnectContinuation(cont)
 
                 // If we already know this peripheral (e.g. from a prior scan), connect directly.
@@ -309,6 +363,7 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
 
     func disconnect() {
         AppLogger.shared.log("[BLE] Disconnecting...", debug: SettingsService.shared.debugBluetooth)
+        stopReadPump(logStats: true)
         cancelOperationWaiters()
         setConnected(false)
 
@@ -318,12 +373,9 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
             // race with a late CoreBluetooth callback.
             self.connectTimeoutTask?.cancel()
             self.connectTimeoutTask = nil
-            self.pollingTask?.cancel()
-            self.pollingTask = nil
             self.takeConnectContinuation()?.resume(throwing: ConnectionError.cancelled)
             self.takeWriteContinuation()?.resume(throwing: ConnectionError.cancelled)
             self.takeReadContinuation()?.resume(throwing: ConnectionError.cancelled)
-            self.resetDrainState()
             self.centralManager.stopScan()
             if let peripheral = self.peripheral {
                 self.centralManager.cancelPeripheralConnection(peripheral)
@@ -343,6 +395,7 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
 
         guard let p = peripheral, let char = toRadioChar, isConnected else {
             AppLogger.shared.log("[BLE] Write failed: not connected", debug: SettingsService.shared.debugBluetooth)
+            linkStats.countWrite(ok: false)
             throw ConnectionError.notConnected
         }
 
@@ -351,24 +404,31 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
 
         AppLogger.shared.log("[BLE] Writing \(data.count) bytes (type: \(writeType == .withoutResponse ? "withoutResponse" : "withResponse"))", debug: SettingsService.shared.debugBluetooth)
 
-        if writeType == .withoutResponse {
-            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-                bluetoothQueue.async { [weak self] in
-                    guard let self,
-                          self.isConnected,
-                          self.peripheral === p,
-                          self.toRadioChar === char else {
-                        cont.resume(throwing: ConnectionError.notConnected)
-                        return
+        do {
+            if writeType == .withoutResponse {
+                try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                    bluetoothQueue.async { [weak self] in
+                        guard let self,
+                              self.isConnected,
+                              self.peripheral === p,
+                              self.toRadioChar === char else {
+                            cont.resume(throwing: ConnectionError.notConnected)
+                            return
+                        }
+                        p.writeValue(data, for: char, type: .withoutResponse)
+                        cont.resume()
                     }
-                    p.writeValue(data, for: char, type: .withoutResponse)
-                    cont.resume()
                 }
+            } else {
+                try await writeWithResponse(data, to: char, on: p)
             }
-            requestDrain()
-        } else {
-            try await writeWithResponse(data, to: char, on: p)
+        } catch {
+            linkStats.countWrite(ok: false)
+            throw error
         }
+        linkStats.countWrite(ok: true)
+        // The node answers config requests and admin messages on FROMRADIO.
+        signalReadPump(.write)
     }
 
     func startScanning() {
@@ -410,61 +470,6 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
         }
     }
 
-    private func startPolling() {
-        AppLogger.shared.log("[BLE] Starting polling fallback (250ms interval)", debug: SettingsService.shared.debugBluetooth)
-        pollingTask = Task { [weak self] in
-            var iteration = 0
-            while !Task.isCancelled {
-                guard let self, self.isConnected else {
-                    AppLogger.shared.log("[BLE] Polling stopped: not connected", debug: SettingsService.shared.debugBluetooth)
-                    break
-                }
-                self.requestDrain()
-                try? await Task.sleep(for: .milliseconds(250))
-                iteration += 1
-                if iteration % 20 == 0 { // Log every ~5 seconds
-                    AppLogger.shared.log("[BLE] Polling active (iteration \(iteration))", debug: SettingsService.shared.debugBluetooth)
-                }
-            }
-            AppLogger.shared.log("[BLE] Polling task ended (cancelled: \(Task.isCancelled))", debug: SettingsService.shared.debugBluetooth)
-        }
-    }
-
-    /// Triggers an immediate drain outside the polling loop (e.g. on fromNum notification).
-    private func triggerImmediateDrain() {
-        requestDrain()
-    }
-
-    private func drainFromRadio() async {
-        while isConnected {
-            do {
-                try await waitForOperationTurn()
-            } catch {
-                return
-            }
-
-            guard let peripheral, let fromRadioChar, isConnected else {
-                releaseOperationTurn()
-                return
-            }
-
-            let data: Data
-            do {
-                data = try await readWithResponse(from: fromRadioChar, on: peripheral)
-            } catch {
-                releaseOperationTurn()
-                guard isConnected else { return }
-                AppLogger.shared.log("[BLE] Drain read failed: \(error.localizedDescription)", debug: true)
-                return
-            }
-
-            releaseOperationTurn()
-
-            guard !data.isEmpty else { return }
-            AppLogger.shared.log("[BLE] Received \(data.count) bytes", debug: SettingsService.shared.debugBluetooth)
-            onDataReceived?(data)
-        }
-    }
 }
 
 // MARK: - CBCentralManagerDelegate
@@ -501,6 +506,7 @@ extension BluetoothConnectionService: CBCentralManagerDelegate {
 
         if hasConnectContinuation && (isUUIDMatch || isNameMatch) {
             AppLogger.shared.log("[BLE] Found target device: \(name) (RSSI: \(RSSI))", debug: SettingsService.shared.debugBluetooth)
+            connectDiscoveryRssi = RSSI.intValue
             centralManager.stopScan()
             self.peripheral = peripheral
             peripheral.delegate = self
@@ -534,10 +540,8 @@ extension BluetoothConnectionService: CBCentralManagerDelegate {
         } else {
             AppLogger.shared.log("[BLE] Disconnected from \(name)", debug: SettingsService.shared.debugBluetooth)
         }
+        stopReadPump(logStats: true)
         setConnected(false)
-        pollingTask?.cancel()
-        pollingTask = nil
-        resetDrainState()
         takeWriteContinuation()?.resume(throwing: ConnectionError.cancelled)
         takeReadContinuation()?.resume(throwing: ConnectionError.cancelled)
         cancelOperationWaiters()
@@ -617,10 +621,10 @@ extension BluetoothConnectionService: CBPeripheralDelegate {
         }
         AppLogger.shared.log("[BLE] Found characteristics: \(foundChars.joined(separator: ", "))", debug: SettingsService.shared.debugBluetooth)
 
-        // Subscribe to FromNum notifications
+        // Subscribe to FromNum notifications; the result arrives in didUpdateNotificationStateFor.
         if let fn = fromNumChar {
             peripheral.setNotifyValue(true, for: fn)
-            AppLogger.shared.log("[BLE] Subscribed to fromNum notifications", debug: SettingsService.shared.debugBluetooth)
+            AppLogger.shared.log("[BLE] Subscribing to fromNum notifications", debug: SettingsService.shared.debugBluetooth)
         }
 
         guard toRadioChar != nil, fromRadioChar != nil else {
@@ -631,12 +635,10 @@ extension BluetoothConnectionService: CBPeripheralDelegate {
 
         setConnected(true)
         onConnectionStateChanged?(true)
-        if fromNumChar != nil {
-            triggerImmediateDrain()
-            AppLogger.shared.log("[BLE] Connection ready, using fromNum-driven drain", debug: SettingsService.shared.debugBluetooth)
-        } else {
-            startPolling()
-            AppLogger.shared.log("[BLE] Connection ready, using polling fallback", debug: SettingsService.shared.debugBluetooth)
+        // Polls every 250 ms until the FROMNUM subscription is confirmed.
+        startReadPump(for: peripheral)
+        if fromNumChar == nil {
+            AppLogger.shared.log("[BLE] FROMNUM characteristic missing — polling every 250 ms")
         }
         connectTimeoutTask?.cancel()
         connectTimeoutTask = nil
@@ -653,8 +655,9 @@ extension BluetoothConnectionService: CBPeripheralDelegate {
         }
 
         if characteristic.uuid == BluetoothConnectionService.fromNumUUID {
-            // fromNum notification: new data is available — trigger immediate drain
-            triggerImmediateDrain()
+            // fromNum notification: new data is available
+            linkStats.countNotify()
+            signalReadPump(.notify)
             return
         }
 
@@ -679,7 +682,6 @@ extension BluetoothConnectionService: CBPeripheralDelegate {
             } else {
                 AppLogger.shared.log("[BLE] Write completed successfully", debug: SettingsService.shared.debugBluetooth)
                 cont.resume()
-                triggerImmediateDrain()
             }
         }
     }
@@ -690,6 +692,16 @@ extension BluetoothConnectionService: CBPeripheralDelegate {
         } else {
             let state = characteristic.isNotifying ? "enabled" : "disabled"
             AppLogger.shared.log("[BLE] Notifications \(state) for \(characteristic.uuid.uuidString)", debug: SettingsService.shared.debugBluetooth)
+        }
+
+        guard characteristic.uuid == BluetoothConnectionService.fromNumUUID else { return }
+        if error == nil, characteristic.isNotifying {
+            setReadPumpNotifying(true)
+            AppLogger.shared.log("[BLE] FROMNUM notifications on — safety poll every 1.5 s")
+        } else {
+            setReadPumpNotifying(false)
+            let reason = error?.localizedDescription ?? "not notifying"
+            AppLogger.shared.log("[BLE] FROMNUM subscription failed (\(reason)) — falling back to polling every 250 ms")
         }
     }
 }
