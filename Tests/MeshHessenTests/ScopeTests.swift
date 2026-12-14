@@ -121,3 +121,74 @@ struct PacketObservationTests {
     }
 }
 
+@Suite("Scope projection")
+struct ScopeProjectionTests {
+    private func frankfurt(radiusPx: Double = 250) -> ScopeProjection {
+        ScopeProjection(centerLat: 50.11, centerLon: 8.68, radiusKm: 70, radiusPx: radiusPx, centerX: 300, centerY: 300)
+    }
+
+    @Test("The centre maps to the scope centre")
+    func centre() {
+        let p = frankfurt()
+        let point = p.toScope(lat: 50.11, lon: 8.68)
+        #expect(abs(point.x - 300) < 1e-6)
+        #expect(abs(point.y - 300) < 1e-6)
+    }
+
+    @Test("Seventy km lands on the rim and north is up")
+    func seventyKmOnRim() {
+        let p = frankfurt()
+        // ~70 km north: 70 / 111.2 degrees of latitude
+        let north = p.toScope(lat: 50.11 + 70 / 111.2, lon: 8.68)
+        #expect(abs(north.x - 300) < 0.05)
+        #expect((p.radiusPx * 0.97)...(p.radiusPx * 1.03) ~= 300 - north.y)   // Mercator stretch at 50° is ~1 %
+        // ~70 km east
+        let east = p.toScope(lat: 50.11, lon: 8.68 + 70 / (111.32 * cos(50.11 * .pi / 180)))
+        #expect(abs(east.y - 300) < 0.05)
+        #expect((p.radiusPx * 0.97)...(p.radiusPx * 1.03) ~= east.x - 300)
+    }
+
+    @Test("Zoom is the coarsest level that needs little upscaling")
+    func zoomChoice() {
+        #expect(ScopeProjection.chooseZoom(lat: 50.11, radiusKm: 70, radiusPx: 250, minZoom: 6, maxZoom: 11, maxUpscale: 1.5) == 8)
+        #expect(ScopeProjection.chooseZoom(lat: 50.11, radiusKm: 70, radiusPx: 400, minZoom: 6, maxZoom: 11, maxUpscale: 1.5) == 9)
+        #expect(ScopeProjection.chooseZoom(lat: 50.11, radiusKm: 70, radiusPx: 5_000, minZoom: 6, maxZoom: 11, maxUpscale: 1.5) == 11)
+    }
+
+    @Test("The tile range covers the centre tile and tiles align with points")
+    func tileRange() {
+        let p = frankfurt()
+        let range = p.tileRange()
+        let world = ScopeProjection.worldPixel(lat: 50.11, lon: 8.68, zoom: p.zoom)
+        let tileX = Int(world.x / 256)
+        let tileY = Int(world.y / 256)
+        #expect((range.x0...range.x1).contains(tileX))
+        #expect((range.y0...range.y1).contains(tileY))
+
+        let rect = p.tileRect(tileX: tileX, tileY: tileY)
+        #expect((rect.x...(rect.x + rect.size)).contains(300))
+        #expect((rect.y...(rect.y + rect.size)).contains(300))
+    }
+
+    @Test("Points beyond the rim are clamped onto it")
+    func clampToRim() {
+        let p = frankfurt()
+        let far = p.toScope(lat: 50.11, lon: 10.5)   // ~130 km east
+        let clamped = p.clampToRim(x: far.x, y: far.y, margin: 10)
+        #expect(clamped.outside)
+        #expect(abs(hypot(clamped.x - 300, clamped.y - 300) - (p.radiusPx - 10)) < 1e-3)
+        #expect(abs(clamped.y - 300) < 0.05)
+
+        let inside = p.clampToRim(x: 320, y: 290)
+        #expect(!inside.outside)
+        #expect(inside.x == 320 && inside.y == 290)
+    }
+
+    @Test("Haversine distance is sane")
+    func haversine() {
+        // Frankfurt → Mainz ≈ 32 km
+        #expect((30.0...34.0).contains(ScopeProjection.distanceKm(lat1: 50.11, lon1: 8.68, lat2: 49.99, lon2: 8.27)))
+        #expect(abs(ScopeProjection.distanceKm(lat1: 50.11, lon1: 8.68, lat2: 50.11, lon2: 8.68)) < 1e-6)
+    }
+}
+
