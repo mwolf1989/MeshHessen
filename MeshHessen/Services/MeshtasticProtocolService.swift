@@ -1031,6 +1031,9 @@ final class MeshtasticProtocolService {
     // MARK: - Text Message
 
     private func handleTextMessage(data: Meshtastic_Data, packet: Meshtastic_MeshPacket) {
+        // Ignored node: text and reactions are dropped alike.
+        if isFromIgnoredNode(packet.from) { return }
+
         // Check for emoji reaction (Data.emoji field is non-zero and replyId is set)
         if data.emoji != 0, data.replyID != 0 {
             handleEmojiReaction(data: data, packet: packet)
@@ -1161,6 +1164,8 @@ final class MeshtasticProtocolService {
             )
             return
         }
+        // No placeholder and no NodeInfo request for an ignored node.
+        if isFromIgnoredNode(packet.from) { return }
 
         let channelIndex = Self.resolvedChannelIndex(
             for: packet.channel,
@@ -1446,6 +1451,8 @@ final class MeshtasticProtocolService {
     /// Replaces the encrypted placeholder bubble with the decrypted text in
     /// `AppState` and Core Data. Returns `false` when there is no placeholder.
     private func applyLateDecryptedText(_ data: Meshtastic_Data, entry: PendingPkiEntry) -> Bool {
+        // Handled by dropping it: `false` would hand the text to `handleTextMessage`.
+        if isFromIgnoredNode(entry.from) { return true }
         guard let appState,
               let conversation = appState.dmConversations[entry.from],
               let placeholder = conversation.messages.first(where: {
@@ -4804,6 +4811,31 @@ final class MeshtasticProtocolService {
         pendingPositions.removeValue(forKey: nodeId)
         coreDataStore?.hideNodeFromNodeDatabaseMirror(nodeId: nodeId)
         AppLogger.shared.log("[Admin] RemoveByNodenum sent for \(String(format: "!%08x", nodeId))")
+        return true
+    }
+
+    /// Marks a node ignored on the local radio (admin `set_ignored_node` / `remove_ignored_node`,
+    /// Android "Ignore"): the firmware then drops every packet from it. Refuses our own node.
+    @discardableResult
+    func setNodeIgnored(_ ignored: Bool, nodeId: UInt32) async -> Bool {
+        guard nodeId != 0, nodeId != myNodeId else { return false }
+        await ensureSessionKey()
+        guard !sessionPasskey.isEmpty else { return false }
+
+        let admin = Self.nodeManagementAdmin(ignored ? .ignore : .unignore, nodeId: nodeId, sessionPasskey: sessionPasskey)
+        guard await sendAdminMessage(admin) else { return false }
+        appState?.node(forId: nodeId)?.isIgnored = ignored
+        AppLogger.shared.log(
+            "[Admin] \(ignored ? "SetIgnoredNode" : "RemoveIgnoredNode") sent for \(String(format: "!%08x", nodeId))"
+        )
+        return true
+    }
+
+    /// The firmware already drops an ignored node's packets at the router; this keeps the ones
+    /// the client decodes itself (MQTT proxy, late PKI decryption) out of the chat as well.
+    private func isFromIgnoredNode(_ from: UInt32) -> Bool {
+        guard from != myNodeId, appState?.node(forId: from)?.isIgnored == true else { return false }
+        AppLogger.shared.log("[MSG] dropped: \(String(format: "!%08x", from)) is ignored")
         return true
     }
 

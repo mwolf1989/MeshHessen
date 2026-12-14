@@ -218,6 +218,49 @@ struct NodeIgnoreRemoveTests {
         #expect(state.mapFocusNodeId == nil)
     }
 
+    // MARK: - Step 3: ignore
+
+    private func textData(_ text: String, emoji: UInt32 = 0, replyID: UInt32 = 0) -> Meshtastic_Data {
+        var data = Meshtastic_Data()
+        data.portnum = .textMessageApp
+        data.payload = Data(text.utf8)
+        data.emoji = emoji
+        data.replyID = replyID
+        return data
+    }
+
+    @Test("Text and reactions from an ignored node are dropped")
+    func textFromIgnoredNodeIsDropped() throws {
+        let harness = try makeHarness()
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+        let ignored = NodeInfo(id: Self.nodeA, nodeId: "!000000a1", shortName: "IGN", longName: "Ignored")
+        ignored.isIgnored = true
+        harness.state.upsertNode(ignored)
+        harness.state.upsertNode(NodeInfo(id: Self.nodeB, nodeId: "!000000b2", shortName: "OK", longName: "Other"))
+
+        try ingest(textData("spam"), from: Self.nodeA, packetID: 0x100, through: harness.service)
+        #expect(harness.state.channelMessages.values.allSatisfy { $0.isEmpty })
+        #expect(harness.state.allMessages.isEmpty)
+        #expect(harness.state.dmConversations.isEmpty)
+
+        try ingest(textData("hallo"), from: Self.nodeB, packetID: 0x101, through: harness.service)
+        #expect(harness.state.allMessages.map(\.message) == ["hallo"])
+
+        // A reaction from the ignored node does not reach the message either.
+        try ingest(textData("👍", emoji: 1, replyID: 0x101), from: Self.nodeA, packetID: 0x102, through: harness.service)
+        let stored = try #require(harness.state.allMessages.first)
+        #expect(stored.reactionsByEmoji.isEmpty)
+    }
+
+    @Test("Ignore and remove refuse the own node and node 0 without sending")
+    func managementRefusesOwnNode() async throws {
+        let harness = try makeHarness()
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+        #expect(await !harness.service.setNodeIgnored(true, nodeId: Self.me))
+        #expect(await !harness.service.removeNodeFromDevice(Self.me))
+        #expect(await !harness.service.removeNodeFromDevice(0))
+    }
+
     @Test("The ignored filter hides ignored nodes but never the own node")
     func ignoredFilterKeepsOwnNode() {
         let plain = NodeInfo(id: 1, nodeId: "!00000001", shortName: "P", longName: "Plain")

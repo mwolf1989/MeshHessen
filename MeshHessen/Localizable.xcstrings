@@ -25556,6 +25556,86 @@
           }
         }
       }
+    },
+    "Ignore Node" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node ignorieren"
+          }
+        }
+      }
+    },
+    "Stop Ignoring" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht mehr ignorieren"
+          }
+        }
+      }
+    },
+    "Ignored – the device drops every packet from this node (like \"Ignore\" in the Android app)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignoriert – das Gerät verwirft alle Pakete dieses Nodes (wie „Ignorieren“ in der Android-App)"
+          }
+        }
+      }
+    },
+    "%@ is now ignored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird jetzt ignoriert"
+          }
+        }
+      }
+    },
+    "%@ is no longer ignored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird nicht mehr ignoriert"
+          }
+        }
+      }
+    },
+    "Show ignored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignorierte anzeigen"
+          }
+        }
+      }
+    },
+    "Ignored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignoriert"
+          }
+        }
+      }
+    },
+    "Sending to the device failed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senden an das Gerät fehlgeschlagen."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

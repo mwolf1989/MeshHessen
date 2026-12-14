@@ -243,6 +243,11 @@ final class NodeInfo: Identifiable {
 
     var hasPublicKey: Bool { !publicKey.isEmpty }
 
+    /// Help text of the "ignored" marker in the node lists.
+    static var ignoredHelpText: String {
+        String(localized: "Ignored – the device drops every packet from this node (like \"Ignore\" in the Android app)")
+    }
+
     /// Node list filter: ignored nodes are hidden unless `showIgnored`; the own node never is.
     func passesIgnoredFilter(showIgnored: Bool) -> Bool {
         showIgnored || !isIgnored || isOwnNode

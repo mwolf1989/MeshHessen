@@ -14,6 +14,7 @@ struct NodesTabView: View {
     @State private var infrastructureOnly = false
     @State private var directOnly = false
     @State private var hideMqttNodes = false
+    @State private var showIgnored = false
     @State private var showNodeInfo: NodeInfo?
     @State private var tracerouteTarget: NodeInfo?
     @State private var telemetryTarget: NodeInfo?
@@ -26,6 +27,7 @@ struct NodesTabView: View {
                 && (!infrastructureOnly || node.isInfrastructure)
                 && (!directOnly || node.isDirectRF)
                 && (!hideMqttNodes || !node.viaMqtt)
+                && node.passesIgnoredFilter(showIgnored: showIgnored)
         }
         // NodeSortOrder also gives own, favorite and pinned nodes stable priority.
         return settings.nodeSortOrder.sorted(filtered)
@@ -124,6 +126,12 @@ struct NodesTabView: View {
                         Circle().fill(color).frame(width: 8, height: 8)
                     }
                     Text(node.name).lineLimit(1)
+                    if node.isIgnored {
+                        Image(systemName: "nosign")
+                            .font(.caption2)
+                            .foregroundStyle(.red)
+                            .help(NodeInfo.ignoredHelpText)
+                    }
                     if !node.status.isEmpty {
                         Image(systemName: "text.bubble")
                             .font(.caption2)
@@ -250,7 +258,7 @@ struct NodesTabView: View {
     // MARK: - Controls and actions
 
     private var hasAdvancedFilter: Bool {
-        ageFilter != .all || favoritesOnly || infrastructureOnly || directOnly || hideMqttNodes
+        ageFilter != .all || favoritesOnly || infrastructureOnly || directOnly || hideMqttNodes || showIgnored
     }
 
     private var nodeFilterBar: some View {
@@ -266,6 +274,7 @@ struct NodesTabView: View {
                 Toggle("Infrastructure only", isOn: $infrastructureOnly)
                 Toggle("Direct RF only", isOn: $directOnly)
                 Toggle("Hide MQTT nodes", isOn: $hideMqttNodes)
+                Toggle("Show ignored", isOn: $showIgnored)
             } label: {
                 Label(
                     "Filter",
@@ -314,6 +323,7 @@ struct NodesTabView: View {
                     infrastructureOnly = false
                     directOnly = false
                     hideMqttNodes = false
+                    showIgnored = false
                 }
                 .labelStyle(.iconOnly)
                 .help("Clear filters")
@@ -372,6 +382,9 @@ struct NodesTabView: View {
         }
         if !node.isOwnNode, node.id != appState.myNodeInfo?.nodeId {
             Divider()
+            Button(node.isIgnored ? "Stop Ignoring" : "Ignore Node") {
+                Task { await coordinator.setNodeIgnored(node, ignored: !node.isIgnored) }
+            }
             Button("Delete from Node DB…", role: .destructive) {
                 coordinator.pendingNodeRemoval = node
             }
@@ -493,6 +506,11 @@ private struct NodeTileView: View {
                     Text(node.name)
                         .font(.headline)
                         .lineLimit(1)
+                    if node.isIgnored {
+                        Image(systemName: "nosign")
+                            .foregroundStyle(.red)
+                            .help(NodeInfo.ignoredHelpText)
+                    }
                 }
                 HStack(spacing: 6) {
                     Text(node.shortName.isEmpty ? node.nodeId : node.shortName)

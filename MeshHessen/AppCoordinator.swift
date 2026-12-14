@@ -472,6 +472,21 @@ final class AppCoordinator {
         )
     }
 
+    /// Ignores `node` on the radio, or stops ignoring it, and reports the result as a notice.
+    func setNodeIgnored(_ node: NodeInfo, ignored: Bool) async {
+        let name = node.name
+        let changed = await protocol_.setNodeIgnored(ignored, nodeId: node.id)
+        let text: String
+        if !changed {
+            text = String(localized: "Sending to the device failed.")
+        } else if ignored {
+            text = String(localized: "\(name) is now ignored")
+        } else {
+            text = String(localized: "\(name) is no longer ignored")
+        }
+        deviceNotices.show(severity: changed ? .info : .warning, title: String(localized: "Node DB"), text: text)
+    }
+
     // MARK: - Device Configuration
 
     func requestDeviceConfig() async throws -> MeshtasticProtocolService.DeviceConfigSnapshot {

@@ -12,6 +12,7 @@ struct NodeListView: View {
     @State private var infrastructureOnly = false
     @State private var directOnly = false
     @State private var hideMqttNodes = false
+    @State private var showIgnored = false
     @State private var showNodeInfo: NodeInfo?
     @State private var tracerouteTarget: NodeInfo?
     @State private var telemetryTarget: NodeInfo?
@@ -25,6 +26,7 @@ struct NodeListView: View {
                 && (!infrastructureOnly || node.isInfrastructure)
                 && (!directOnly || node.isDirectRF)
                 && (!hideMqttNodes || !node.viaMqtt)
+                && node.passesIgnoredFilter(showIgnored: showIgnored)
         }
         return settings.nodeSortOrder.sorted(filtered)
     }
@@ -77,6 +79,9 @@ struct NodeListView: View {
                         }
                         if !node.isOwnNode, node.id != appState.myNodeInfo?.nodeId {
                             Divider()
+                            Button(node.isIgnored ? "Stop Ignoring" : "Ignore Node") {
+                                Task { await coordinator.setNodeIgnored(node, ignored: !node.isIgnored) }
+                            }
                             Button("Delete from Node DB…", role: .destructive) {
                                 coordinator.pendingNodeRemoval = node
                             }
@@ -134,7 +139,7 @@ struct NodeListView: View {
     }
 
     private var hasAdvancedFilter: Bool {
-        ageFilter != .all || favoritesOnly || infrastructureOnly || directOnly || hideMqttNodes
+        ageFilter != .all || favoritesOnly || infrastructureOnly || directOnly || hideMqttNodes || showIgnored
     }
 
     private var nodeFilterBar: some View {
@@ -150,6 +155,7 @@ struct NodeListView: View {
                 Toggle("Infrastructure only", isOn: $infrastructureOnly)
                 Toggle("Direct RF only", isOn: $directOnly)
                 Toggle("Hide MQTT nodes", isOn: $hideMqttNodes)
+                Toggle("Show ignored", isOn: $showIgnored)
             } label: {
                 Label("Filter", systemImage: hasAdvancedFilter ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                     .labelStyle(.iconOnly)
@@ -184,6 +190,7 @@ struct NodeListView: View {
                     infrastructureOnly = false
                     directOnly = false
                     hideMqttNodes = false
+                    showIgnored = false
                 }
                 .labelStyle(.iconOnly)
             }
@@ -229,6 +236,13 @@ private struct NodeRowView: View {
                         .font(.callout)
                         .fontWeight(.medium)
                         .lineLimit(1)
+                    if node.isIgnored {
+                        Image(systemName: "nosign")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .help(NodeInfo.ignoredHelpText)
+                            .accessibilityLabel(Text("Ignored"))
+                    }
                     if !node.status.isEmpty {
                         Image(systemName: "text.bubble")
                             .font(.caption)
