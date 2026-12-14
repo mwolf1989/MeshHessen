@@ -22,7 +22,8 @@ private func facts(
     firmware: String? = "2.7.17.abc",
     wifi: Bool = false,
     type: ConnectionType = .serial,
-    battery: UInt32? = nil
+    battery: UInt32? = nil,
+    bleAddress: String? = nil
 ) -> FirmwareDeviceFacts {
     var facts = FirmwareDeviceFacts()
     facts.isConnected = connected
@@ -30,6 +31,7 @@ private func facts(
     facts.wifiConfigured = wifi
     facts.connectionType = type
     facts.batteryLevel = battery
+    facts.bleAddress = bleAddress
     return facts
 }
 
@@ -99,6 +101,31 @@ struct FirmwareWizardLogicTests {
         #expect(availability(.bleOta, facts(firmware: "2.7.16.1", type: .bluetooth), hardware("esp32"))?.reason?.contains("2.7.17") == true)
         #expect(availability(.bleOta, facts(type: .bluetooth), hardware("nrf52840"))?.isAvailable == false)
         #expect(availability(.bleOta, facts(connected: false, type: .bluetooth), hardware("esp32"))?.isAvailable == false)
+    }
+
+    @Test("Bluetooth OTA over USB or TCP needs the Bluetooth address firmware 2.8.4 reports")
+    func bluetoothOtaWithoutBluetoothLink() {
+        let address = "AA:BB:CC:DD:EE:12"
+        #expect(availability(.bleOta, facts(firmware: "2.8.4.abc", type: .serial, bleAddress: address), hardware("esp32-s3")) == .available)
+        #expect(availability(.bleOta, facts(firmware: "2.8.4.abc", type: .tcp, bleAddress: address), hardware("esp32")) == .available)
+        let serial = availability(.bleOta, facts(firmware: "2.8.2.abc", type: .serial), hardware("esp32-s3"))
+        #expect(serial?.isAvailable == false)
+        #expect(serial?.reason?.contains("2.8.4") == true)
+        #expect(availability(.bleOta, facts(firmware: "2.8.2.abc", type: .tcp), hardware("esp32"))?.isAvailable == false)
+        #expect(availability(.bleOta, facts(type: .serial, bleAddress: address), hardware("nrf52840"))?.isAvailable == false)
+        #expect(availability(.bleOta, facts(connected: false, type: .serial, bleAddress: address), hardware("esp32"))?.isAvailable == false)
+
+        // nRF52 Bluetooth DFU stays bound to a Bluetooth link (bonded trigger); USB has UF2.
+        let dfu = availability(.bleDfu, facts(firmware: "2.8.4.abc", type: .serial, bleAddress: address), hardware("nrf52840"))
+        #expect(dfu?.isAvailable == false)
+        #expect(dfu?.reason?.contains("UF2") == true)
+
+        // ESP32 on USB without Wi-Fi: Bluetooth OTA replaces the web-flasher hint and becomes the default.
+        let usb = facts(firmware: "2.8.4.abc", type: .serial, bleAddress: address)
+        #expect(!FirmwareWizardLogic.showsWebFlasherHint(facts: usb, hardware: hardware("esp32-s3")))
+        #expect(FirmwareWizardLogic.showsWebFlasherHint(facts: facts(firmware: "2.8.4.abc", type: .serial), hardware: hardware("esp32-s3")))
+        let options = FirmwareWizardLogic.availableMethods(facts: usb, hardware: hardware("esp32-s3"))
+        #expect(FirmwareWizardLogic.defaultMethod(options) == .bleOta)
     }
 
     @Test("Bluetooth DFU: nRF52 over Bluetooth, or recovery without a connection")

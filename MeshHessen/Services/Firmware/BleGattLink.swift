@@ -3,6 +3,42 @@ import Foundation
 
 // Windows reference: MeshhessenClient/Services/Firmware/BleGattLink.cs (BleScanner, BleNotificationQueue, BleGattLink)
 
+// MARK: - Bluetooth address
+
+/// The node's own Bluetooth address as firmware 2.8.4 reports it in `DeviceMetadata.ble_address`
+/// (Windows `BleAddress`). CoreBluetooth exposes no MAC address, so on the Mac it only gates the Bluetooth
+/// OTA method, ranks loader names and is shown to the user; it never makes a device match.
+enum BleAddress {
+    /// Parses "AA:BB:CC:DD:EE:FF" (also '-' or no separator, either case). An all-zero or all-FF address
+    /// counts as not reported.
+    static func parse(_ text: String?) -> UInt64? {
+        guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        let hex = trimmed.replacingOccurrences(of: ":", with: "").replacingOccurrences(of: "-", with: "")
+        guard hex.count == 12, hex.allSatisfy({ $0.isASCII && $0.isHexDigit }),
+              let value = UInt64(hex, radix: 16),
+              value != 0, value != 0xFFFF_FFFF_FFFF else { return nil }
+        return value
+    }
+
+    /// "AA:BB:CC:DD:EE:FF".
+    static func format(_ address: UInt64) -> String {
+        stride(from: 40, through: 0, by: -8)
+            .map { String(format: "%02X", UInt32((address >> UInt64($0)) & 0xFF)) }
+            .joined(separator: ":")
+    }
+
+    /// Names the ESP32 OTA loader may advertise, most likely first. The loader calls itself
+    /// `Meshtastic_%02X%02X` from bytes 4–5 of the base MAC; the BLE MAC is normally base + 2 (base + 1 on
+    /// two-MAC parts). Unverified on hardware, so the names only rank candidates. nil when the address does
+    /// not parse.
+    static func expectedLoaderNames(bleAddress: String?) -> [String]? {
+        guard let address = parse(bleAddress) else { return nil }
+        return [2, 1, 0].map { offset in
+            String(format: "Meshtastic_%04X", UInt32((address &- UInt64(offset)) & 0xFFFF))
+        }
+    }
+}
+
 // MARK: - Scan criteria
 
 /// What a device in OTA-loader / bootloader mode looks like. CoreBluetooth exposes no MAC address, so the

@@ -195,8 +195,10 @@ enum FirmwareWizardLogic {
             bleOta = .unavailable(String(localized: "Requires a connected device."))
         } else if architectureKnown, !isEsp {
             bleOta = .unavailable(String(localized: "Only for ESP32 devices."))
-        } else if !isBluetooth {
-            bleOta = .unavailable(String(localized: "Only while connected to the device over Bluetooth."))
+        } else if !isBluetooth, facts.bleAddress == nil {
+            // Over USB/TCP the Mac finds the loader on its own; only firmware that reports a Bluetooth radio
+            // (2.8.4+, `ble_address`) gets the method, as on Windows.
+            bleOta = .unavailable(String(localized: "Only over Bluetooth, or with firmware 2.8.4 or newer, which reports its Bluetooth address."))
         } else if !firmwareSupportsOta {
             bleOta = .unavailable(String(localized: "Requires firmware 2.7.17 or newer on the device."))
         } else {
@@ -208,7 +210,8 @@ enum FirmwareWizardLogic {
         if facts.isConnected, architectureKnown, !isNrf {
             bleDfu = .unavailable(String(localized: "Only for nRF52 devices."))
         } else if facts.isConnected, !isBluetooth {
-            bleDfu = .unavailable(String(localized: "Only while connected to the device over Bluetooth."))
+            // The buttonless trigger needs the bonded Bluetooth link.
+            bleDfu = .unavailable(String(localized: "Only while connected to the device over Bluetooth. Over USB, use UF2."))
         } else {
             bleDfu = .available
         }
@@ -262,9 +265,11 @@ enum FirmwareWizardLogic {
         options.first { $0.availability.isAvailable }?.method
     }
 
-    /// ESP32 on USB without Wi-Fi: point to the web flasher instead of offering serial flashing.
+    /// ESP32 on USB without Wi-Fi and without Bluetooth OTA: point to the web flasher instead of offering
+    /// serial flashing.
     static func showsWebFlasherHint(facts: FirmwareDeviceFacts, hardware: DeviceHardware?) -> Bool {
         facts.isConnected && (hardware?.isEsp32 ?? false) && facts.connectionType == .serial && !facts.wifiConfigured
+            && facts.bleAddress == nil
     }
 
     static func versionVerdict(current: String?, selected: String?) -> FirmwareVersionVerdict {
@@ -438,6 +443,7 @@ extension AppCoordinator: FirmwareUpdateHost {
             || (network?.wifiEnabled == true && !(network?.wifiSsid.isEmpty ?? true))
         if let metadata = protocol_.deviceMetadata {
             facts.bootloaderVersion = metadata.bootloaderVersion
+            facts.bleAddress = BleAddress.parse(metadata.bleAddress).map(BleAddress.format)
         }
         return facts
     }
