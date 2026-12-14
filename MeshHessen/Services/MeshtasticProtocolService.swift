@@ -109,6 +109,9 @@ final class MeshtasticProtocolService {
     /// Raw display-mirror chunks (firmware 2.8); reassembly lives in `DisplayMirrorAssembler`.
     var onDisplayFrame: ((Meshtastic_DisplayFrame) -> Void)?
     var onDisplayPalette: ((Meshtastic_DisplayPalette) -> Void)?
+    /// Every decoded packet from another node after the handshake (Funk-Echo situation map).
+    /// Single owner: the open scope tab. A callback, not observable state, so bursts never coalesce.
+    var onPacketObserved: ((PacketObservation) -> Void)?
     /// A node moved to a new number (firmware 2.8). Raised synchronously after
     /// telemetry.db, the key store, Core Data and the node list were re-filed (may
     /// fire during the handshake); the coordinator moves what it owns.
@@ -926,6 +929,7 @@ final class MeshtasticProtocolService {
         case .decoded(let data):
             noteGoodChannel(for: packet)
             recordRequestEcho(packet)
+            notifyPacketObserved(packet)
             dispatchDecoded(data, packet: packet)
         case .encrypted(let ciphertext):
             // TCP echoes our own sent packets back. For PKI-encrypted DMs the node
@@ -958,6 +962,7 @@ final class MeshtasticProtocolService {
                         decryptedPacket.pkiEncrypted = true
                         AppLogger.shared.log("[PKI] Decrypted packet from \(nodeDisplayName(packet.from)) portnum=\(decoded.portnum)", debug: true)
                         recordRequestEcho(decryptedPacket)
+                        notifyPacketObserved(decryptedPacket)
                         // Re-enter dispatch with decoded payload
                         dispatchDecoded(decoded, packet: decryptedPacket)
                         break
@@ -986,6 +991,7 @@ final class MeshtasticProtocolService {
                     debug: true
                 )
                 recordRequestEcho(decryptedPacket)
+                notifyPacketObserved(decryptedPacket)
                 dispatchDecoded(result.data, packet: decryptedPacket)
                 break
             }
@@ -2686,6 +2692,15 @@ final class MeshtasticProtocolService {
                 + "mqtt=\(event.viaMqtt)\(announce ? "" : ", backlog"))",
             debug: true
         )
+    }
+
+    /// Feeds the situation map; skips the handshake backlog and our own packets.
+    private func notifyPacketObserved(_ packet: Meshtastic_MeshPacket) {
+        guard let onPacketObserved, !isInitializing,
+              packet.from != myNodeId,
+              let observation = PacketObservation.from(packet, now: Date())
+        else { return }
+        onPacketObserved(observation)
     }
 
     private var hasOwnPosition: Bool {
