@@ -53,3 +53,17 @@ enum NodeIdentityRules {
         return deviceId.contains { $0 != first }
     }
 }
+
+/// A node moved to another number; everything filed under `oldId` now belongs to
+/// `newId`. `byKey`: recognised by its unchanged public key (the new number is the
+/// key's CRC); otherwise it is our own device, followed by the local link or its
+/// factory device id.
+struct NodeRenumbered: Equatable, Sendable {
+    let oldId: UInt32
+    let newId: UInt32
+    let name: String
+    let isOwnNode: Bool
+    let byKey: Bool
+    /// The old number was a favourite in the device NodeDB.
+    let wasFavorite: Bool
+}

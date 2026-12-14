@@ -735,7 +735,9 @@ final class AppState {
         copy.colorHex = node.colorHex
         copy.note = node.note
         copy.isPinned = node.isPinned
-        copy.isFavorite = node.isFavorite
+        // Device favourites are per number: the new one is not a favourite until the
+        // device says so (the coordinator re-sends set_favorite after the handshake).
+        copy.isFavorite = false
         copy.isOwnNode = node.isOwnNode
         copy.lastTracerouteHopCount = node.lastTracerouteHopCount
         copy.status = node.status

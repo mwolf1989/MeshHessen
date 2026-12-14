@@ -109,6 +109,14 @@ final class MeshtasticProtocolService {
     /// Raw display-mirror chunks (firmware 2.8); reassembly lives in `DisplayMirrorAssembler`.
     var onDisplayFrame: ((Meshtastic_DisplayFrame) -> Void)?
     var onDisplayPalette: ((Meshtastic_DisplayPalette) -> Void)?
+    /// A node moved to a new number (firmware 2.8). Raised synchronously after
+    /// telemetry.db, the key store, Core Data and the node list were re-filed (may
+    /// fire during the handshake); the coordinator moves what it owns.
+    var onNodeRenumbered: ((NodeRenumbered) -> Void)?
+    /// The device still lists a retired number as favourite (its stale row arrived after
+    /// the move, e.g. on the first connection after an upgrade): the favourite belongs to
+    /// the given new number.
+    var onRetiredFavorite: ((UInt32) -> Void)?
 
     /// Waypoints and direct contacts are observable protocol state so map views can
     /// consume them without performing I/O themselves.
@@ -180,6 +188,8 @@ final class MeshtasticProtocolService {
     private var identityCache: [UInt32: TelemetryDatabaseService.NodeIdentity] = [:]
     /// Identities learned during the handshake, written in one transaction afterwards.
     private var pendingIdentityWrites: [UInt32: TelemetryDatabaseService.NodeIdentity] = [:]
+    /// Old number → where its node went (telemetry.db `node_renumber`).
+    private var retiredNodes: [UInt32: TelemetryDatabaseService.NodeRenumber] = [:]
 
     // Device identity details that may arrive before the own NodeInfo; re-applied
     // whenever `appState.myNodeInfo` is (re)created.
@@ -785,7 +795,11 @@ final class MeshtasticProtocolService {
         case .packet(let packet):
             handleMeshPacket(packet)
         case .myInfo(let info):
+            // A second my_info with another number within one session is the firmware
+            // telling us that OUR node moved (FW 2.8.2+: number follows the public key).
+            let numberBeforeMyInfo = myNodeId
             myNodeId = info.myNodeNum
+            noteOwnIdentity(previous: numberBeforeMyInfo, current: myNodeId, deviceId: info.deviceID)
             lastPioEnv = info.pioEnv
             lastMyInfo = info
             if !info.pioEnv.isEmpty, appState?.myNodeInfo?.nodeId == myNodeId {
@@ -1882,6 +1896,9 @@ final class MeshtasticProtocolService {
             return
         }
 
+        // Identity gate, as for the device's NodeDB rows (see `admitIdentity`).
+        guard admitIdentity(nodeNum: packet.from, publicKey: user.publicKey, name: user.longName) else { return }
+
         // If this is our own node
         if packet.from == myNodeId || myNodeId == 0 {
             // Only cache once the identity is known: a foreign user (with its
@@ -1920,6 +1937,14 @@ final class MeshtasticProtocolService {
 
     private func handleNodeInfo(_ info: Meshtastic_NodeInfo) {
         let user = info.user
+        // Identity gate (FW 2.8: number = crc32(public key)): a node that reappears under
+        // its key-derived number takes its history along; the stale row of a number whose
+        // node moved on is dropped.
+        guard admitIdentity(nodeNum: info.num, publicKey: user.publicKey, name: user.longName) else {
+            let target = resolveRetiredNode(info.num)
+            if info.isFavorite, target != 0, target != myNodeId { onRetiredFavorite?(target) }
+            return
+        }
         let node = makeNodeInfo(from: user, num: info.num)
         let hasRealUser = AppState.hasRealUserNames(node)
         // A row without user: names, hardware and role from an earlier session.
@@ -5518,11 +5543,13 @@ final class MeshtasticProtocolService {
 
     // MARK: - Node identity store
 
-    /// Loads the identity cache (and, from step 4 on, the retired numbers) for a session.
+    /// Loads the identity cache and the retired node numbers for a session.
     /// `initialize()` calls it; tests call it directly.
     func loadIdentityState() {
         identityCache = telemetryDatabase.nodeIdentities()
         pendingIdentityWrites.removeAll()
+        retiredNodes = telemetryDatabase.retiredNodes()
+        coreDataStore?.setRetiredNodeNumbers(Set(retiredNodes.keys))
     }
 
     /// Remembers a node's real names, hardware and role (session cache and telemetry.db).
@@ -5587,6 +5614,170 @@ final class MeshtasticProtocolService {
         if named > 0 {
             AppLogger.shared.log("[Identity] Named \(named) nodes from the identity store (device NodeDB had no user)")
         }
+    }
+
+    // MARK: - Node renumbering (firmware 2.8: number = crc32(public key))
+
+    /// Where a retired number went (0 = the number is not retired).
+    func resolveRetiredNode(_ nodeId: UInt32) -> UInt32 {
+        retiredNodes[nodeId]?.newId ?? 0
+    }
+
+    /// Gate for every identity a node presents — a device NodeDB row or a User packet —
+    /// before it reaches the key store and the node list. Returns false when it must be
+    /// dropped: the stale identity of a number whose node moved on. Recognises a
+    /// renumbering on the way and migrates. A move is accepted only when the new number
+    /// is the CRC of the presented key, so a User broadcast cannot claim another node's
+    /// history by copying its public key.
+    private func admitIdentity(nodeNum: UInt32, publicKey: Data, name: String) -> Bool {
+        guard nodeNum != 0 else { return true }
+        let usableKey = NodeIdentityRules.isUsableKey(publicKey)
+        let keyBase64 = usableKey ? publicKey.base64EncodedString() : ""
+
+        if let retired = retiredNodes[nodeNum] {
+            // Our own live number is never a ghost, and a DIFFERENT key under the old number
+            // means another node really uses it now. Without a key, or with the key that
+            // moved, it is the old identity.
+            let stale = nodeNum != myNodeId
+                && (!usableKey || (!retired.keyBase64.isEmpty && retired.keyBase64 == keyBase64))
+            if stale {
+                AppLogger.shared.log(
+                    "[Identity] \(Self.hex(nodeNum)) is retired (moved to \(Self.hex(retired.newId))) — stale identity ignored",
+                    debug: SettingsService.shared.debugDevice
+                )
+                return false
+            }
+            AppLogger.shared.log("[Identity] retired number \(Self.hex(nodeNum)) is in use again — no longer suppressed")
+            retiredNodes.removeValue(forKey: nodeNum)
+            telemetryDatabase.unretireNode(nodeNum)
+            coreDataStore?.unretireNodeNumber(nodeNum)
+        }
+
+        guard usableKey else { return true }
+        for oldId in nodeKeyService.nodeIds(withKey: publicKey, excluding: nodeNum) {
+            // Somebody else showing OUR key under its CRC while we still run under another
+            // number is a duplicated key (the firmware warns about it), not us moving.
+            if oldId == myNodeId { continue }
+            if NodeIdentityRules.isRenumbering(presented: nodeNum, stored: oldId, publicKey: publicKey) {
+                migrateNodeIdentity(
+                    old: oldId, new: nodeNum, keyBase64: keyBase64, name: name,
+                    isOwn: nodeNum == myNodeId, byKey: true
+                )
+            }
+        }
+        return true
+    }
+
+    /// Our own node number as the device reports it in `my_info`. `previous` is the
+    /// number an earlier my_info of THIS session carried (0 = first one). A second
+    /// my_info with another number is the firmware telling us our node moved; across
+    /// connections the factory device id recognises the same device under a new number.
+    private func noteOwnIdentity(previous: UInt32, current: UInt32, deviceId: Data) {
+        guard current != 0 else { return }
+        if previous != 0, previous != current {
+            AppLogger.shared.log("[Identity] own node moved during the session: \(Self.hex(previous)) → \(Self.hex(current))")
+            migrateNodeIdentity(
+                old: previous, new: current, keyBase64: oldKeyBase64(of: previous), name: nil,
+                isOwn: true, byKey: false
+            )
+        }
+        guard NodeIdentityRules.isUsableDeviceId(deviceId) else { return }
+        let deviceHex = deviceId.map { String(format: "%02x", $0) }.joined()
+        let last = telemetryDatabase.deviceNodeNum(deviceHex)
+        if last != 0, last != current, last != previous {
+            AppLogger.shared.log("[Identity] this device was \(Self.hex(last)) at the last connection, now \(Self.hex(current))")
+            migrateNodeIdentity(
+                old: last, new: current, keyBase64: oldKeyBase64(of: last), name: nil,
+                isOwn: true, byKey: false
+            )
+        }
+        telemetryDatabase.setDeviceNodeNum(deviceHex, current)
+    }
+
+    private func oldKeyBase64(of nodeId: UInt32) -> String {
+        nodeKeyService.publicKey(for: nodeId)?.base64EncodedString() ?? ""
+    }
+
+    /// Re-files a node under its new number: node list, Core Data, session caches,
+    /// telemetry.db and the key store; remembers the old number as retired; tells the
+    /// coordinator, which moves what it owns (settings, dashboards, polling, waypoints,
+    /// DM logs, favourite).
+    private func migrateNodeIdentity(
+        old: UInt32, new: UInt32, keyBase64: String, name: String?, isOwn: Bool, byKey: Bool
+    ) {
+        guard old != 0, new != 0, old != new else { return }
+        let isPlaceholder: (String) -> Bool = {
+            NodeInfo.isPlaceholderName($0, for: new) || NodeInfo.isPlaceholderName($0, for: old)
+        }
+
+        var label = name ?? ""
+        let oldNode = appState?.node(forId: old)
+        if isPlaceholder(label), let oldNode { label = oldNode.name }
+        let wasFavorite = oldNode?.isFavorite ?? false
+
+        if var identity = identityCache.removeValue(forKey: old), identityCache[new] == nil {
+            identity.nodeId = new
+            identityCache[new] = identity
+        }
+        if var pending = pendingIdentityWrites.removeValue(forKey: old), pendingIdentityWrites[new] == nil {
+            pending.nodeId = new
+            pendingIdentityWrites[new] = pending
+        }
+        if isPlaceholder(label), let known = identityCache[new] {
+            label = known.longName.isEmpty ? known.shortName : known.longName
+        }
+        if isPlaceholder(label) { label = Self.hex(new) }
+
+        remoteSessionPasskeys.removeValue(forKey: old)
+        remoteSessionPasskeyDates.removeValue(forKey: old)
+        if let position = pendingPositions.removeValue(forKey: old), pendingPositions[new] == nil {
+            pendingPositions[new] = position
+        }
+        if let channel = lastGoodChannel.removeValue(forKey: old), lastGoodChannel[new] == nil {
+            lastGoodChannel[new] = channel
+        }
+        for (id, waypoint) in waypoints where waypoint.sourceNodeId == old || waypoint.lockedTo == old {
+            var moved = waypoint
+            if moved.sourceNodeId == old { moved.sourceNodeId = new }
+            if moved.lockedTo == old { moved.lockedTo = new }
+            waypoints[id] = moved
+        }
+
+        retiredNodes.removeValue(forKey: new)
+        for (chained, entry) in retiredNodes where entry.newId == old {
+            var updated = entry
+            updated.newId = new
+            retiredNodes[chained] = updated
+        }
+        retiredNodes[old] = TelemetryDatabaseService.NodeRenumber(
+            oldId: old, newId: new, keyBase64: keyBase64, timestamp: Date()
+        )
+
+        appState?.remapNode(from: old, to: new, name: label, isOwn: isOwn)
+        let messages = coreDataStore?.remapNode(from: old, to: new) ?? 0
+        let rows = telemetryDatabase.migrateNodeId(old: old, new: new, keyBase64: keyBase64)
+
+        // Same key: it simply belongs to the new number now. Own device with possibly a
+        // new key: forget the old entry; the new key is stored when the device presents it.
+        if byKey {
+            nodeKeyService.rename(from: old, to: new)
+        } else {
+            nodeKeyService.remove(old)
+        }
+
+        AppLogger.shared.log(
+            "[Identity] node renumbered: \(Self.hex(old)) → \(Self.hex(new)) (\(label)), "
+                + (isOwn ? "own node, " : "")
+                + (byKey ? "same public key" : "local device")
+                + "; \(rows) telemetry rows and \(messages) message-store rows re-filed"
+        )
+        onNodeRenumbered?(NodeRenumbered(
+            oldId: old, newId: new, name: label, isOwnNode: isOwn, byKey: byKey, wasFavorite: wasFavorite
+        ))
+    }
+
+    private static func hex(_ nodeId: UInt32) -> String {
+        String(format: "!%08x", nodeId)
     }
 
     /// "Unknown" is the display text for an unset hardware model, never a stored value.

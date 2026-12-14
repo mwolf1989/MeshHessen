@@ -50,6 +50,292 @@ struct NodeRenumberTests {
         #expect(!NodeIdentityRules.isUsableDeviceId(Data([1, 2])))
     }
 
+    // MARK: - Protocol: other nodes
+
+    /// Records the moves the protocol service reports.
+    @MainActor
+    final class MoveRecorder {
+        var moves: [NodeRenumbered] = []
+        init(_ harness: IdentityTestHarness) {
+            harness.service.onNodeRenumbered = { [unowned self] in self.moves.append($0) }
+        }
+    }
+
+    @Test("A node reappearing under its key-derived number takes its history along")
+    func reappearingNodeTakesHistoryAlong() async throws {
+        let harness = IdentityTestHarness()
+        defer { harness.cleanup() }
+        let oldA = Self.oldA, newA = Self.newA, me = Self.me
+        harness.database.upsertRfLink(observer: me, neighbor: oldA, snr: 6, source: .rx, timestamp: Date().addingTimeInterval(-7_200))
+        harness.store.upsertMessage(
+            MessageItem(packetId: 1, time: "", from: "Alice", fromId: oldA, toId: me, message: "hi", channelIndex: 0, channelName: ""),
+            isDirect: true, partnerNodeId: oldA, partnerName: "Alice"
+        )
+        let recorder = MoveRecorder(harness)
+
+        harness.row(oldA, "Alice", key: Self.keyA)           // still listed under the old number
+        #expect(harness.state.nodes[oldA]?.name == "Alice")
+        #expect(recorder.moves.isEmpty)
+
+        harness.row(newA, "Alice", key: Self.keyA)           // …and now under crc32(key)
+
+        let move = try #require(recorder.moves.first)
+        #expect(recorder.moves.count == 1)
+        #expect(move.oldId == oldA && move.newId == newA && move.name == "Alice")
+        #expect(move.byKey)
+        #expect(!move.isOwnNode)
+
+        #expect(harness.state.nodes[oldA] == nil)
+        #expect(harness.state.nodes[newA]?.name == "Alice")
+        #expect(harness.state.nodes[newA]?.nodeId == String(format: "!%08x", newA))
+
+        #expect(harness.keys.publicKey(for: oldA) == nil)   // the key belongs to the new number
+        #expect(harness.keys.publicKey(for: newA) == Self.keyA)
+
+        let neighbors = await harness.database.rfNeighbors(of: me)   // telemetry.db re-filed
+        #expect(!neighbors.contains { $0.neighborId == oldA })
+        #expect(neighbors.contains { $0.neighborId == newA })
+        #expect(harness.database.retiredNodes()[oldA]?.newId == newA)
+        #expect(harness.service.resolveRetiredNode(oldA) == newA)
+        #expect(harness.store.fetchDirectMessagePage(partnerNodeId: oldA).messages.isEmpty)
+        #expect(harness.store.fetchDirectMessagePage(partnerNodeId: newA).messages.map(\.fromId) == [newA])
+    }
+
+    @Test("The retired number does not come back until another key uses it")
+    func retiredNumberStaysRetired() throws {
+        let harness = IdentityTestHarness()
+        defer { harness.cleanup() }
+        let oldA = Self.oldA, newA = Self.newA
+        let recorder = MoveRecorder(harness)
+        harness.row(oldA, "Alice", key: Self.keyA)
+        harness.row(newA, "Alice", key: Self.keyA)
+        #expect(recorder.moves.count == 1)
+
+        harness.row(oldA, "Alice", key: Self.keyA)           // the device's stale row, same key
+        harness.row(oldA, "Alice", key: nil)                 // …or a keyless ghost of it
+        harness.userPacket(from: oldA, "Alice", key: Self.keyA)   // …or a late NodeInfo packet
+        #expect(harness.state.nodes[oldA] == nil)
+        #expect(recorder.moves.count == 1)
+        #expect(harness.keys.publicKey(for: oldA) == nil)
+
+        // A fresh service on the same database still knows the number is retired.
+        let second = IdentityTestHarness(directory: harness.directory, database: harness.database)
+        let secondRecorder = MoveRecorder(second)
+        second.row(oldA, "Alice", key: Self.keyA)
+        #expect(second.state.nodes[oldA] == nil)
+        #expect(secondRecorder.moves.isEmpty)
+
+        // A different key under the old number is another node: it is admitted again.
+        second.row(oldA, "Bob", key: Self.keyB)
+        #expect(second.state.nodes[oldA]?.name == "Bob")
+        second.database.waitForPendingWrites()
+        #expect(second.database.retiredNodes()[oldA] == nil)
+        #expect(second.service.resolveRetiredNode(oldA) == 0)
+    }
+
+    @Test("A number that only copies a key moves nothing")
+    func copiedKeyMovesNothing() async {
+        let harness = IdentityTestHarness()
+        defer { harness.cleanup() }
+        let oldA = Self.oldA, me = Self.me
+        harness.database.upsertRfLink(observer: me, neighbor: oldA, snr: 6, source: .rx, timestamp: Date())
+        harness.store.upsertMessage(
+            MessageItem(packetId: 1, time: "", from: "Alice", fromId: oldA, toId: me, message: "hi", channelIndex: 0, channelName: ""),
+            isDirect: true, partnerNodeId: oldA, partnerName: "Alice"
+        )
+        let recorder = MoveRecorder(harness)
+        harness.row(oldA, "Alice", key: Self.keyA)
+
+        harness.userPacket(from: Self.stranger, "Mallory", key: Self.keyA)   // Alice's key, but not its CRC
+        harness.row(Self.stranger, "Mallory", key: Self.keyA)               // …nor as a NodeDB row
+
+        #expect(recorder.moves.isEmpty)
+        #expect(harness.state.nodes[oldA]?.name == "Alice")
+        #expect(harness.state.nodes[Self.stranger]?.name == "Mallory")
+        #expect(harness.keys.publicKey(for: oldA) == Self.keyA)
+        #expect(harness.database.retiredNodes().isEmpty)
+        #expect(await harness.database.rfNeighbors(of: me).map(\.neighborId) == [oldA])
+        #expect(harness.store.fetchDirectMessagePage(partnerNodeId: oldA).messages.count == 1)
+        #expect(harness.store.fetchDirectMessagePage(partnerNodeId: Self.stranger).messages.isEmpty)
+    }
+
+    @Test("Somebody showing our own key under its CRC is not us moving")
+    func ownKeyUnderForeignNumberMovesNothing() {
+        let harness = IdentityTestHarness()
+        defer { harness.cleanup() }
+        let recorder = MoveRecorder(harness)
+        harness.row(Self.me, "Home", key: Self.keyA)
+        harness.userPacket(from: Self.newA, "Copy", key: Self.keyA)
+        #expect(recorder.moves.isEmpty)
+        #expect(harness.state.nodes[Self.me]?.name == "Home")
+        #expect(harness.state.myNodeInfo?.nodeId == Self.me)
+    }
+
+    @Test("A NodeInfo packet under the key-derived number moves the node too")
+    func userPacketMovesTheNode() {
+        let harness = IdentityTestHarness()
+        defer { harness.cleanup() }
+        let recorder = MoveRecorder(harness)
+        harness.row(Self.oldA, "Alice", key: Self.keyA)
+
+        harness.userPacket(from: Self.newA, "Alice", key: Self.keyA)   // heard on the mesh after her upgrade
+
+        #expect(recorder.moves.count == 1)
+        #expect(harness.state.nodes[Self.oldA] == nil)
+        #expect(harness.state.nodes[Self.newA]?.name == "Alice")
+    }
+
+    @Test("Both rows present fold into the new one")
+    func bothRowsFoldIntoNew() throws {
+        let harness = IdentityTestHarness()
+        defer { harness.cleanup() }
+        let recorder = MoveRecorder(harness)
+        harness.row(Self.oldA, user: IdentityTestHarness.user(Self.oldA, "Alice", key: Self.keyA), isFavorite: true)
+        let old = try #require(harness.state.nodes[Self.oldA])
+        old.lastDirectHeard = 1_000
+        old.directSnr = 7.5
+        // The new number is already in the list without a key (e.g. heard by a text message first).
+        harness.row(Self.newA, user: nil)
+        #expect(recorder.moves.isEmpty)
+
+        harness.row(Self.newA, "Alice", key: Self.keyA)
+
+        #expect(recorder.moves.count == 1)
+        #expect(recorder.moves.first?.wasFavorite == true)
+        #expect(harness.state.nodes[Self.oldA] == nil)
+        let node = try #require(harness.state.nodes[Self.newA])
+        #expect(node.directSnr == 7.5)                      // our link memory came along
+        #expect(node.name == "Alice")
+        #expect(!node.isFavorite)                           // the device's favourite is per number
+    }
+
+    @Test("A key copied before the real move is folded in too (Windows parity)")
+    func copyCatBeforeRealMoveIsFolded() {
+        let harness = IdentityTestHarness()
+        defer { harness.cleanup() }
+        let recorder = MoveRecorder(harness)
+        harness.row(Self.oldA, "Alice", key: Self.keyA)
+        harness.userPacket(from: Self.stranger, "Mallory", key: Self.keyA)
+        #expect(recorder.moves.isEmpty)
+
+        harness.row(Self.newA, "Alice", key: Self.keyA)
+
+        // Every number holding the key moves to the key's CRC, the copy included. Note:
+        // `from` is unauthenticated and keys are public, so anyone can present a key under
+        // its CRC — the rule only stops a node from claiming history under ANOTHER number.
+        #expect(Set(recorder.moves.map(\.oldId)) == [Self.oldA, Self.stranger])
+        #expect(recorder.moves.allSatisfy { $0.newId == Self.newA })
+        #expect(harness.state.nodes[Self.stranger] == nil)
+        #expect(harness.state.nodes[Self.newA]?.name == "Alice")
+    }
+
+    @Test("First connection after the upgrade: new row first, then the stale old row")
+    func coldStartNewRowFirst() async throws {
+        let harness = IdentityTestHarness()
+        defer { harness.cleanup() }
+        let oldA = Self.oldA, newA = Self.newA, me = Self.me
+        // The old number exists only in the stores of earlier sessions.
+        harness.keys.checkAndUpdate(nodeId: oldA, shortName: "ALI", longName: "Alice", publicKey: Self.keyA)
+        let stored = NodeInfo(id: oldA, nodeId: String(format: "!%08x", oldA), shortName: "ALI", longName: "Alice")
+        harness.store.upsertNode(stored)
+        harness.store.upsertMessage(
+            MessageItem(packetId: 1, time: "", from: "Alice", fromId: oldA, toId: me, message: "hi", channelIndex: 0, channelName: ""),
+            isDirect: true, partnerNodeId: oldA, partnerName: "Alice"
+        )
+        harness.database.upsertRfLink(observer: me, neighbor: oldA, snr: 6, source: .rx, timestamp: Date())
+        for _ in 0..<200 where Self.nodeNumbers(harness).isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(Self.nodeNumbers(harness) == [Int64(oldA)])
+        let recorder = MoveRecorder(harness)
+        var favourites: [UInt32] = []
+        harness.service.onRetiredFavorite = { favourites.append($0) }
+
+        harness.row(newA, "Alice", key: Self.keyA)
+        harness.row(oldA, user: IdentityTestHarness.user(oldA, "Alice", key: Self.keyA), isFavorite: true)
+
+        #expect(recorder.moves.count == 1)
+        #expect(recorder.moves.first?.wasFavorite == false)   // the old row was not live yet…
+        #expect(favourites == [newA])                         // …so the stale row hands the favourite on
+        #expect(harness.state.nodes[newA]?.name == "Alice")
+        #expect(harness.state.nodes[oldA] == nil)
+        #expect(await harness.database.rfNeighbors(of: me).map(\.neighborId) == [newA])
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(Self.nodeNumbers(harness) == [Int64(newA)])   // the old row is not recreated
+        #expect(harness.store.fetchDirectMessagePage(partnerNodeId: newA).messages.map(\.fromId) == [newA])
+    }
+
+    private static func nodeNumbers(_ harness: IdentityTestHarness) -> [Int64] {
+        let context = harness.persistence.newBackgroundContext()
+        return context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "MHNodeEntity")
+            return ((try? context.fetch(request)) ?? []).compactMap { $0.value(forKey: "nodeNum") as? Int64 }.sorted()
+        }
+    }
+
+    // MARK: - Protocol: our own device
+
+    @Test("Our own node moving within a session is followed")
+    func ownNodeMovesWithinSession() throws {
+        let harness = IdentityTestHarness()
+        defer { harness.cleanup() }
+        let recorder = MoveRecorder(harness)
+        harness.row(Self.me, "Home", key: Self.keyA)
+        #expect(harness.state.myNodeInfo?.nodeId == Self.me)
+
+        harness.myInfo(Self.newA)                           // the firmware re-announces
+
+        let move = try #require(recorder.moves.first)
+        #expect(recorder.moves.count == 1)
+        #expect(move.oldId == Self.me && move.newId == Self.newA)
+        #expect(move.isOwnNode)
+        #expect(!move.byKey)
+        #expect(harness.state.nodes[Self.me] == nil)
+        #expect(harness.state.nodes[Self.newA]?.name == "Home")
+        #expect(harness.state.nodes[Self.newA]?.isOwnNode == true)
+        #expect(harness.state.myNodeInfo?.nodeId == Self.newA)   // name kept
+        #expect(harness.state.myNodeInfo?.longName == "Home")
+        #expect(harness.keys.publicKey(for: Self.me) == nil)
+        #expect(harness.service.resolveRetiredNode(Self.me) == Self.newA)
+
+        // Our live number is never a ghost, even if it was retired once.
+        harness.row(Self.newA, "Home", key: Self.keyA)
+        #expect(harness.state.nodes[Self.newA]?.name == "Home")
+    }
+
+    @Test("Our own device is followed by its device id across connections")
+    func ownDeviceFollowedByDeviceId() throws {
+        let first = IdentityTestHarness(myNodeNum: nil)
+        defer { first.cleanup() }
+        let deviceId = Data([0xDE, 0xAD, 0xBE, 0xEF, 1, 2, 3, 4])
+        let firstRecorder = MoveRecorder(first)
+        first.myInfo(Self.me, deviceId: deviceId)
+        first.database.waitForPendingWrites()
+        #expect(firstRecorder.moves.isEmpty)                 // first sighting: just remembered
+        #expect(first.database.deviceNodeNum("deadbeef01020304") == Self.me)
+
+        let second = IdentityTestHarness(directory: first.directory, database: first.database, myNodeNum: nil)
+        let secondRecorder = MoveRecorder(second)
+        second.myInfo(Self.newA, deviceId: deviceId)         // new key → new number
+        second.database.waitForPendingWrites()
+        let move = try #require(secondRecorder.moves.first)
+        #expect(secondRecorder.moves.count == 1)
+        #expect(move.oldId == Self.me && move.newId == Self.newA)
+        #expect(move.isOwnNode)
+        #expect(second.database.deviceNodeNum("deadbeef01020304") == Self.newA)
+        #expect(second.service.resolveRetiredNode(Self.me) == Self.newA)
+
+        let third = IdentityTestHarness(directory: first.directory, database: first.database, myNodeNum: nil)
+        let thirdRecorder = MoveRecorder(third)
+        third.myInfo(Self.stranger, deviceId: Data([9, 8, 7, 6, 5, 4, 3, 2]))
+        #expect(thirdRecorder.moves.isEmpty)                 // another device is not a move
+
+        let fourth = IdentityTestHarness(directory: first.directory, database: first.database, myNodeNum: nil)
+        let fourthRecorder = MoveRecorder(fourth)
+        fourth.myInfo(0x4444_4444, deviceId: Data(repeating: 0xFF, count: 8))
+        #expect(fourthRecorder.moves.isEmpty)                // a filler id tells devices apart from nothing
+    }
+
     // MARK: - Stores
 
     @Test("telemetry.db keeps the newer row where both numbers have one")
