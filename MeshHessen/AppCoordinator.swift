@@ -928,6 +928,19 @@ final class AppCoordinator {
         await protocol_.cleanupDuplicateChannels()
     }
 
+    // MARK: - Connection header
+
+    /// Transport of the current link (nil while there is none).
+    var activeTransport: ConnectionType? { activeConnection?.type }
+
+    /// Counters of the current Bluetooth link, for the header's link details.
+    func bleLinkSnapshot() -> BleLinkStats.Snapshot {
+        bleService.linkStats.snapshot()
+    }
+
+    /// Signal strength of the live Bluetooth link (refreshed every 10 s), nil until read.
+    var bleLiveRssiDbm: Int? { bleService.liveRssiDbm }
+
     // MARK: - Serial ports
 
     func refreshSerialPorts() {

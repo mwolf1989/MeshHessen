@@ -347,6 +347,7 @@ struct MainView: View {
                         .font(.callout.monospaced())
                         .foregroundStyle(.secondary)
                 }
+                ConnectionHeaderIndicators()
             }
         }
 

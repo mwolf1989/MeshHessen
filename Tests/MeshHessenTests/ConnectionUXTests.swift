@@ -241,4 +241,56 @@ struct ConnectionUXTests {
             #expect(AppCoordinator.autoConnectTarget(settings: settings, availablePorts: []) == nil)
         }
     }
+
+    // MARK: - Header battery and Bluetooth signal
+
+    @Test("Battery header text: plug, percent, voltage only, nothing")
+    func batteryHeaderText() {
+        #expect(BatteryDisplay.headerText(level: 101, voltage: 4.2) == "🔌")
+        #expect(BatteryDisplay.headerText(level: 87, voltage: 3.98) == "🔋 87 %")
+        #expect(BatteryDisplay.headerText(level: 0, voltage: 3.98) == "🔋 3.98 V")
+        #expect(BatteryDisplay.headerText(level: 0, voltage: 0) == "")
+        #expect(BatteryReading(level: 0, voltage: 0) == nil)
+    }
+
+    @Test("Battery warning colour: none on external power, amber below 50, red below 20")
+    func batteryWarning() {
+        #expect(BatteryDisplay.warning(level: 101) == nil)
+        #expect(BatteryDisplay.warning(level: 0) == nil)
+        #expect(BatteryDisplay.warning(level: 50) == nil)
+        #expect(BatteryDisplay.warning(level: 45) == .low)
+        #expect(BatteryDisplay.warning(level: 20) == .low)
+        #expect(BatteryDisplay.warning(level: 15) == .critical)
+    }
+
+    @Test("A node's battery reading follows its device metrics")
+    func batteryReadingFromNode() throws {
+        let node = NodeInfo(id: 0x1234, nodeId: "!00001234", shortName: "T", longName: "Test")
+        #expect(BatteryReading(node: node) == nil)
+        node.batteryLevel = 101
+        let reading = try #require(BatteryReading(node: node))
+        #expect(reading.isExternallyPowered == node.isExternallyPowered)
+        #expect(BatteryDisplay.headerText(reading) == "🔌")
+    }
+
+    @Test(
+        "Bluetooth signal wording: good from -70, fair from -85, weak below",
+        arguments: [(-50, BleSignalQuality.good), (-70, .good), (-71, .fair), (-85, .fair), (-86, .weak), (-100, .weak)]
+    )
+    func bleSignalQuality(rssi: Int, expected: BleSignalQuality) {
+        #expect(BleSignalQuality(rssi: rssi) == expected)
+    }
+
+    @Test("The Bluetooth header prefers the live RSSI over the one heard when connecting")
+    func bleHeaderText() {
+        let stats = BleLinkStats()
+        stats.reset(connectedAt: Date(), pollInterval: .milliseconds(1500), connectRssiDbm: -87)
+        let snapshot = stats.snapshot()
+        #expect(BleLinkStatsText.headerText(snapshot, liveRssiDbm: nil) == "📶 -87 dBm")
+        #expect(BleLinkStatsText.headerText(snapshot, liveRssiDbm: -66) == "📶 -66 dBm")
+        stats.reset(connectedAt: Date(), pollInterval: .milliseconds(1500), connectRssiDbm: nil)
+        #expect(BleLinkStatsText.headerText(stats.snapshot(), liveRssiDbm: nil) == "📶 ?")
+        #expect(BleLinkStatsText.formatUptime(75) == "1:15")
+        #expect(BleLinkStatsText.formatUptime(3_725) == "1:02:05")
+    }
 }

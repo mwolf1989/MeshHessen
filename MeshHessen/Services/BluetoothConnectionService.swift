@@ -66,6 +66,8 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
     /// Poll cadence while FROMNUM notifications are missing or refused.
     static let pollIntervalWithoutNotify: Duration = .milliseconds(250)
     static let statsLogInterval: Duration = .seconds(600)
+    /// How often the connected peripheral's RSSI is read for the connection header.
+    static let rssiRefreshInterval: Duration = .seconds(10)
 
     /// Counters of the current link (reset per connection; the service instance is reused).
     let linkStats = BleLinkStats()
@@ -73,6 +75,14 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
     private var readPump: BleReadPump?
     private var pumpTask: Task<Void, Never>?
     private var statsLogTask: Task<Void, Never>?
+    private var rssiTask: Task<Void, Never>?
+    private let rssiLock = NSLock()
+    private var liveRssi: Int?
+
+    /// Signal strength of the live link, read every 10 s (nil until the first read succeeds).
+    var liveRssiDbm: Int? {
+        rssiLock.withLock { liveRssi }
+    }
 
     // Discovered peripherals during scan (keyed by UUID for fast lookup)
     private var knownPeripherals: [UUID: CBPeripheral] = [:]
@@ -189,6 +199,7 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
         let rssi = discoveredPeripherals.first { $0.peripheral.identifier == peripheral.identifier }?.rssi.intValue
             ?? connectDiscoveryRssi
         linkStats.reset(connectedAt: Date(), pollInterval: Self.pollIntervalWithoutNotify, connectRssiDbm: rssi)
+        rssiLock.withLock { liveRssi = nil }
 
         let pump = BleReadPump(
             readOnce: { [weak self] in
@@ -218,6 +229,17 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
                     AppLogger.shared.log(stats.snapshot().toLogLine())
                 }
             }
+            rssiTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: Self.rssiRefreshInterval)
+                    guard !Task.isCancelled, let self else { break }
+                    // RSSI is a link-layer read, not a GATT operation: no operation turn needed.
+                    self.bluetoothQueue.async {
+                        guard self.isConnected, let peripheral = self.peripheral, peripheral.state == .connected else { return }
+                        peripheral.readRSSI()
+                    }
+                }
+            }
         }
         pump.signal(.initial)  // packets may already be queued
     }
@@ -225,15 +247,17 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
     /// Stops the reader before any pending read is cancelled, so our own teardown never counts
     /// as a failed read. Safe to call twice; the stats line is logged once per link.
     private func stopReadPump(logStats: Bool) {
-        let (pump, task, statsTask) = pumpLock.withLock {
-            let taken = (readPump, pumpTask, statsLogTask)
+        let (pump, task, statsTask, signalTask) = pumpLock.withLock {
+            let taken = (readPump, pumpTask, statsLogTask, rssiTask)
             readPump = nil
             pumpTask = nil
             statsLogTask = nil
+            rssiTask = nil
             return taken
         }
         task?.cancel()
         statsTask?.cancel()
+        signalTask?.cancel()
         if logStats, pump != nil {
             AppLogger.shared.log(linkStats.snapshot().toLogLine())
         }
@@ -691,6 +715,13 @@ extension BluetoothConnectionService: CBPeripheralDelegate {
             AppLogger.shared.log("[BLE] Received unsolicited \(data.count)-byte packet", debug: SettingsService.shared.debugBluetooth)
             onDataReceived?(data)
         }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
+        guard error == nil, peripheral === self.peripheral else { return }
+        let value = RSSI.intValue
+        guard value < 0 else { return }  // 127 = not available
+        rssiLock.withLock { liveRssi = value }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
