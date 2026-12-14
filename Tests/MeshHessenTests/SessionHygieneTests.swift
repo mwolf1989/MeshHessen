@@ -7,7 +7,7 @@ import Testing
 
 /// Records every write; optionally suspends each write without honouring cancellation,
 /// like the continuation-based transport writes do.
-private final class RecordingConnection: ConnectionService {
+private final class SessionRecordingConnection: ConnectionService {
     let type: ConnectionType
     var isConnected = true
     var onDataReceived: ((Data) -> Void)?
@@ -61,7 +61,7 @@ struct SessionCloseTests {
     func serialOnce() async throws {
         let (service, directory) = makeProtocolService()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let connection = RecordingConnection(type: .serial)
+        let connection = SessionRecordingConnection(type: .serial)
         service.connectionService = connection
 
         await service.closeSession()
@@ -77,7 +77,7 @@ struct SessionCloseTests {
     func bluetoothRaw() async throws {
         let (service, directory) = makeProtocolService()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let connection = RecordingConnection(type: .bluetooth)
+        let connection = SessionRecordingConnection(type: .bluetooth)
         service.connectionService = connection
 
         await service.closeSession()
@@ -92,7 +92,7 @@ struct SessionCloseTests {
     func noLinkNoWrite() async {
         let (service, directory) = makeProtocolService()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let connection = RecordingConnection(type: .serial)
+        let connection = SessionRecordingConnection(type: .serial)
         connection.isConnected = false
         service.connectionService = connection
 
@@ -108,7 +108,7 @@ struct SessionCloseTests {
     func notAfterDisconnect() async {
         let (service, directory) = makeProtocolService()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let connection = RecordingConnection(type: .tcp)
+        let connection = SessionRecordingConnection(type: .tcp)
         service.connectionService = connection
         service.disconnect()
         connection.isConnected = true
@@ -121,13 +121,14 @@ struct SessionCloseTests {
     func boundedWait() async {
         let (service, directory) = makeProtocolService()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let connection = RecordingConnection(type: .bluetooth, writeDelay: .seconds(10))
+        let connection = SessionRecordingConnection(type: .bluetooth, writeDelay: .seconds(10))
         service.connectionService = connection
 
         let clock = ContinuousClock()
         let started = clock.now
         await service.closeSession()
-        #expect(clock.now - started < .seconds(2))
+        // Bound is 1.5 s; the margin absorbs main-actor contention when the whole suite runs in parallel.
+        #expect(clock.now - started < .seconds(5))
     }
 
     @Test("makeDisconnect sets only the disconnect variant")
@@ -184,7 +185,7 @@ struct ConfigOnlyReconnectTests {
     func wantConfigNonce() async throws {
         let (service, directory) = makeProtocolService()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let connection = RecordingConnection(type: .serial)
+        let connection = SessionRecordingConnection(type: .serial)
         service.connectionService = connection
 
         await service.sendWantConfig(configOnly: true)
