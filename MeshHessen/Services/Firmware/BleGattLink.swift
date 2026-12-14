@@ -51,6 +51,9 @@ struct BleScanCriteria: Equatable, Sendable {
     var peripheralIDs: Set<UUID> = []
     /// Case-insensitive substrings of the advertised name that match.
     var nameFragments: [String] = []
+    /// Advertised names to prefer among matching devices (case-insensitive, exact). They only rank
+    /// candidates: a name never makes a device match.
+    var preferredNames: [String] = []
 
     func matches(id: UUID, name: String?, services advertised: Set<GattUUID>) -> Bool {
         if peripheralIDs.contains(id) { return true }
@@ -59,19 +62,30 @@ struct BleScanCriteria: Equatable, Sendable {
         return nameFragments.contains { !$0.isEmpty && name.localizedCaseInsensitiveContains($0) }
     }
 
-    /// Best candidate: a known identifier first, then the strongest signal.
+    /// Best candidate: a known identifier first, then a preferred name, then the strongest signal.
     func best(of hits: [DfuScanHit]) -> DfuScanHit? {
-        hits.max { lhs, rhs in
-            let lhsKnown = peripheralIDs.contains(lhs.id)
-            let rhsKnown = peripheralIDs.contains(rhs.id)
-            if lhsKnown != rhsKnown { return rhsKnown }
-            return lhs.rssi < rhs.rssi
-        }
+        hits.max { rank($0) < rank($1) }
     }
 
-    /// The ESP32 Unified OTA loader.
-    static func esp32Loader(previous id: UUID?) -> BleScanCriteria {
-        BleScanCriteria(services: [BleOtaTransport.serviceUUID], peripheralIDs: id.map { [$0] } ?? [])
+    private func rank(_ hit: DfuScanHit) -> (Int, Int, Int) {
+        (peripheralIDs.contains(hit.id) ? 1 : 0, hasPreferredName(hit) ? 1 : 0, hit.rssi)
+    }
+
+    func hasPreferredName(_ hit: DfuScanHit) -> Bool {
+        guard let name = hit.name, !name.isEmpty else { return false }
+        return preferredNames.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// The ESP32 Unified OTA loader: its OTA service or the former mesh peripheral. Without either known
+    /// ID or a preferred name the strongest signal wins; that is safe because the loader only accepts the
+    /// hash the device stored with `ota_request` (another device's loader answers "Hash Rejected" and
+    /// writes nothing).
+    static func esp32Loader(previous id: UUID?, preferredNames: [String] = []) -> BleScanCriteria {
+        BleScanCriteria(
+            services: [BleOtaTransport.serviceUUID],
+            peripheralIDs: id.map { [$0] } ?? [],
+            preferredNames: preferredNames
+        )
     }
 
     /// A Nordic bootloader (Secure FE59 or Legacy 1530). Adafruit names it "AdaDFU", Nordic "DfuTarg".
@@ -92,6 +106,8 @@ struct BleScanCriteria: Equatable, Sendable {
 /// Used only after the mesh link was released (or, in recovery mode, without one).
 final class BleGattLink: NSObject, DfuGattLink, @unchecked Sendable {
     static let powerOnTimeout: Duration = .seconds(5)
+    /// `ensureBluetoothAvailable()`: long enough for the user to answer the macOS permission prompt.
+    static let availabilityTimeout: Duration = .seconds(30)
     static let connectTimeout: Duration = .seconds(15)
     static let disconnectTimeout: Duration = .seconds(3)
     static let subscribeTimeout: Duration = .seconds(10)
@@ -379,11 +395,11 @@ final class BleGattLink: NSObject, DfuGattLink, @unchecked Sendable {
         guard state.0, !state.1 else { throw FirmwareBleError.disconnected }
     }
 
-    private func waitPoweredOn() async throws {
+    private func waitPoweredOn(timeout: Duration = BleGattLink.powerOnTimeout) async throws {
         let state = queue.sync { central.state }
         if state == .poweredOn { return }
         if let reason = Self.unavailableReason(state) { throw FirmwareBleError.bluetoothUnavailable(reason) }
-        try await perform(powerSlot, timeout: Self.powerOnTimeout, what: "Bluetooth power-on") { [self] in
+        try await perform(powerSlot, timeout: timeout, what: "Bluetooth power-on") { [self] in
             if central.state == .poweredOn { powerSlot.resume(.success(())) }
         }
     }
@@ -440,6 +456,58 @@ final class BleGattLink: NSObject, DfuGattLink, @unchecked Sendable {
         writeSlot.resume(.failure(failure))
         readSlot.resume(.failure(failure))
         disconnectSlot.resume(.success(()))
+    }
+}
+
+// MARK: - Availability
+
+/// Why Bluetooth cannot be used on this Mac; thrown before anything is sent to the device.
+enum BluetoothAccessError: LocalizedError, Equatable {
+    case notAuthorized
+    case poweredOff
+    case unsupported
+    case timedOut
+
+    var errorDescription: String? {
+        switch self {
+        case .notAuthorized:
+            String(localized: "Bluetooth access is not allowed. Allow Bluetooth for MeshHessen in System Settings › Privacy & Security › Bluetooth, then try again. Nothing was sent to the device.")
+        case .poweredOff:
+            String(localized: "Bluetooth is turned off on this Mac. Turn it on and try again. Nothing was sent to the device.")
+        case .unsupported:
+            String(localized: "This Mac does not support Bluetooth LE. Nothing was sent to the device.")
+        case .timedOut:
+            String(localized: "Bluetooth did not become ready in time (was the permission prompt answered?). Nothing was sent to the device.")
+        }
+    }
+}
+
+extension BleGattLink {
+    /// Makes sure Bluetooth is on and allowed before a Bluetooth update without a Bluetooth mesh link.
+    /// For a USB-only user this creates the app's first `CBCentralManager` and may show the macOS permission
+    /// prompt, hence the long timeout. Never call it from unit tests.
+    static func ensureBluetoothAvailable(timeout: Duration = BleGattLink.availabilityTimeout) async throws {
+        switch CBManager.authorization {
+        case .denied, .restricted:
+            throw BluetoothAccessError.notAuthorized
+        default:
+            break
+        }
+        let link = BleGattLink()
+        do {
+            try await link.waitPoweredOn(timeout: timeout)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            let state = link.queue.sync { link.central.state }
+            AppLogger.shared.log("[BLE fw] Bluetooth not available: state \(state.rawValue), \(error.localizedDescription)")
+            switch state {
+            case .unauthorized: throw BluetoothAccessError.notAuthorized
+            case .poweredOff: throw BluetoothAccessError.poweredOff
+            case .unsupported: throw BluetoothAccessError.unsupported
+            default: throw BluetoothAccessError.timedOut
+            }
+        }
     }
 }
 

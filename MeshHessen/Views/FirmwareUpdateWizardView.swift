@@ -200,7 +200,9 @@ private struct FirmwareUpdateWizardContent: View {
         case .uf2:
             return common + "\n\n" + String(localized: "The UF2 bootloader stays on its drive until it received a complete image; an interrupted copy can be repeated.")
         case .bleOta:
-            return common + "\n\n" + String(localized: "The mesh connection is released and the Mac connects to the device's OTA loader over Bluetooth. The loader verifies the SHA-256 hash before it activates the image; a failed or interrupted transfer leaves the old firmware on the device.")
+            let text = common + "\n\n" + String(localized: "The mesh connection is released and the Mac connects to the device's OTA loader over Bluetooth. The loader verifies the SHA-256 hash before it activates the image; a failed or interrupted transfer leaves the old firmware on the device.")
+            guard session.connectionTarget?.type != .bluetooth else { return text }
+            return text + "\n\n" + String(localized: "The Mac cannot read Bluetooth addresses. It looks for the device's OTA loader by its service and name. Keep other devices in update mode away.")
         case .bleDfu:
             return common + "\n\n" + String(localized: "The mesh connection is released, the device restarts into its Bluetooth bootloader and the Mac sends the DFU package. Keep other devices in bootloader mode away from the Mac. If the transfer fails, the device stays in its bootloader and the update can be repeated in recovery mode.")
         case nil:

@@ -472,6 +472,98 @@ struct FirmwareUpdateSessionGateTests {
         #expect(!host.anythingSent)
     }
 
+    // MARK: Bluetooth OTA without a Bluetooth link
+
+    /// An ESP32 app image (ESP32 chip, app descriptor) named for the guessed "heltec-v3" target.
+    private func espImage(in directory: URL) throws -> URL {
+        var image = Data(count: 1024)
+        image[0] = FirmwareFileInspector.espImageMagic
+        image[1] = 3
+        let magic = FirmwareFileInspector.espAppDescriptorMagic
+        for index in 0..<4 { image[0x20 + index] = UInt8((magic >> (8 * UInt32(index))) & 0xFF) }
+        let version = Data("2.8.4.abc1234".utf8)
+        image.replaceSubrange(0x30..<(0x30 + version.count), with: version)
+        let project = Data("firmware".utf8)
+        image.replaceSubrange(0x50..<(0x50 + project.count), with: project)
+        let url = directory.appendingPathComponent("firmware-heltec-v3-2.8.4.abc1234.bin")
+        try image.write(to: url)
+        return url
+    }
+
+    /// ESP32 over USB on firmware 2.8.4 (reports its BLE address), Bluetooth OTA selected and pre-flight passed.
+    private func usbBleOtaSession(
+        _ host: FakeFirmwareHost,
+        directory: URL,
+        bluetoothCheck: @escaping @MainActor () async throws -> Void
+    ) async throws -> FirmwareUpdateSession {
+        host.firmwareDeviceFacts.isConnected = true
+        host.firmwareDeviceFacts.connectionType = .serial
+        host.firmwareDeviceFacts.firmwareVersion = "2.8.4.abc1234"
+        host.firmwareDeviceFacts.hwModelName = "HELTEC_V3"
+        host.firmwareDeviceFacts.pioEnv = "heltec-v3"
+        host.firmwareDeviceFacts.bleAddress = "AA:BB:CC:DD:EE:12"
+        host.firmwareUpdateConnectionTarget = (.serial, .serial(portName: "/dev/cu.usbmodem1"))
+        let session = makeSession(host, cache: directory.appendingPathComponent("cache"))
+        session.ensureBluetoothAvailable = bluetoothCheck
+        await session.loadCatalog()
+        #expect(session.hardware?.isEsp32 == true)
+        #expect(session.methodOptions.first { $0.method == .bleOta }?.availability == .available)
+        session.method = .bleOta
+        session.selectSource(.local)
+        session.step = .firmware
+        session.selectLocalFile(try espImage(in: directory))
+        #expect(session.localInspection?.hasErrors == false)
+        await session.runPreflight()
+        session.backupFirst = false
+        #expect(session.canStart)
+        return session
+    }
+
+    @Test("Bluetooth OTA over USB: nothing is sent while Bluetooth is not allowed, update mode ends")
+    func bluetoothUnavailableSendsNothing() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let host = FakeFirmwareHost()
+        var checks = 0
+        let session = try await usbBleOtaSession(host, directory: directory) {
+            checks += 1
+            throw BluetoothAccessError.notAuthorized
+        }
+        #expect(session.esp32LoaderCriteria.preferredNames == ["Meshtastic_EE10", "Meshtastic_EE11", "Meshtastic_EE12"])
+        #expect(session.esp32LoaderCriteria.peripheralIDs.isEmpty)
+
+        await session.run()
+
+        #expect(checks == 1)
+        #expect(host.otaRequests == 0)
+        #expect(host.disconnects == 0)
+        #expect(host.beginCount == 1)
+        #expect(host.endCount == 1)
+        #expect(!session.linkReleased)
+        #expect(!session.showsBluetoothPairingHint)
+        #expect(host.firmwareClientNotificationHandler == nil)
+        #expect(session.outcome == .failure(BluetoothAccessError.notAuthorized.localizedDescription))
+        #expect(session.outcome.map { if case .failure(let text) = $0 { text.contains("Privacy") } else { false } } == true)
+    }
+
+    @Test("Bluetooth OTA over USB: a cancel during the Bluetooth check sends nothing and ends update mode")
+    func cancelDuringBluetoothCheck() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let host = FakeFirmwareHost()
+        let session = try await usbBleOtaSession(host, directory: directory) { throw CancellationError() }
+
+        await session.run()
+
+        #expect(host.otaRequests == 0)
+        #expect(host.disconnects == 0)
+        #expect(host.endCount == 1)
+        #expect(!session.linkReleased)
+        #expect(session.outcome == .cancelled)
+        session.close()
+        #expect(host.endCount == 1)                                    // closing does not end it twice
+    }
+
     @Test("Closing without an active update does not touch link supervision")
     func closeWithoutUpdate() throws {
         let directory = try makeTemporaryDirectory()

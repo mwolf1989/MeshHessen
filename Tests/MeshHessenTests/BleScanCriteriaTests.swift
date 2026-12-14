@@ -46,3 +46,49 @@ struct BleAddressTests {
         #expect(BleAddress.expectedLoaderNames(bleAddress: "not an address") == nil)
     }
 }
+
+@Suite("Bluetooth loader scan criteria")
+struct BleScanCriteriaTests {
+    private let mesh = UUID()
+    private let names = ["Meshtastic_EE10", "Meshtastic_EE11", "Meshtastic_EE12"]
+
+    private func loader(_ name: String?, rssi: Int, id: UUID = UUID()) -> DfuScanHit {
+        DfuScanHit(id: id, name: name, advertisedServices: [BleOtaTransport.serviceUUID], rssi: rssi)
+    }
+
+    @Test("A preferred name beats a stronger signal")
+    func preferredNameBeatsRssi() {
+        let criteria = BleScanCriteria.esp32Loader(previous: nil, preferredNames: names)
+        let near = loader("Meshtastic_1234", rssi: -40)
+        let unnamed = loader(nil, rssi: -35)
+        let ours = loader("meshtastic_ee10", rssi: -85)                // case-insensitive
+        #expect(criteria.best(of: [near, ours, unnamed]) == ours)
+        #expect(criteria.best(of: [near, unnamed]) == unnamed)          // no name match: strongest signal
+    }
+
+    @Test("A known identifier beats a preferred name")
+    func knownIdBeatsName() {
+        let criteria = BleScanCriteria.esp32Loader(previous: mesh, preferredNames: names)
+        let named = loader("Meshtastic_EE12", rssi: -40)
+        let known = loader(nil, rssi: -90, id: mesh)
+        #expect(criteria.best(of: [named, known]) == known)
+    }
+
+    @Test("A name alone never matches")
+    func nameAloneNeverMatches() {
+        let criteria = BleScanCriteria.esp32Loader(previous: nil, preferredNames: names)
+        #expect(!criteria.matches(id: UUID(), name: "Meshtastic_EE12", services: []))
+        #expect(!criteria.matches(id: UUID(), name: "Meshtastic_EE12", services: [GattUUID("6ba1b218-15a8-461f-9fa8-5dcae273eafd")]))
+        #expect(criteria.matches(id: UUID(), name: nil, services: [BleOtaTransport.serviceUUID]))
+        #expect(criteria.matches(id: UUID(), name: "Meshtastic_9999", services: [BleOtaTransport.serviceUUID]))
+    }
+
+    @Test("Partial names do not count as preferred")
+    func exactNameOnly() {
+        let criteria = BleScanCriteria.esp32Loader(previous: nil, preferredNames: names)
+        #expect(!criteria.hasPreferredName(loader("Meshtastic_EE1", rssi: -50)))
+        #expect(!criteria.hasPreferredName(loader("Meshtastic_EE10 ", rssi: -50)))
+        #expect(!criteria.hasPreferredName(loader(nil, rssi: -50)))
+        #expect(BleScanCriteria.esp32Loader(previous: nil).preferredNames.isEmpty)
+    }
+}

@@ -9,6 +9,7 @@ import Observation
 /// What the transfer step shows; also the progress events of the updaters.
 enum FirmwareTransferPhase: Equatable, Sendable {
     case backup
+    case checkingBluetooth
     case requestingOta
     case enteringBootloader
     case disconnecting
@@ -32,6 +33,7 @@ enum FirmwareTransferPhase: Equatable, Sendable {
     var text: String {
         switch self {
         case .backup: String(localized: "Backing up the configuration…")
+        case .checkingBluetooth: String(localized: "Checking Bluetooth on this Mac…")
         case .requestingOta: String(localized: "Asking the device to start its OTA loader…")
         case .enteringBootloader: String(localized: "Asking the device to start its bootloader…")
         case .disconnecting: String(localized: "Releasing the connection to the device…")
@@ -522,6 +524,12 @@ final class FirmwareUpdateSession {
     @ObservationIgnored private var runTask: Task<Void, Never>?
     @ObservationIgnored private var preflightTask: Task<Void, Never>?
     @ObservationIgnored private var manualDrive: URL?
+    /// Bluetooth OTA without a Bluetooth mesh link: Bluetooth must be on and allowed before anything is
+    /// sent. The real check may create the app's first `CBCentralManager` (permission prompt); tests
+    /// replace it so they never touch Bluetooth.
+    @ObservationIgnored var ensureBluetoothAvailable: @MainActor () async throws -> Void = {
+        try await BleGattLink.ensureBluetoothAvailable()
+    }
     /// True between `beginFirmwareUpdate()` and the matching end / reconnect.
     @ObservationIgnored private(set) var updateModeActive = false
 
@@ -893,11 +901,12 @@ final class FirmwareUpdateSession {
             case .bleOta:
                 try await runBleOta(host: host, artifact: artifact)
                 outcome = .success(String(localized: "Firmware transferred and verified. The device restarts with the new firmware."))
-                showsBluetoothPairingHint = true
+                // A USB/TCP link has no pairing to go stale.
+                showsBluetoothPairingHint = connectionTarget?.type == .bluetooth
             case .bleDfu:
                 try await runBleDfu(artifact: artifact)
                 outcome = .success(String(localized: "Firmware transferred over Bluetooth DFU. The device restarts with the new firmware."))
-                showsBluetoothPairingHint = true
+                showsBluetoothPairingHint = connectionTarget?.type == .bluetooth
             }
             append(String(localized: "Done."))
         } catch is CancellationError {
@@ -959,9 +968,30 @@ final class FirmwareUpdateSession {
         return data
     }
 
+    /// Loader search: the former mesh peripheral (Bluetooth link) or the OTA service, preferring the names
+    /// derived from the Bluetooth address firmware 2.8.4 reports.
+    var esp32LoaderCriteria: BleScanCriteria {
+        .esp32Loader(
+            previous: bluetoothPeripheralID,
+            preferredNames: BleAddress.expectedLoaderNames(bleAddress: facts.bleAddress) ?? []
+        )
+    }
+
     private func runBleOta(host: any FirmwareUpdateHost, artifact: FirmwareArtifact) async throws {
         guard facts.isConnected else { throw FirmwareUpdateError.notConnected }
-        guard let meshID = bluetoothPeripheralID else { throw FirmwareUpdateError.bluetoothTargetUnknown }
+        let criteria = esp32LoaderCriteria
+        if connectionTarget?.type != .bluetooth {
+            // Nothing may be sent while Bluetooth is off or not allowed: the device would reboot into a
+            // loader nobody can reach. The mesh link stays up, so update mode ends with `run()`.
+            setPhase(.checkingBluetooth)
+            try await ensureBluetoothAvailable()
+            try Task.checkCancellation()
+        }
+        if let address = facts.bleAddress {
+            let names = criteria.preferredNames.joined(separator: ", ")
+            append(String(localized: "Bluetooth address reported by the device: \(address). Preferred OTA loader names: \(names)"))
+            AppLogger.shared.log("[OTA/BLE] Reported BLE address \(address), preferred loader names \(names)")
+        }
         let image = try await readVerifiedBytes(artifact)
         let dependencies = Esp32BleOtaUpdater.Dependencies(
             sendOtaRequest: { [weak host] sha in await host?.sendFirmwareOtaRequest(mode: .ble, sha256: sha) ?? false },
@@ -971,7 +1001,7 @@ final class FirmwareUpdateSession {
             releaseMeshLink: { [weak self] in await self?.releaseLink() },
             connectLoader: {
                 try await BleGattLink.scanAndConnect(
-                    criteria: .esp32Loader(previous: meshID),
+                    criteria: criteria,
                     attempts: Esp32BleOtaUpdater.scanAttempts,
                     timeout: Esp32BleOtaUpdater.scanTimeout,
                     retryDelay: Esp32BleOtaUpdater.scanRetryDelay,
