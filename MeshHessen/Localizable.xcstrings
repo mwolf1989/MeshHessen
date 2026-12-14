@@ -26096,6 +26096,26 @@
           }
         }
       }
+    },
+    "Neighbor info (direct neighbours)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbarinfo (direkte Nachbarn)"
+          }
+        }
+      }
+    },
+    "Asks the node for its neighbour table (who it hears directly over the radio, with SNR). It only answers if the neighbor-info module runs there, and at most every 3 minutes. The reply feeds the node's RF links and the map." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragt den Node nach seiner Nachbartabelle (wen er direkt per Funk hört, mit SNR). Antwortet nur, wenn dort das Nachbarinfo-Modul läuft, und höchstens alle 3 Minuten. Die Antwort landet in den HF-Links des Nodes und auf der Karte."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

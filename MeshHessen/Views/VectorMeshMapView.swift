@@ -708,6 +708,7 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
             let requestMenu = NSMenu(title: String(localized: "Request Information"))
             for request in NodeInfoRequestType.allCases {
                 addMenuItem(request.displayName, .requestInfo(nodeId, request), to: requestMenu)
+                requestMenu.items.last?.toolTip = request.helpText
             }
             let requestItem = NSMenuItem(title: String(localized: "Request Information"), action: nil, keyEquivalent: "")
             requestItem.submenu = requestMenu

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftProtobuf
 import Testing
 
 @testable import MeshHessen
@@ -114,5 +115,53 @@ struct TraceroutePathTests {
         """
         let result = try #require(try store.importData(Data(json.utf8)).first)
         #expect(result.returnHops == [])
+    }
+}
+
+@Suite("Neighbour-info request")
+struct NeighborInfoRequestTests {
+    private let ownNodeId: UInt32 = 0x75fb_6baa
+
+    @Test("A remote request asks NEIGHBORINFO_APP for a reply with an empty payload")
+    func remoteRequest() throws {
+        let data = try MeshtasticProtocolService.makeNodeInfoRequestData(
+            .neighborInfo,
+            destinationId: 0x9c94_2a1d,
+            timestamp: 1_700_000_000,
+            ownNodeId: ownNodeId
+        )
+        #expect(data.portnum == .neighborinfoApp)
+        #expect(data.wantResponse)
+        #expect(data.dest == 0x9c94_2a1d)
+        #expect(data.payload.isEmpty)
+    }
+
+    @Test("The own node gets the dummy table with one neighbour id 0 / SNR 0")
+    func ownNodeRequest() throws {
+        let data = try MeshtasticProtocolService.makeNodeInfoRequestData(
+            .neighborInfo,
+            destinationId: ownNodeId,
+            timestamp: 1_700_000_000,
+            ownNodeId: ownNodeId
+        )
+        let info = try Meshtastic_NeighborInfo(serializedBytes: data.payload)
+        #expect(data.portnum == .neighborinfoApp)
+        #expect(data.wantResponse)
+        #expect(info.nodeID == ownNodeId)
+        #expect(info.lastSentByID == ownNodeId)
+        #expect(info.nodeBroadcastIntervalSecs == 3600)
+        #expect(info.neighbors.count == 1)
+        #expect(info.neighbors.first?.nodeID == 0)
+        #expect(info.neighbors.first?.snr == 0)
+        #expect(info.neighbors.first?.lastRxTime == 1_700_000_000)
+        #expect(info.neighbors.first?.nodeBroadcastIntervalSecs == 3600)
+    }
+
+    @Test("Neighbour info is not pollable and is the only own-node request")
+    func notPollable() {
+        #expect(!TelemetryPollPlan.allowedTypes.contains(.neighborInfo))
+        #expect(NodeInfoRequestType.ownNodeCases == [.neighborInfo])
+        #expect(NodeInfoRequestType.neighborInfo.helpText != nil)
+        #expect(NodeInfoRequestType.position.helpText == nil)
     }
 }

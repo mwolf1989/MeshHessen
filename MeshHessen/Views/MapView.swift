@@ -1518,6 +1518,7 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
                     .requestInfo(annotation.nodeId, requestType),
                     to: requestMenu
                 )
+                requestMenu.items.last?.toolTip = requestType.helpText
             }
             let requests = NSMenuItem(
                 title: String(localized: "Request Information"),

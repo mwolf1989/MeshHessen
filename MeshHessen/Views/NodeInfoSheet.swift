@@ -56,20 +56,22 @@ struct NodeInfoSheet: View {
                 }
                 .buttonStyle(.plain)
                 .help("Telemetry")
-                if !isOwnNode {
-                    Menu {
-                        ForEach(NodeInfoRequestType.allCases) { requestType in
-                            Button {
-                                Task { await coordinator.protocol_.requestNodeInfo(requestType, from: node.id) }
-                            } label: {
-                                Label(requestType.displayName, systemImage: requestType.systemImage)
-                            }
+                Menu {
+                    // The connected node answers only the neighbour-info request (as on Windows).
+                    ForEach(isOwnNode ? NodeInfoRequestType.ownNodeCases : NodeInfoRequestType.allCases) { requestType in
+                        Button {
+                            Task { await coordinator.protocol_.requestNodeInfo(requestType, from: node.id) }
+                        } label: {
+                            Label(requestType.displayName, systemImage: requestType.systemImage)
                         }
-                    } label: {
-                        Image(systemName: "arrow.clockwise.circle")
+                        .help(requestType.helpText ?? "")
                     }
-                    .menuStyle(.borderlessButton)
-                    .help("Request information")
+                } label: {
+                    Image(systemName: "arrow.clockwise.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .help("Request information")
+                if !isOwnNode {
                     Button {
                         showTraceroute = true
                     } label: {

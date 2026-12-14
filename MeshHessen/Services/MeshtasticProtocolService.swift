@@ -4605,7 +4605,8 @@ final class MeshtasticProtocolService {
                 type,
                 destinationId: destinationId,
                 timestamp: UInt32(clamping: Int(Date().timeIntervalSince1970)),
-                ownUser: type == .userInfo ? makeOwnUser() : nil
+                ownUser: type == .userInfo ? makeOwnUser() : nil,
+                ownNodeId: myNodeId
             )
         } catch {
             AppLogger.shared.log("[Protocol] Could not encode \(type.rawValue) request: \(error.localizedDescription)")
@@ -4641,7 +4642,8 @@ final class MeshtasticProtocolService {
         _ type: NodeInfoRequestType,
         destinationId: UInt32,
         timestamp: UInt32,
-        ownUser: Meshtastic_User? = nil
+        ownUser: Meshtastic_User? = nil,
+        ownNodeId: UInt32 = 0
     ) throws -> Meshtastic_Data {
         var data = Meshtastic_Data()
         data.wantResponse = true
@@ -4662,6 +4664,26 @@ final class MeshtasticProtocolService {
 
         case .paxCounter:
             data.portnum = .paxcounterApp
+
+        case .neighborInfo:
+            // The module answers want_response with the node's neighbour table (at most one
+            // reply per 3 min). Remote nodes get an empty payload like the Android app sends;
+            // our own node gets Android's dummy NeighborInfo (one neighbour id 0 / SNR 0, which
+            // the firmware ignores) so it answers without recording a phantom neighbour first.
+            data.portnum = .neighborinfoApp
+            if ownNodeId != 0, destinationId == ownNodeId {
+                var neighbor = Meshtastic_Neighbor()
+                neighbor.nodeID = 0
+                neighbor.snr = 0
+                neighbor.lastRxTime = timestamp
+                neighbor.nodeBroadcastIntervalSecs = 3600
+                var info = Meshtastic_NeighborInfo()
+                info.nodeID = ownNodeId
+                info.lastSentByID = ownNodeId
+                info.nodeBroadcastIntervalSecs = 3600
+                info.neighbors = [neighbor]
+                data.payload = try info.serializedData()
+            }
 
         case .deviceMetrics, .environmentMetrics, .airQualityMetrics,
              .powerMetrics, .localStats, .hostMetrics:
