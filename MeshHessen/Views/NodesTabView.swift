@@ -604,15 +604,22 @@ private struct NodeTileView: View {
         }
     }
 
+    /// Heard over RF, but the packet carried no usable hop count.
+    private var hasUnknownHops: Bool {
+        !node.viaMqtt && node.hopsAway == nil && node.lastHeard > 0
+    }
+
     @ViewBuilder
     private var path: some View {
-        if node.viaMqtt || node.hopsAway != nil || node.lastTracerouteHopCount > 0 {
+        if node.viaMqtt || node.hopsAway != nil || node.lastTracerouteHopCount > 0 || hasUnknownHops {
             metric(systemImage: "arrow.triangle.branch", title: "Path") {
                 HStack(spacing: 5) {
                     if node.viaMqtt {
                         Text("MQTT")
                     } else if let hopsAway = node.hopsAway {
                         Text(hopsAway == 0 ? String(localized: "Direct RF") : localizedHopCount(hopsAway))
+                    } else if hasUnknownHops {
+                        Text("? hops")
                     }
                     if node.lastTracerouteHopCount > 0 {
                         Text("TR \(localizedHopCount(node.lastTracerouteHopCount))")

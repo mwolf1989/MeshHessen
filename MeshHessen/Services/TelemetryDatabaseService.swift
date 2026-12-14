@@ -543,7 +543,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         packetId: UInt32,
         snr: Float,
         rssi: Int32,
-        hopCount: Int,
+        hopCount: Int?,
         viaMqtt: Bool = false,
         wantAck: Bool,
         latitude: Double = 0,
@@ -569,7 +569,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         timestamp: Date,
         snr: Float,
         rssi: Int32,
-        hopCount: Int,
+        hopCount: Int?,
         viaMqtt: Bool = false,
         wantAck: Bool,
         latitude: Double = 0,
@@ -590,7 +590,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                     """,
                     bindings: [
                         .integer(Int64(nodeId)), .integer(Int64(packetId)), .double(ts),
-                        .double(Double(snr)), .integer(Int64(rssi)), .integer(Int64(hopCount)),
+                        .double(Double(snr)), .integer(Int64(rssi)), hopCount.map { .integer(Int64($0)) } ?? .null,
                         .integer(viaMqtt ? 1 : 0), .integer(wantAck ? 1 : 0),
                         .integer(Int64(isDay)),
                     ],
@@ -613,12 +613,12 @@ final class TelemetryDatabaseService: @unchecked Sendable {
     }
 
     /// SNR/RSSI describe only the last radio hop, so they are recorded only for
-    /// packets heard directly over RF (0 hops, not via MQTT). A value of 0 means
-    /// "not measured" and is skipped.
+    /// packets heard directly over RF (0 hops, not via MQTT). An unknown hop count
+    /// (`nil`) is not direct. A value of 0 means "not measured" and is skipped.
     static func signalSamples(
         snr: Float,
         rssi: Int32,
-        hopCount: Int,
+        hopCount: Int?,
         viaMqtt: Bool
     ) -> [TelemetrySeriesMetric: Double] {
         guard hopCount == 0, !viaMqtt else { return [:] }
@@ -1468,7 +1468,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                     """
                     SELECT rx_snr FROM packet_rx
                     WHERE node_id = ? AND timestamp >= ? AND rx_snr IS NOT NULL AND rx_snr != 0
-                      AND (hop_count = 0 OR hop_count IS NULL) AND COALESCE(via_mqtt, 0) = 0
+                      AND hop_count = 0 AND COALESCE(via_mqtt, 0) = 0
                     """,
                     on: db,
                     bind: { statement in
@@ -1491,7 +1491,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                 """
                 SELECT rx_rssi FROM packet_rx
                 WHERE node_id = ? AND timestamp >= ? AND rx_rssi IS NOT NULL AND rx_rssi != 0
-                  AND (hop_count = 0 OR hop_count IS NULL) AND COALESCE(via_mqtt, 0) = 0
+                  AND hop_count = 0 AND COALESCE(via_mqtt, 0) = 0
                 """,
                 on: db,
                 bind: { statement in

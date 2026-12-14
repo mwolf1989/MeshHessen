@@ -459,6 +459,8 @@ final class AppState {
                 existing.isOwnNode = info.isOwnNode
                 existing.viaMqtt = info.viaMqtt
                 existing.heardOnCurrentLora = info.heardOnCurrentLora
+                // A snapshot without hop information keeps the live count.
+                if let hopsAway = info.hopsAway { existing.hopsAway = hopsAway }
             }
             // Preserve pin state from existing node (don't overwrite with incoming data)
             if info.isPinned { existing.isPinned = info.isPinned }

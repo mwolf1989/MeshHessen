@@ -39,19 +39,21 @@ struct MessageChannelResolutionTests {
 
 @Suite("Direct RF Classification")
 struct DirectRFClassificationTests {
-    @Test("Hop count is derived from hop start and remaining limit")
+    @Test("Hop count is derived from hop start and remaining limit; implausible values are unknown")
     func hopCount() {
         #expect(MeshtasticProtocolService.hopCount(hopStart: 7, hopLimit: 7) == 0)
         #expect(MeshtasticProtocolService.hopCount(hopStart: 7, hopLimit: 4) == 3)
-        #expect(MeshtasticProtocolService.hopCount(hopStart: 0, hopLimit: 0) == 0)
-        #expect(MeshtasticProtocolService.hopCount(hopStart: 2, hopLimit: 7) == 0)
+        #expect(MeshtasticProtocolService.hopCount(hopStart: 0, hopLimit: 0) == nil)
+        #expect(MeshtasticProtocolService.hopCount(hopStart: 0, hopLimit: 3) == nil)
+        #expect(MeshtasticProtocolService.hopCount(hopStart: 2, hopLimit: 7) == nil)
     }
 
-    @Test("MQTT traffic is never classified as a direct RF contact")
+    @Test("MQTT traffic and unknown hop counts are never classified as a direct RF contact")
     func mqttIsNotDirect() {
         #expect(MeshtasticProtocolService.isDirectRF(hopCount: 0, viaMqtt: false))
         #expect(!MeshtasticProtocolService.isDirectRF(hopCount: 0, viaMqtt: true))
         #expect(!MeshtasticProtocolService.isDirectRF(hopCount: 1, viaMqtt: false))
+        #expect(!MeshtasticProtocolService.isDirectRF(hopCount: nil, viaMqtt: false))
     }
 }
 

@@ -24046,6 +24046,16 @@
           }
         }
       }
+    },
+    "? hops" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "? Hops"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

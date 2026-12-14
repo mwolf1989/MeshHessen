@@ -740,7 +740,7 @@ final class MeshtasticProtocolService {
                 packetId: packet.id,
                 snr: packet.rxSnr,
                 rssi: packet.rxRssi,
-                hopCount: max(0, hopCount),
+                hopCount: hopCount,
                 viaMqtt: packet.viaMqtt,
                 wantAck: packet.wantAck,
                 latitude: senderNode?.latitude ?? 0,
@@ -866,12 +866,15 @@ final class MeshtasticProtocolService {
         return ChannelCrypto.knownChannels(from: channels, loraConfig: lora)
     }
 
-    nonisolated static func hopCount(hopStart: UInt32, hopLimit: UInt32) -> Int {
-        guard hopStart > 0 else { return 0 }
-        return max(0, Int(hopStart) - Int(hopLimit))
+    /// Hops the packet travelled, or `nil` when unknown: firmware older than 2.3
+    /// sends no `hop_start`, and a hop limit above the start is implausible.
+    /// An unknown hop count is never a direct contact (Windows `HandleMeshPacket`).
+    nonisolated static func hopCount(hopStart: UInt32, hopLimit: UInt32) -> Int? {
+        guard hopStart > 0, hopLimit <= hopStart else { return nil }
+        return Int(hopStart) - Int(hopLimit)
     }
 
-    nonisolated static func isDirectRF(hopCount: Int, viaMqtt: Bool) -> Bool {
+    nonisolated static func isDirectRF(hopCount: Int?, viaMqtt: Bool) -> Bool {
         hopCount == 0 && !viaMqtt
     }
 
@@ -1784,7 +1787,7 @@ final class MeshtasticProtocolService {
         node.batteryLevel = metrics.batteryLevel
         node.battery = metrics.batteryLevel > 0 ? "\(metrics.batteryLevel)%" : "-"
         node.viaMqtt = info.viaMqtt
-        node.hopsAway = info.hopsAway > 0 ? Int(info.hopsAway) : (info.viaMqtt ? nil : 0)
+        node.hopsAway = info.hasHopsAway ? Int(info.hopsAway) : nil
         node.isFavorite = info.isFavorite
         node.isOwnNode = info.num == myNodeId
         if FirmwareCapabilities.supportsV28(appState?.myNodeInfo?.firmwareVersion) {
