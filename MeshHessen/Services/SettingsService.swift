@@ -754,6 +754,19 @@ final class SettingsService {
         }
     }
 
+    /// Mirror the node's own log over Bluetooth (LOGRADIO). Needs "Debug log over API" on the node.
+    var bleNodeLogEnabled: Bool {
+        get {
+            access(keyPath: \.bleNodeLogEnabled)
+            return defaults.bool(forKey: "bleNodeLogEnabled")
+        }
+        set {
+            withMutation(keyPath: \.bleNodeLogEnabled) {
+                defaults.set(newValue, forKey: "bleNodeLogEnabled")
+            }
+        }
+    }
+
     // MARK: - Location Logging
 
     var locationLoggingEnabled: Bool {

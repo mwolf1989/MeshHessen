@@ -33,6 +33,12 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
     static let toRadioUUID   = CBUUID(string: "f75c76d2-129e-4dad-a1dd-7866124401e7")
     static let fromRadioUUID = CBUUID(string: "2c55e69e-4993-11ed-b878-0242ac120002")
     static let fromNumUUID   = CBUUID(string: "ed9da18c-a800-4f66-a670-aa7547e34453")
+    /// The node's own log as `LogRecord` (firmware BluetoothCommon.h LOGRADIO_UUID); optional.
+    static let logRadioUUID  = CBUUID(string: "5a3d6e49-06e6-4423-9944-e9de8cdf9547")
+    /// LEGACY_LOGRADIO_UUID (firmware < 2.5); may carry plain text.
+    static let legacyLogRadioUUID = CBUUID(string: "6c6fd238-78fa-436b-aacf-15c5be1ef2e2")
+    /// After this long without a log record the "Debug log over API" hint is logged.
+    static let nodeLogSilenceHint: Duration = .seconds(45)
 
     /// CoreBluetooth requires ordered delegate callbacks and works most reliably
     /// when every GATT operation is submitted on the same serial queue.
@@ -42,6 +48,11 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
     private var toRadioChar: CBCharacteristic?
     private var fromRadioChar: CBCharacteristic?
     private var fromNumChar: CBCharacteristic?
+    /// LOGRADIO (current or legacy) when the firmware has it. Only touched on `bluetoothQueue`.
+    private var logRadioChar: CBCharacteristic?
+    /// Log records received since the subscription (bluetoothQueue).
+    private var nodeLogRecords = 0
+    private var nodeLogHintTask: Task<Void, Never>?
     /// Set once the missing Meshtastic service was re-discovered after a
     /// connect; a second miss fails with ``ConnectionError/serviceNotFound``.
     /// Only touched on `bluetoothQueue`.
@@ -408,6 +419,9 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
             self.toRadioChar = nil
             self.fromRadioChar = nil
             self.fromNumChar = nil
+            self.logRadioChar = nil
+            self.nodeLogHintTask?.cancel()
+            self.nodeLogHintTask = nil
             self.onConnectionStateChanged?(false)
             AppLogger.shared.log("[BLE] Disconnected", debug: SettingsService.shared.debugBluetooth)
         }
@@ -473,6 +487,70 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
             guard let self else { return }
             self.centralManager.stopScan()
             AppLogger.shared.log("[BLE] Stopped scanning. Found \(self.discoveredPeripherals.count) peripherals", debug: SettingsService.shared.debugBluetooth)
+        }
+    }
+
+    // MARK: - Node log (LOGRADIO)
+
+    /// Switches the node-log mirror on or off for the live link. A link that comes up later
+    /// reads `SettingsService.bleNodeLogEnabled` itself.
+    func setNodeLog(enabled: Bool) {
+        bluetoothQueue.async { [weak self] in
+            self?.applyNodeLog(enabled: enabled)
+        }
+    }
+
+    /// Runs on `bluetoothQueue`.
+    private func applyNodeLog(enabled: Bool) {
+        guard isConnected, let peripheral else { return }
+        guard let characteristic = logRadioChar else {
+            if enabled {
+                AppLogger.shared.log("[NODE] Node log requested, but the device has no LOGRADIO characteristic", debug: true)
+            }
+            return
+        }
+        guard characteristic.isNotifying != enabled else { return }
+        peripheral.setNotifyValue(enabled, for: characteristic)
+    }
+
+    /// Runs on `bluetoothQueue`. Log records never reach `onDataReceived`.
+    private func handleNodeLogValue(_ data: Data, legacy: Bool) {
+        guard let line = NodeLogFormatter.line(from: data) ?? (legacy ? NodeLogFormatter.plainTextLine(from: data) : nil) else {
+            AppLogger.shared.log("[NODE] Unparseable log record (\(data.count) bytes)", debug: SettingsService.shared.debugBluetooth)
+            return
+        }
+        nodeLogRecords += 1
+        AppLogger.shared.log(line, debug: true)
+    }
+
+    /// Runs on `bluetoothQueue`.
+    private func nodeLogNotificationChanged(_ characteristic: CBCharacteristic, error: Error?) {
+        nodeLogHintTask?.cancel()
+        nodeLogHintTask = nil
+        if let error {
+            AppLogger.shared.log("[NODE] Could not subscribe to the node log: \(error.localizedDescription)", debug: true)
+            return
+        }
+        guard characteristic.isNotifying else {
+            AppLogger.shared.log("[NODE] Node log over Bluetooth disabled", debug: true)
+            return
+        }
+        nodeLogRecords = 0
+        AppLogger.shared.log(
+            "[NODE] Node log over Bluetooth enabled — the node must have 'Debug log over API' (Security config) switched on, otherwise nothing arrives",
+            debug: true
+        )
+        nodeLogHintTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.nodeLogSilenceHint)
+            guard !Task.isCancelled, let self else { return }
+            self.bluetoothQueue.async {
+                guard self.isConnected, self.logRadioChar?.isNotifying == true, self.nodeLogRecords == 0 else { return }
+                AppLogger.shared.log(
+                    "[NODE] No log record in 45 s — check Security → 'Debug log over API' on the node "
+                        + "(the firmware also pauses this log while it sends the config)",
+                    debug: true
+                )
+            }
         }
     }
 
@@ -631,7 +709,9 @@ extension BluetoothConnectionService: CBPeripheralDelegate {
         peripheral.discoverCharacteristics([
             BluetoothConnectionService.toRadioUUID,
             BluetoothConnectionService.fromRadioUUID,
-            BluetoothConnectionService.fromNumUUID
+            BluetoothConnectionService.fromNumUUID,
+            BluetoothConnectionService.logRadioUUID,
+            BluetoothConnectionService.legacyLogRadioUUID
         ], for: service)
     }
 
@@ -649,6 +729,8 @@ extension BluetoothConnectionService: CBPeripheralDelegate {
         }
 
         var foundChars: [String] = []
+        var logRadio: CBCharacteristic?
+        var legacyLogRadio: CBCharacteristic?
         for char in service.characteristics ?? [] {
             switch char.uuid {
             case BluetoothConnectionService.toRadioUUID:
@@ -660,9 +742,17 @@ extension BluetoothConnectionService: CBPeripheralDelegate {
             case BluetoothConnectionService.fromNumUUID:
                 fromNumChar = char
                 foundChars.append("fromNum")
+            case BluetoothConnectionService.logRadioUUID:
+                logRadio = char
+                foundChars.append("logRadio")
+            case BluetoothConnectionService.legacyLogRadioUUID:
+                legacyLogRadio = char
+                foundChars.append("logRadio (legacy)")
             default: break
             }
         }
+        // Optional: firmware without it connects as before.
+        logRadioChar = logRadio ?? legacyLogRadio
         AppLogger.shared.log("[BLE] Found characteristics: \(foundChars.joined(separator: ", "))", debug: SettingsService.shared.debugBluetooth)
 
         // Subscribe to FromNum notifications; the result arrives in didUpdateNotificationStateFor.
@@ -687,6 +777,9 @@ extension BluetoothConnectionService: CBPeripheralDelegate {
         connectTimeoutTask?.cancel()
         connectTimeoutTask = nil
         takeConnectContinuation()?.resume()
+        if SettingsService.shared.bleNodeLogEnabled {
+            applyNodeLog(enabled: true)
+        }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
@@ -695,6 +788,15 @@ extension BluetoothConnectionService: CBPeripheralDelegate {
             if characteristic.uuid == BluetoothConnectionService.fromRadioUUID {
                 takeReadContinuation()?.resume(throwing: error)
             }
+            return
+        }
+
+        if characteristic.uuid == BluetoothConnectionService.logRadioUUID
+            || characteristic.uuid == BluetoothConnectionService.legacyLogRadioUUID {
+            handleNodeLogValue(
+                characteristic.value ?? Data(),
+                legacy: characteristic.uuid == BluetoothConnectionService.legacyLogRadioUUID
+            )
             return
         }
 
@@ -745,6 +847,11 @@ extension BluetoothConnectionService: CBPeripheralDelegate {
             AppLogger.shared.log("[BLE] Notifications \(state) for \(characteristic.uuid.uuidString)", debug: SettingsService.shared.debugBluetooth)
         }
 
+        if characteristic.uuid == BluetoothConnectionService.logRadioUUID
+            || characteristic.uuid == BluetoothConnectionService.legacyLogRadioUUID {
+            nodeLogNotificationChanged(characteristic, error: error)
+            return
+        }
         guard characteristic.uuid == BluetoothConnectionService.fromNumUUID else { return }
         if error == nil, characteristic.isNotifying {
             setReadPumpNotifying(true)

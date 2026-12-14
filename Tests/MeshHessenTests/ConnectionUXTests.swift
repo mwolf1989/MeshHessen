@@ -1,4 +1,5 @@
 import Foundation
+import SwiftProtobuf
 import Testing
 
 @testable import MeshHessen
@@ -292,5 +293,45 @@ struct ConnectionUXTests {
         #expect(BleLinkStatsText.headerText(stats.snapshot(), liveRssiDbm: nil) == "📶 ?")
         #expect(BleLinkStatsText.formatUptime(75) == "1:15")
         #expect(BleLinkStatsText.formatUptime(3_725) == "1:02:05")
+    }
+
+    // MARK: - Node log over Bluetooth
+
+    private func logRecord(_ level: Meshtastic_LogRecord.Level, source: String, message: String) throws -> Data {
+        var record = Meshtastic_LogRecord()
+        record.level = level
+        record.source = source
+        record.message = message
+        return try record.serializedData()
+    }
+
+    @Test(
+        "A log record becomes \"[NODE] LEVEL source: message\"",
+        arguments: [
+            (Meshtastic_LogRecord.Level.critical, "CRIT"),
+            (.error, "ERROR"),
+            (.warning, "WARN"),
+            (.info, "INFO"),
+            (.debug, "DEBUG"),
+            (.trace, "TRACE"),
+            (.unset, "LOG"),
+        ]
+    )
+    func nodeLogLevels(level: Meshtastic_LogRecord.Level, name: String) throws {
+        let data = try logRecord(level, source: "RadioIf", message: "Packet sent\r\n")
+        #expect(NodeLogFormatter.line(from: data) == "[NODE] \(name) RadioIf: Packet sent")
+    }
+
+    @Test("A log record without source has no source part")
+    func nodeLogWithoutSource() throws {
+        let data = try logRecord(.info, source: "", message: "Booted\n")
+        #expect(NodeLogFormatter.line(from: data) == "[NODE] INFO: Booted")
+    }
+
+    @Test("Garbage and empty values give no log line")
+    func nodeLogGarbage() {
+        #expect(NodeLogFormatter.line(from: Data([0xFF, 0xFF, 0xFF, 0xFF])) == nil)
+        #expect(NodeLogFormatter.line(from: Data()) == nil)
+        #expect(NodeLogFormatter.plainTextLine(from: Data("DEBUG | 12:00:01 hello\n".utf8)) == "[NODE] DEBUG | 12:00:01 hello")
     }
 }

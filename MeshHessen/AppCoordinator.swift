@@ -941,6 +941,11 @@ final class AppCoordinator {
     /// Signal strength of the live Bluetooth link (refreshed every 10 s), nil until read.
     var bleLiveRssiDbm: Int? { bleService.liveRssiDbm }
 
+    /// Switches the node-log mirror of a live Bluetooth link on or off; a new link reads the setting.
+    func setBleNodeLog(enabled: Bool) {
+        bleService.setNodeLog(enabled: enabled)
+    }
+
     // MARK: - Serial ports
 
     func refreshSerialPorts() {

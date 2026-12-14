@@ -26446,6 +26446,36 @@
           }
         }
       }
+    },
+    "Node Log" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node-Log"
+          }
+        }
+      }
+    },
+    "Read node log over Bluetooth" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node-Log über Bluetooth lesen"
+          }
+        }
+      }
+    },
+    "The node must have 'Debug log over API' enabled in its Security settings. Every line costs Bluetooth airtime." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Am Node muss in den Sicherheitseinstellungen „Debug-Log über API“ aktiviert sein. Jede Zeile kostet Bluetooth-Sendezeit."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
