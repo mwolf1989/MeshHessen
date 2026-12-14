@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 import SwiftProtobuf
@@ -141,5 +142,64 @@ struct DisplayMirrorConfirmedRequestTests {
         #expect(admin.sendInputEvent.touchX == 35)
         #expect(admin.sendInputEvent.touchY == 105)
         #expect(admin.sessionPasskey == Self.sessionKey)
+    }
+}
+
+// MARK: - Input mapping
+
+@Suite("Display mirror remote – input mapping")
+struct DisplayMirrorInputMappingTests {
+    @Test("Keys map to the firmware's input events")
+    func keys() {
+        #expect(DisplayMirrorInput.navigationEvent(for: .upArrow) == 17)
+        #expect(DisplayMirrorInput.navigationEvent(for: .downArrow) == 18)
+        #expect(DisplayMirrorInput.navigationEvent(for: .leftArrow) == 19)
+        #expect(DisplayMirrorInput.navigationEvent(for: .rightArrow) == 20)
+        #expect(DisplayMirrorInput.navigationEvent(for: .return) == 10)    // SELECT
+        #expect(DisplayMirrorInput.navigationEvent(for: .escape) == 27)    // BACK
+        #expect(DisplayMirrorInput.navigationEvent(for: KeyEquivalent("a")) == nil)
+        #expect(DisplayMirrorInput.controlChar(for: .delete) == 8)
+        #expect(DisplayMirrorInput.controlChar(for: .tab) == 9)
+        #expect(DisplayMirrorInput.controlChar(for: .return) == nil)
+    }
+
+    @Test("Typed text becomes code points without control or function-key characters")
+    func codePoints() {
+        #expect(DisplayMirrorInput.codePoints("Aä\r\u{8}😀") == [0x41, 0xE4, 0x1F600])
+        #expect(DisplayMirrorInput.codePoints("@€") == [0x40, 0x20AC])
+        #expect(DisplayMirrorInput.codePoints("\u{F700}").isEmpty)        // AppKit up-arrow character
+        #expect(DisplayMirrorInput.codePoints("\u{7F}\t").isEmpty)
+    }
+
+    @Test("A key press becomes events; ⌘ and ⌃ chords stay with the Mac")
+    func keyPresses() {
+        typealias Event = DisplayMirrorInput.Event
+        let anyKey = DisplayMirrorInput.anyKey
+        #expect(DisplayMirrorInput.events(for: .upArrow, characters: "\u{F700}", modifiers: [.numericPad, .function])
+            == [Event(eventCode: 17)])
+        #expect(DisplayMirrorInput.events(for: .delete, characters: "\u{7F}", modifiers: [])
+            == [Event(eventCode: anyKey, kbChar: 8)])
+        #expect(DisplayMirrorInput.events(for: KeyEquivalent("x"), characters: "x", modifiers: [])
+            == [Event(eventCode: anyKey, kbChar: 0x78)])
+        // German layout: ⌥L types @, ⌥E types € — they must reach the device.
+        #expect(DisplayMirrorInput.events(for: KeyEquivalent("l"), characters: "@", modifiers: [.option])
+            == [Event(eventCode: anyKey, kbChar: 0x40)])
+        #expect(DisplayMirrorInput.events(for: KeyEquivalent("A"), characters: "A", modifiers: [.shift])
+            == [Event(eventCode: anyKey, kbChar: 0x41)])
+        #expect(DisplayMirrorInput.events(for: KeyEquivalent("w"), characters: "w", modifiers: [.command]) == nil)
+        #expect(DisplayMirrorInput.events(for: KeyEquivalent("c"), characters: "\u{3}", modifiers: [.control]) == nil)
+        #expect(DisplayMirrorInput.events(for: .upArrow, characters: "\u{F700}", modifiers: [.option]) == nil)
+        #expect(DisplayMirrorInput.events(for: KeyEquivalent("\u{F704}"), characters: "\u{F704}", modifiers: []) == nil)
+    }
+
+    @Test("A click on the scaled image becomes panel coordinates")
+    func clicks() {
+        let centre = DisplayMirrorInput.toPanel(x: 320, y: 160, renderWidth: 640, renderHeight: 320, panelWidth: 128, panelHeight: 64)
+        #expect(centre?.x == 64 && centre?.y == 32)
+        let corner = DisplayMirrorInput.toPanel(x: 640, y: 320, renderWidth: 640, renderHeight: 320, panelWidth: 128, panelHeight: 64)
+        #expect(corner?.x == 127 && corner?.y == 63)                     // clamped to the panel
+        let outside = DisplayMirrorInput.toPanel(x: -5, y: -5, renderWidth: 640, renderHeight: 320, panelWidth: 128, panelHeight: 64)
+        #expect(outside?.x == 0 && outside?.y == 0)
+        #expect(DisplayMirrorInput.toPanel(x: 10, y: 10, renderWidth: 0, renderHeight: 0, panelWidth: 128, panelHeight: 64) == nil)
     }
 }
