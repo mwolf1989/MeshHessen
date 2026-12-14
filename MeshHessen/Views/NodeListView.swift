@@ -266,7 +266,7 @@ private struct NodeRowView: View {
                         Text(localizedHopCount(hopsAway))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                    } else if node.hopsAway == nil && node.lastHeard > 0 {
+                    } else if !node.isOwnNode && node.hopsAway == nil && node.lastHeard > 0 {
                         Text("? hops")
                             .font(.caption2)
                             .foregroundStyle(.secondary)

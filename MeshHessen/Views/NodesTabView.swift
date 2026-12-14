@@ -597,7 +597,7 @@ private struct NodeTileView: View {
 
     /// Heard over RF, but the packet carried no usable hop count.
     private var hasUnknownHops: Bool {
-        !node.viaMqtt && node.hopsAway == nil && node.lastHeard > 0
+        !node.isOwnNode && !node.viaMqtt && node.hopsAway == nil && node.lastHeard > 0
     }
 
     @ViewBuilder

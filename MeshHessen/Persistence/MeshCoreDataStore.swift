@@ -518,7 +518,6 @@ final class MeshCoreDataStore {
             object.setValue(node.distance, forKey: "distanceText")
             object.setValue(node.snr, forKey: "snrText")
             object.setValue(node.rssi, forKey: "rssiText")
-            object.setValue(node.battery, forKey: "batteryText")
             object.setValue(node.lastSeen, forKey: "lastSeenText")
             object.setValue(node.latitude, forKey: "latitude")
             object.setValue(node.longitude, forKey: "longitude")
@@ -531,6 +530,7 @@ final class MeshCoreDataStore {
             // A NodeDB row without device metrics must not wipe the known level.
             if node.batteryLevel > 0 || object.value(forKey: "batteryLevel") == nil {
                 object.setValue(Int64(node.batteryLevel), forKey: "batteryLevel")
+                object.setValue(node.battery, forKey: "batteryText")
             }
             if node.voltage > 0 || object.value(forKey: "voltage") == nil {
                 object.setValue(node.voltage, forKey: "voltage")

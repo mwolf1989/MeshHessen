@@ -383,4 +383,21 @@ struct NodeDataCorrectnessTests {
         #expect(node.lastHeard == Int32(oneHourAgo))
         #expect(node.lastDirectHeard == Int32(oneHourAgo))
     }
+
+    @Test("An older direct backlog packet does not replace the newer direct SNR")
+    func olderDirectPacketKeepsNewerSnr() throws {
+        let harness = makeHarness()
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+        let senderID: UInt32 = 0x43
+        harness.state.upsertNode(NodeInfo(id: senderID, nodeId: "!00000043", shortName: "BO", longName: "Bob"))
+        let node = try #require(harness.state.node(forId: senderID))
+
+        let oneHourAgo = UInt32(Date().timeIntervalSince1970 - 3_600)
+        let twoHoursAgo = UInt32(Date().timeIntervalSince1970 - 7_200)
+        try ingest(positionData(), from: senderID, packetID: 1, hopStart: 3, hopLimit: 3,
+                   rxTime: oneHourAgo, snr: 8, through: harness.service)
+        try ingest(positionData(), from: senderID, packetID: 2, hopStart: 3, hopLimit: 3,
+                   rxTime: twoHoursAgo, snr: -3, through: harness.service)
+        #expect(node.directSnr == 8)
+    }
 }

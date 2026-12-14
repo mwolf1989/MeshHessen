@@ -706,14 +706,16 @@ final class MeshtasticProtocolService {
 
             if isDirectRF {
                 let timestamp = Int32(clamping: Int(heardAt.timeIntervalSince1970))
+                // An older backlog packet must not replace the signal of a newer contact.
+                let isNewest = timestamp >= senderNode.lastDirectHeard
                 senderNode.lastDirectHeard = max(senderNode.lastDirectHeard, timestamp)
 
-                if packet.rxSnr != 0 {
+                if isNewest, packet.rxSnr != 0 {
                     senderNode.directSnr = packet.rxSnr
                     senderNode.snrFloat = packet.rxSnr
                     senderNode.snr = String(format: "%.1f dB", packet.rxSnr)
                 }
-                if packet.rxRssi != 0 {
+                if isNewest, packet.rxRssi != 0 {
                     senderNode.directRssi = packet.rxRssi
                     senderNode.rssiInt = packet.rxRssi
                     senderNode.rssi = "\(packet.rxRssi) dBm"
