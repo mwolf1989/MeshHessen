@@ -994,7 +994,8 @@ final class AppCoordinator {
 
                 self.loadMessageHistory()
                 self.telemetryPolling.start { [weak self] type, nodeId in
-                    await self?.protocol_.requestNodeInfo(type, from: nodeId) ?? false
+                    // Background polling: a refusing or unreachable node must not raise a notice every cycle.
+                    await self?.protocol_.requestNodeInfo(type, from: nodeId, reportRefusal: false) ?? false
                 }
                 await self.applyAuxiliaryServiceSettings()
                 if SettingsService.shared.autoTimeSyncOnConnect {

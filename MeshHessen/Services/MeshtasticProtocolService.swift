@@ -4357,14 +4357,20 @@ final class MeshtasticProtocolService {
     func requestNodeInfo(
         _ type: NodeInfoRequestType,
         from destinationId: UInt32,
-        channel: UInt32? = nil
+        channel: UInt32? = nil,
+        reportRefusal: Bool = true
     ) async -> Bool {
         // An encrypted reply within the next 30 s answers this request, not a chat message.
         recentInfoRequests.note(node: destinationId)
         if type == .userInfo {
             _ = nodeInfoRequestThrottle.shouldRequest(node: destinationId, force: true, burstGuard: false)
         }
-        return await sendInfoRequest(type, to: destinationId, channel: channel, trackingKind: type.displayName)
+        return await sendInfoRequest(
+            type,
+            to: destinationId,
+            channel: channel,
+            trackingKind: reportRefusal ? type.displayName : nil
+        )
     }
 
     // MARK: - Refused own requests
