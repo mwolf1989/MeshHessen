@@ -93,6 +93,23 @@ enum NodeAgeFilter: Int, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+/// Admin actions on an entry of the local radio's NodeDB.
+enum NodeManagementAction: Equatable, Sendable {
+    /// `remove_by_nodenum`: delete the node; it reappears when heard again.
+    case remove
+    /// `set_ignored_node`: the radio drops every packet from the node.
+    case ignore
+    /// `remove_ignored_node`.
+    case unignore
+}
+
+/// Node-management entries of the map context menus.
+enum NodeManagementMenuAction: Equatable, Sendable {
+    case remove
+    case toggleIgnore
+    case verifyKey
+}
+
 /// Represents a node in the Meshtastic mesh network
 @Observable
 final class NodeInfo: Identifiable {
@@ -127,6 +144,11 @@ final class NodeInfo: Identifiable {
     var isPinned: Bool = false
     var isFavorite: Bool = false
     var isOwnNode: Bool = false
+    /// Device NodeDB flag (admin `set_ignored_node`): the radio drops every packet from this node.
+    var isIgnored: Bool = false
+    /// Device NodeDB flag: the key was confirmed with the firmware's manual key verification.
+    /// The device drops it together with the key it belonged to.
+    var isKeyManuallyVerified: Bool = false
     var lastTracerouteHopCount: Int = 0
 
     /// Free-text node status (port 36, firmware 2.7.20+). Empty = no status.
@@ -220,6 +242,11 @@ final class NodeInfo: Identifiable {
     }
 
     var hasPublicKey: Bool { !publicKey.isEmpty }
+
+    /// Node list filter: ignored nodes are hidden unless `showIgnored`; the own node never is.
+    func passesIgnoredFilter(showIgnored: Bool) -> Bool {
+        showIgnored || !isIgnored || isOwnNode
+    }
 
     /// Battery text, always derived from `batteryLevel` so list, tile and sheet
     /// agree: "-" when unknown, "🔌" for external power (firmware level 101), else "87%".

@@ -1931,6 +1931,8 @@ final class MeshtasticProtocolService {
         node.viaMqtt = info.viaMqtt
         node.hopsAway = info.hasHopsAway ? Int(info.hopsAway) : nil
         node.isFavorite = info.isFavorite
+        node.isIgnored = info.isIgnored
+        node.isKeyManuallyVerified = info.isKeyManuallyVerified
         node.isOwnNode = info.num == myNodeId
         if FirmwareCapabilities.supportsV28(appState?.myNodeInfo?.firmwareVersion) {
             node.heardOnCurrentLora = info.heardOnCurrentLora
@@ -4766,6 +4768,25 @@ final class MeshtasticProtocolService {
         let sent = await sendAdminMessage(admin)
         if sent { appState?.node(forId: nodeId)?.isFavorite = isFavorite }
         return sent
+    }
+
+    // MARK: - Node management (local NodeDB)
+
+    /// Admin message for a NodeDB action on the local radio (Windows `RemoveNodeFromDeviceAsync` /
+    /// `SetNodeIgnoredAsync`).
+    nonisolated static func nodeManagementAdmin(
+        _ action: NodeManagementAction,
+        nodeId: UInt32,
+        sessionPasskey: Data
+    ) -> Meshtastic_AdminMessage {
+        var admin = Meshtastic_AdminMessage()
+        switch action {
+        case .remove:   admin.removeByNodenum = nodeId
+        case .ignore:   admin.setIgnoredNode = nodeId
+        case .unignore: admin.removeIgnoredNode = nodeId
+        }
+        admin.sessionPasskey = sessionPasskey
+        return admin
     }
 
     /// Adds or removes a favorite in the NodeDB of the selected admin target.
