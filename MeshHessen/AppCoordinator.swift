@@ -1084,11 +1084,7 @@ final class AppCoordinator {
     /// for a too-early traceroute on firmware 2.8.3).
     private func showRequestRefused(destination: UInt32, kind: String, error: RoutingError) {
         let name = appState.node(forId: destination)?.name ?? String(format: "!%08x", destination)
-        appState.showTransientNotice(TransientNotice(
-            title: String(localized: "Request to \(name) refused"),
-            text: error.explanation,
-            detail: "\(kind) [\(error.wireName)]"
-        ))
+        deviceNotices.showRequestRefused(nodeName: name, kind: kind, error: error)
     }
 
     private func handleLinkStale() {

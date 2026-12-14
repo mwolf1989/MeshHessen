@@ -91,15 +91,15 @@ struct MainView: View {
                     .padding(.vertical, 8)
                     .background(.ultraThinMaterial, in: Capsule())
                 }
-                if let notice = appState.transientNotice {
-                    TransientNoticeView(notice: notice) {
-                        appState.transientNotice = nil
+                if let notice = coordinator.deviceNotices.current {
+                    DeviceNoticeBanner(notice: notice) {
+                        coordinator.deviceNotices.dismiss()
                     }
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
             .padding(.top, 10)
-            .animation(.easeOut(duration: 0.2), value: appState.transientNotice)
+            .animation(.easeOut(duration: 0.2), value: coordinator.deviceNotices.current)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if settings.kioskModeEnabled, kioskState.hasPassword {
@@ -569,44 +569,4 @@ struct MainView: View {
     MainView()
         .environment(\.appState, AppState())
         .environment(AppCoordinator())
-}
-
-// MARK: - Transient notice
-
-/// A refused request or similar short-lived notice; clears itself after a few seconds.
-private struct TransientNoticeView: View {
-    let notice: TransientNotice
-    let dismiss: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(notice.title)
-                    .font(.callout.weight(.semibold))
-                if !notice.text.isEmpty {
-                    Text(notice.text)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let detail = notice.detail {
-                    Text(detail)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            Button(action: dismiss) {
-                Label("Dismiss", systemImage: "xmark")
-                    .labelStyle(.iconOnly)
-            }
-            .buttonStyle(.borderless)
-            .help("Dismiss")
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .frame(maxWidth: 520, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-    }
 }
