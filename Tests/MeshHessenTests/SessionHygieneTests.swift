@@ -137,3 +137,82 @@ struct SessionCloseTests {
         #expect(toRadio.payloadVariant == .disconnect(true))
     }
 }
+
+// MARK: - Config-only reconnect and backoff
+
+@Suite("Reconnect backoff (Windows pacing)")
+struct ReconnectBackoffTests {
+    @Test(
+        "The initial delay grows with recent drops and caps at 60 s",
+        arguments: [(0, 5), (1, 5), (2, 5), (3, 15), (4, 25), (7, 55), (8, 60), (50, 60)]
+    )
+    func initialDelay(recentDrops: Int, expectedSeconds: Int) {
+        #expect(ReconnectBackoff.initialDelay(recentDrops: recentDrops) == expectedSeconds)
+    }
+
+    @Test(
+        "The retry delay is quick first, then doubles and caps",
+        arguments: [(1, 3), (5, 3), (6, 6), (7, 12), (8, 24), (9, 48), (10, 60), (15, 60), (100, 60)]
+    )
+    func retryDelay(failedAttempt: Int, expectedSeconds: Int) {
+        #expect(ReconnectBackoff.retryDelay(failedAttempt: failedAttempt) == expectedSeconds)
+    }
+
+    @Test("The whole loop spans minutes, not seconds")
+    func wholeLoop() {
+        var total = 0
+        for attempt in 1..<ReconnectBackoff.maxAttempts {
+            total += ReconnectBackoff.retryDelay(failedAttempt: attempt)
+        }
+        #expect((6 * 60)...(8 * 60) ~= total)  // 5×3 + 6+12+24+48 + 5×60 = 405 s
+    }
+
+    @Test("Attempt 1 waits the initial delay, later attempts the retry delay of the previous one")
+    func delayPerAttempt() {
+        #expect(ReconnectBackoff.delay(forAttempt: 1, recentDrops: 0) == 5)
+        #expect(ReconnectBackoff.delay(forAttempt: 1, recentDrops: 4) == 25)
+        #expect(ReconnectBackoff.delay(forAttempt: 2, recentDrops: 4) == 3)
+        #expect(ReconnectBackoff.delay(forAttempt: 7, recentDrops: 0) == 6)
+        #expect(ReconnectBackoff.maxAttempts == 15)
+    }
+}
+
+@MainActor
+@Suite("Config-only reconnect")
+struct ConfigOnlyReconnectTests {
+    @Test("Config-only want_config uses nonce 69420, the full request a random one")
+    func wantConfigNonce() async throws {
+        let (service, directory) = makeProtocolService()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let connection = RecordingConnection(type: .serial)
+        service.connectionService = connection
+
+        await service.sendWantConfig(configOnly: true)
+        let configOnly = try parseFramed(try #require(connection.written.first))
+        #expect(configOnly.wantConfigID == 69420)
+        #expect(MeshtasticProtocolService.wantConfigOnlyNonce == 69420)
+
+        await service.sendWantConfig()
+        let full = try parseFramed(try #require(connection.written.last))
+        #expect(connection.written.count == 2)
+        #expect(full.wantConfigID != 69420)
+        #expect(full.wantConfigID != 69421)
+        #expect(full.wantConfigID != 0)
+    }
+
+    @Test("Same node keeps the list, a different node gets the full download")
+    func verdict() {
+        #expect(MeshtasticProtocolService.configOnlyVerdict(expected: 0x1234_5678, answered: 0x1234_5678) == .keep)
+        #expect(MeshtasticProtocolService.configOnlyVerdict(expected: 0x1234_5678, answered: 0x8765_4321) == .fullDownload)
+    }
+
+    @Test("Random nonces never hit the special config-only / nodes-only values")
+    func randomNonceAvoidsSpecialValues() {
+        var generator = SystemRandomNumberGenerator()
+        for _ in 0..<10_000 {
+            let nonce = MeshtasticProtocolService.randomWantConfigNonce(using: &generator)
+            #expect(nonce != 69420 && nonce != 69421 && nonce != 0)
+        }
+    }
+}
+

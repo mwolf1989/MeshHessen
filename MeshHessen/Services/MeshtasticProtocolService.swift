@@ -264,10 +264,19 @@ final class MeshtasticProtocolService {
 
     // MARK: - Initialize & Connect
 
-    func initialize() async -> Bool {
+    /// Runs the handshake. With `expectedNode` (automatic reconnect to the node of the previous
+    /// session) only config and channels are requested (`want_config_id` 69420) and the node list
+    /// is kept; if a different node answers, the full config is requested instead. Older firmware
+    /// treats 69420 as an ordinary nonce and sends everything, which is harmless.
+    func initialize(expectingNode expectedNode: UInt32? = nil) async -> Bool {
         guard let conn = connectionService else { return false }
 
         AppLogger.shared.log("[Protocol] Initializing connection type: \(conn.type.rawValue)", debug: true)
+        if let expectedNode {
+            AppLogger.shared.log(
+                "[Protocol] Config-only reconnect: expecting node \(String(format: "!%08x", expectedNode)), node list kept"
+            )
+        }
         isDisconnecting = false
         sessionCloseSent = false
         isInitializing = true
@@ -305,35 +314,36 @@ final class MeshtasticProtocolService {
 
         // 3. Send WantConfigId
         appState?.protocolStatusMessage = String(localized: "Syncing mesh config…")
-        await sendWantConfig()
+        await sendWantConfig(configOnly: expectedNode != nil)
 
-        // 4. Wait up to 15s for configComplete (or idle-data fallback)
-        let configDeadline = Date().addingTimeInterval(15)
-        while !configComplete && Date() < configDeadline {
-            try? await Task.sleep(for: .milliseconds(100))
-            // Fallback: if we have myNodeId and received valid packets but
-            // no new data for 2s, treat config as complete. Some firmware
-            // versions don't send configCompleteID over TCP.
-            if !configComplete, myNodeId != 0,
-               lastValidPacketTime > .distantPast,
-               Date().timeIntervalSince(lastValidPacketTime) > 2.0 {
-                configComplete = true
-                AppLogger.shared.log("[Protocol] ConfigComplete inferred (idle timeout after valid data)", debug: true)
+        // 4./5. Wait for configComplete (received, inferred or forced)
+        await waitForConfigComplete()
+
+        // Config-only reconnect: the node must still be the one whose list we kept. A different
+        // node on the same port/address (device swapped) gets the full download instead.
+        var keptNodeList = false
+        if let expectedNode, myNodeId != 0 {
+            switch Self.configOnlyVerdict(expected: expectedNode, answered: myNodeId) {
+            case .keep:
+                keptNodeList = true
+            case .fullDownload:
+                AppLogger.shared.log(
+                    "[Protocol] Node changed on reconnect (expected \(String(format: "!%08x", expectedNode)), "
+                        + "got \(String(format: "!%08x", myNodeId))) — requesting the full config"
+                )
+                configComplete = false
+                myNodeId = 0
+                lastValidPacketTime = .distantPast  // a stale timestamp would infer "complete" at once
+                await sendWantConfig()
+                await waitForConfigComplete()
             }
         }
-        AppLogger.shared.log("[Protocol] configComplete=\(configComplete), myNodeId=\(String(format: "!%08x", myNodeId))", debug: true)
-
-        // 5. Even without configComplete, proceed if we have myNodeId.
-        //    The Windows client does the same — configCompleteID is optional.
         let gotBasicInfo = myNodeId != 0
-        if !configComplete && gotBasicInfo {
-            configComplete = true
-            AppLogger.shared.log("[Protocol] ConfigComplete forced (myNodeId received, configCompleteID absent)", debug: true)
-        }
 
         // 6. Wait for data stream stability — node count stable for 3s (max 30s).
         //    Matches Windows client behavior: ensures all node info has arrived.
-        if gotBasicInfo {
+        //    Not needed when the node list was kept (no node infos are sent).
+        if gotBasicInfo && !keptNodeList {
             appState?.protocolStatusMessage = String(localized: "Loading nodes…")
             var lastNodeCount = appState?.nodes.count ?? 0
             var stableIterations = 0
@@ -389,6 +399,58 @@ final class MeshtasticProtocolService {
         AppLogger.shared.log("[Protocol] Initialization complete. Nodes: \(appState?.nodes.count ?? 0), Channels: \(channelCount)", debug: true)
 
         return gotBasicInfo
+    }
+
+    /// Waits up to 15 s for `configComplete`. Infers it after 2 s without data once `my_info`
+    /// is known (some firmware sends no `configCompleteID` over TCP) and forces it at the end
+    /// when `my_info` arrived — like the Windows client, `configCompleteID` is optional.
+    private func waitForConfigComplete() async {
+        let configDeadline = Date().addingTimeInterval(15)
+        while !configComplete && Date() < configDeadline {
+            // A cancelled sleep returns at once: without this check the loop would spin.
+            guard !Task.isCancelled else { break }
+            try? await Task.sleep(for: .milliseconds(100))
+            if !configComplete, myNodeId != 0,
+               lastValidPacketTime > .distantPast,
+               Date().timeIntervalSince(lastValidPacketTime) > 2.0 {
+                configComplete = true
+                AppLogger.shared.log("[Protocol] ConfigComplete inferred (idle timeout after valid data)", debug: true)
+            }
+        }
+        AppLogger.shared.log("[Protocol] configComplete=\(configComplete), myNodeId=\(String(format: "!%08x", myNodeId))", debug: true)
+
+        if !configComplete && myNodeId != 0 {
+            configComplete = true
+            AppLogger.shared.log("[Protocol] ConfigComplete forced (myNodeId received, configCompleteID absent)", debug: true)
+        }
+    }
+
+    // MARK: - Config-only reconnect
+
+    /// Firmware `SPECIAL_NONCE_ONLY_CONFIG` (since 2.6.8): my_info, own node, metadata, config,
+    /// module config and channels — but no other nodes.
+    nonisolated static let wantConfigOnlyNonce: UInt32 = VirtualNodeReplayCache.configOnlyNonce
+
+    enum ConfigOnlyVerdict: Equatable, Sendable {
+        /// The expected node answered: keep the node list.
+        case keep
+        /// A different node answered: request everything.
+        case fullDownload
+    }
+
+    nonisolated static func configOnlyVerdict(expected: UInt32, answered: UInt32) -> ConfigOnlyVerdict {
+        answered == expected ? .keep : .fullDownload
+    }
+
+    /// A random `want_config_id` that never hits the firmware's special nonces (69420 config only,
+    /// 69421 nodes only).
+    nonisolated static func randomWantConfigNonce<G: RandomNumberGenerator>(using generator: inout G) -> UInt32 {
+        while true {
+            let nonce = UInt32.random(in: 1..<UInt32.max, using: &generator)
+            if nonce != VirtualNodeReplayCache.configOnlyNonce, nonce != VirtualNodeReplayCache.nodesOnlyNonce {
+                return nonce
+            }
+        }
     }
 
     // MARK: - Data Received (called from connection service)
@@ -4736,11 +4798,20 @@ final class MeshtasticProtocolService {
 
     // MARK: - Private send helpers
 
-    private func sendWantConfig() async {
+    /// Internal (not private) for tests.
+    func sendWantConfig(configOnly: Bool = false) async {
         var toRadio = Meshtastic_ToRadio()
-        toRadio.wantConfigID = UInt32.random(in: 1..<0xFFFFFFFF)
+        if configOnly {
+            toRadio.wantConfigID = Self.wantConfigOnlyNonce
+        } else {
+            var generator = SystemRandomNumberGenerator()
+            toRadio.wantConfigID = Self.randomWantConfigNonce(using: &generator)
+        }
         await sendRaw(toRadio)
-        AppLogger.shared.log("[Protocol] WantConfigId sent", debug: SettingsService.shared.debugDevice)
+        AppLogger.shared.log(
+            configOnly ? "[Protocol] WantConfigId sent (config only — node list kept)" : "[Protocol] WantConfigId sent",
+            debug: SettingsService.shared.debugDevice
+        )
     }
 
     private func sendGetChannelRequest(index: Int) async {

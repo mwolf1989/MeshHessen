@@ -15921,6 +15921,16 @@
         }
       }
     },
+    "Reconnect failed after 15 attempts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuverbindung nach 15 Versuchen fehlgeschlagen"
+          }
+        }
+      }
+    },
     "Reconnecting and waiting for the device…" : {
       "localizations" : {
         "de" : {
