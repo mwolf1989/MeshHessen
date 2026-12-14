@@ -53,6 +53,11 @@ final class AppLogger {
         }
     }
 
+    /// Blocks until every queued line is on disk (quit, crash handler).
+    func flush() {
+        queue.sync {}
+    }
+
     private func rotateIfNeeded() {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
               let size = attrs[.size] as? Int, size > maxFileSize

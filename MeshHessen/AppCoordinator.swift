@@ -54,6 +54,10 @@ final class AppCoordinator {
     /// Active protocol initialization task (cancelled on disconnect/reconnect)
     private var protocolInitializationTask: Task<Void, Never>?
 
+    /// Bumped on every connect attempt and unexpected disconnect, so work that awaited
+    /// across a link change (e.g. the link-stale teardown) can tell it is outdated.
+    private var connectionSession: UInt64 = 0
+
     /// When true, the next disconnect is expected (e.g. firmware TCP reset after channel write)
     /// and should trigger an immediate reconnect without error UI.
     private var expectingDisconnect: Bool = false
@@ -285,6 +289,7 @@ final class AppCoordinator {
         cancelProtocolInitialization()
         telemetryPolling.stop()
 
+        await protocol_.closeSession()
         protocol_.disconnect()
         await virtualNodeService.stop()
         await mqttProxyService.stop()
@@ -911,6 +916,7 @@ final class AppCoordinator {
 
     /// Performs the actual connection attempt. Shared by initial connect and reconnect.
     private func performConnect(type: ConnectionType, parameters: ConnectionParameters, isReconnect: Bool) async {
+        connectionSession &+= 1
         if !isReconnect {
             appState.connectionState = .connecting
         }
@@ -1023,19 +1029,32 @@ final class AppCoordinator {
     /// marking it user-requested, then takes the regular auto-reconnect path.
     private func handleLinkStale() {
         guard !userRequestedDisconnect, !firmwareUpdateInProgress, let connection = activeConnection else { return }
+        let session = connectionSession
         AppLogger.shared.log("[Coordinator] Link stale on \(connection.type.rawValue) — reconnecting")
         cancelProtocolInitialization()
-        // Same teardown order as `teardownActiveConnection`. The transport's own
-        // disconnect callback arrives asynchronously and is then dropped by the
-        // stale-service guard in `performConnect`, because
-        // `handleUnexpectedDisconnect` detaches `activeConnection` first.
-        protocol_.disconnect()
-        connection.disconnect()
-        handleUnexpectedDisconnect()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            // Best effort (≤ 1.5 s): the device may still listen although it stopped answering.
+            await self.protocol_.closeSession()
+            // The transport can drop, or the user disconnect or connect again, during that wait.
+            // `bleService` is shared, so the session counter tells a new BLE link from this one.
+            guard !self.userRequestedDisconnect, !self.firmwareUpdateInProgress,
+                  self.connectionSession == session,
+                  let current = self.activeConnection, current === connection
+            else { return }
+            // Same teardown order as `teardownActiveConnection`. The transport's own
+            // disconnect callback arrives asynchronously and is then dropped by the
+            // stale-service guard in `performConnect`, because
+            // `handleUnexpectedDisconnect` detaches `activeConnection` first.
+            self.protocol_.disconnect()
+            connection.disconnect()
+            self.handleUnexpectedDisconnect()
+        }
     }
 
     /// Called when the connection service reports an unexpected disconnect.
     private func handleUnexpectedDisconnect() {
+        connectionSession &+= 1
         telemetryPolling.stop()
         guard !userRequestedDisconnect else {
             appState.connectionState = .disconnected
@@ -1213,6 +1232,8 @@ final class AppCoordinator {
               let type = lastConnectionType,
               let params = lastConnectionParameters
         else { return }
+        // Never run two loops (a transport drop can arrive while a link-stale teardown waits).
+        reconnectTask?.cancel()
 
         reconnectAttempt += 1
         let delay = backoffDelay(forAttempt: reconnectAttempt)
@@ -1268,6 +1289,7 @@ final class AppCoordinator {
         await mqttProxyService.stop()
         virtualNodeClients = []
         mqttProxyState = .stopped
+        await protocol_.closeSession()
         protocol_.disconnect()
         activeConnection?.disconnect()
         activeConnection = nil

@@ -112,6 +112,8 @@ final class MeshtasticProtocolService {
     private var myNodeId: UInt32 = 0
     private var isInitializing = false
     private var isDisconnecting = false
+    /// `ToRadio.disconnect` already sent in this session (reset by `initialize()`).
+    private var sessionCloseSent = false
     private var configComplete = false
     private var sessionPasskey = Data()
 
@@ -267,6 +269,7 @@ final class MeshtasticProtocolService {
 
         AppLogger.shared.log("[Protocol] Initializing connection type: \(conn.type.rawValue)", debug: true)
         isDisconnecting = false
+        sessionCloseSent = false
         isInitializing = true
         configComplete = false
         sessionPasskey = Data()
@@ -4626,6 +4629,41 @@ final class MeshtasticProtocolService {
         }
     }
 
+    // MARK: - Session close (ToRadio.disconnect)
+
+    /// Tells the firmware that this API session is over.
+    nonisolated static func makeDisconnect() -> Meshtastic_ToRadio {
+        var toRadio = Meshtastic_ToRadio()
+        toRadio.disconnect = true
+        return toRadio
+    }
+
+    /// Sends `ToRadio.disconnect` once per session, before `disconnect()` closes the transport.
+    ///
+    /// Without it the node keeps the API session open until its 15-minute idle timeout, and
+    /// nRF52 firmware before 2.8.0 keeps Bluetooth switched off for that long after a serial
+    /// session. Best effort: nothing is sent without a live link, and the caller waits at most
+    /// `timeout` — the transport may already be dead.
+    func closeSession(timeout: Duration = .milliseconds(1500)) async {
+        guard !sessionCloseSent, !isDisconnecting,
+              let conn = connectionService, conn.isConnected,
+              let (data, _) = encodeToRadio(Self.makeDisconnect(), for: conn.type)
+        else { return }
+        sessionCloseSent = true
+
+        let outcome = await BoundedOperation.run(timeout: timeout) {
+            try await conn.write(data)
+        }
+        switch outcome {
+        case .finished:
+            AppLogger.shared.log("[Protocol] Sent ToRadio.disconnect (session closed on the device)")
+        case .failed(let reason):
+            AppLogger.shared.log("[Protocol] ToRadio.disconnect failed: \(reason)")
+        case .timedOut:
+            AppLogger.shared.log("[Protocol] ToRadio.disconnect not confirmed within \(timeout) — continuing teardown")
+        }
+    }
+
     func disconnect() {
         isDisconnecting = true
         rawChannels.removeAll()
@@ -4886,29 +4924,30 @@ final class MeshtasticProtocolService {
         return await sendRaw(toRadio)
     }
 
+    /// Wire bytes for one `ToRadio`: raw protobuf on BLE, `0x94 0xC3` + 2-byte big-endian
+    /// length + protobuf on serial/TCP.
+    private func encodeToRadio(_ toRadio: Meshtastic_ToRadio, for type: ConnectionType) -> (data: Data, payloadCount: Int)? {
+        guard let payload = try? toRadio.serializedData() else { return nil }
+        if type == .bluetooth {
+            return (payload, payload.count)
+        }
+        var framed = Data([packetStart1, packetStart2])
+        let len = UInt16(payload.count)
+        framed.append(UInt8(len >> 8))
+        framed.append(UInt8(len & 0xFF))
+        framed.append(payload)
+        return (framed, payload.count)
+    }
+
     @discardableResult
     private func sendRaw(_ toRadio: Meshtastic_ToRadio) async -> Bool {
         guard let conn = connectionService, !isDisconnecting else {
             AppLogger.shared.log("[Protocol] sendRaw skipped: not connected", debug: true)
             return false
         }
-        guard let payload = try? toRadio.serializedData() else { return false }
+        guard let (data, payloadCount) = encodeToRadio(toRadio, for: conn.type) else { return false }
 
-        let data: Data
-        if conn.type == .bluetooth {
-            // BLE: raw protobuf, no framing
-            data = payload
-        } else {
-            // Serial/TCP: frame with 0x94 0xC3 + 2-byte BE length
-            var framed = Data([packetStart1, packetStart2])
-            let len = UInt16(payload.count)
-            framed.append(UInt8(len >> 8))
-            framed.append(UInt8(len & 0xFF))
-            framed.append(payload)
-            data = framed
-        }
-
-        AppLogger.shared.log("[Protocol] sendRaw: \(data.count) bytes (payload=\(payload.count), type=\(conn.type))", debug: true)
+        AppLogger.shared.log("[Protocol] sendRaw: \(data.count) bytes (payload=\(payloadCount), type=\(conn.type))", debug: true)
 
         do {
             try await conn.write(data)
