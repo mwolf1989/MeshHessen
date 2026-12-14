@@ -1388,6 +1388,18 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         }
     }
 
+    /// Forgets a node's remembered names (plan 038 "remove from NodeDB": the node is also
+    /// taken out of the local name store; it is learned again when heard).
+    func deleteNodeIdentity(nodeId: UInt32) {
+        enqueueWrite { service, db in
+            service.run(
+                "DELETE FROM node_identity WHERE node_id = ?",
+                bindings: [.integer(Int64(nodeId))],
+                on: db
+            )
+        }
+    }
+
     /// All stored identities by node number (waits for queued writes).
     func nodeIdentities() -> [UInt32: NodeIdentity] {
         queue.sync { [weak self] in

@@ -774,6 +774,13 @@ final class AppState {
         copy.heardOnCurrentLora = node.heardOnCurrentLora
         copy.hopsAway = node.hopsAway
         copy.lastDirectHeard = node.lastDirectHeard
+        // Plan 040 link memory is ours and follows the node; `isIgnored` and
+        // `isKeyManuallyVerified` belong to the device's row of the old number.
+        copy.lastRfAt = node.lastRfAt
+        copy.lastRfHops = node.lastRfHops
+        copy.lastMqttAt = node.lastMqttAt
+        copy.heardUsDirectAt = node.heardUsDirectAt
+        copy.heardUsSnr = node.heardUsSnr
         copy.directSnr = node.directSnr
         copy.directRssi = node.directRssi
         copy.temperature = node.temperature
@@ -836,6 +843,16 @@ final class AppState {
             target.lastDirectHeard = old.lastDirectHeard
             target.directSnr = old.directSnr
             target.directRssi = old.directRssi
+        }
+        func later(_ a: Date?, _ b: Date?) -> Bool { (a ?? .distantPast) > (b ?? .distantPast) }
+        if later(old.lastRfAt, target.lastRfAt) {
+            target.lastRfAt = old.lastRfAt
+            target.lastRfHops = old.lastRfHops
+        }
+        if later(old.lastMqttAt, target.lastMqttAt) { target.lastMqttAt = old.lastMqttAt }
+        if later(old.heardUsDirectAt, target.heardUsDirectAt) {
+            target.heardUsDirectAt = old.heardUsDirectAt
+            target.heardUsSnr = old.heardUsSnr
         }
         if old.lastHeard > target.lastHeard {
             target.lastHeard = old.lastHeard

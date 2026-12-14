@@ -4899,6 +4899,8 @@ final class MeshtasticProtocolService {
         appState?.removeNode(nodeId)
         pendingPositions.removeValue(forKey: nodeId)
         coreDataStore?.hideNodeFromNodeDatabaseMirror(nodeId: nodeId)
+        identityCache.removeValue(forKey: nodeId)
+        telemetryDatabase.deleteNodeIdentity(nodeId: nodeId)
         AppLogger.shared.log("[Admin] RemoveByNodenum sent for \(String(format: "!%08x", nodeId))")
         return true
     }

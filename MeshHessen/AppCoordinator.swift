@@ -1290,6 +1290,8 @@ final class AppCoordinator {
             }
         }
         if event.wasFavorite, !event.isOwnNode { queueFavorite(new) }
+        // Plan 040: the link memory cache was keyed by the old number.
+        Task { await self.reloadLinkEvidence() }
         AppLogger.shared.log("[Identity] \(String(format: "!%08x", old)) → \(String(format: "!%08x", new)): settings, dashboards, polling, \(logFiles) DM log files re-filed")
 
         deviceNotices.show(
