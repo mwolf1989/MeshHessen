@@ -84,6 +84,64 @@ struct Firmware28FeatureTests {
         }
     }
 
+    @Test("Every deprecated modem preset is labelled as deprecated")
+    func deprecatedPresetsAreLabelled() {
+        let deprecated = Meshtastic_Config.LoRaConfig.ModemPreset.allCases.filter(\.isDeprecated)
+        #expect(!deprecated.isEmpty)
+        for preset in deprecated {
+            #expect(preset.displayLabel.contains("deprecated"), "\(preset) is not marked")
+        }
+        for preset in Meshtastic_Config.LoRaConfig.ModemPreset.allCases where !preset.isDeprecated {
+            #expect(!preset.displayLabel.contains("deprecated"), "\(preset) is marked")
+        }
+    }
+
+    @Test("The deprecated presets match the deprecated = true values in config.proto")
+    func deprecatedPresetsMatchProto() throws {
+        let protoURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("MeshHessen/Proto/meshtastic/config.proto")
+        let proto = try String(contentsOf: protoURL, encoding: .utf8)
+        let numbers = try Self.deprecatedEnumNumbers(enumName: "ModemPreset", in: proto)
+        #expect(!numbers.isEmpty)
+        let fromProto = Set(numbers.compactMap { Meshtastic_Config.LoRaConfig.ModemPreset(rawValue: $0) })
+        #expect(fromProto.count == numbers.count, "config.proto has a deprecated preset the Swift enum lacks")
+        let fromSwift = Set(Meshtastic_Config.LoRaConfig.ModemPreset.allCases.filter(\.isDeprecated))
+        #expect(fromProto == fromSwift)
+    }
+
+    /// Numbers of the values of `enum <enumName>` whose option block has `deprecated = true`.
+    private static func deprecatedEnumNumbers(enumName: String, in proto: String) throws -> [Int] {
+        // Strip comments so "=" or "deprecated" inside them cannot match.
+        let withoutComments = proto
+            .replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"//[^\n]*"#, with: "", options: .regularExpression)
+        let header = try #require(withoutComments.range(of: "enum \(enumName) {"))
+        var depth = 1
+        var index = header.upperBound
+        while depth > 0, index < withoutComments.endIndex {
+            switch withoutComments[index] {
+            case "{": depth += 1
+            case "}": depth -= 1
+            default: break
+            }
+            index = withoutComments.index(after: index)
+        }
+        let body = String(withoutComments[header.upperBound..<index])
+        let entry = try NSRegularExpression(pattern: #"([A-Z][A-Z0-9_]*)\s*=\s*(\d+)\s*(\[[^;]*\])?\s*;"#)
+        let deprecated = try NSRegularExpression(pattern: #"\bdeprecated\s*=\s*true\b"#)
+        let range = NSRange(body.startIndex..., in: body)
+        return entry.matches(in: body, range: range).compactMap { match in
+            guard let optionsRange = Range(match.range(at: 3), in: body),
+                  let numberRange = Range(match.range(at: 2), in: body) else { return nil }
+            let options = String(body[optionsRange])
+            let hit = deprecated.firstMatch(in: options, range: NSRange(options.startIndex..., in: options))
+            return hit == nil ? nil : Int(body[numberRange])
+        }
+    }
+
     @Test("Signature policy labels describe signing as well as accepting")
     func signaturePolicyLabelsDescribeSigning() {
         typealias Policy = Meshtastic_Config.SecurityConfig.PacketSignaturePolicy

@@ -2153,7 +2153,7 @@ private struct MeshBeaconConfigurationForm: View {
                 Picker("Offered modem preset", selection: offerPreset) {
                     Text("Same as device").tag(Optional<Meshtastic_Config.LoRaConfig.ModemPreset>.none)
                     ForEach(Meshtastic_Config.LoRaConfig.ModemPreset.allCases, id: \.rawValue) { value in
-                        Text(protobufValueLabel(value)).tag(Optional(value))
+                        Text(value.displayLabel).tag(Optional(value))
                     }
                 }
                 UInt32ConfigurationField("Offered frequency slot", value: offerFrequencySlot, range: 0...UInt32.max)
