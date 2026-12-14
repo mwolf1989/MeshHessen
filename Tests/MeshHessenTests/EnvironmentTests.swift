@@ -42,6 +42,27 @@ struct EnvironmentMetricInfoTests {
         #expect(Set(keys).count == keys.count)
     }
 
+    @Test("Air-quality metrics are map layers with the Windows keys")
+    func airQualityLayers() throws {
+        let expected: [(key: String, series: TelemetrySeriesMetric)] = [
+            ("pm10_standard", .pm10Standard), ("pm25_standard", .pm25Standard),
+            ("pm100_standard", .pm100Standard), ("co2", .co2), ("voc_idx", .pmVocIndex),
+            ("nox_idx", .pmNoxIndex), ("formaldehyde", .formaldehyde),
+        ]
+        for (key, series) in expected {
+            let metric = try #require(EnvironmentMetricInfo.metric(forKey: key), "Missing \(key)")
+            #expect(metric.series == series)
+            #expect(!metric.isVirtual)
+        }
+        #expect(EnvironmentMetricInfo.metric(forColumn: "pm_voc_index")?.key == "voc_idx")
+        #expect(EnvironmentMetricInfo.metric(forColumn: "pm_nox_index")?.key == "nox_idx")
+        #expect(EnvironmentMetricInfo.metric(forKey: "pm40_standard") == nil)
+        #expect(EnvironmentMetricInfo.metric(forColumn: "pm40_standard") == nil)
+        #expect(EnvironmentMetricInfo.metric(forKey: "co2")?.heatMin == 400)
+        #expect(EnvironmentMetricInfo.metric(forKey: "formaldehyde")?.decimals == 1)
+        #expect(Set(EnvironmentMetricInfo.columns).count == EnvironmentMetricInfo.columns.count)
+    }
+
     @Test("Format appends the unit")
     func formatAppendsUnit() {
         let locale = Locale(identifier: "en_US")
@@ -269,6 +290,29 @@ struct EnvironmentDatabaseTests {
 
         let unknown = await database.latestEnvironmentPerNode(metricColumn: "node_id; DROP", maxAgeHours: 48)
         #expect(unknown.allSatisfy { $0.samples.isEmpty })
+    }
+
+    @Test("Air-quality telemetry reaches the map overlay readings")
+    func airQualityRoundTrip() async throws {
+        let (database, directory) = makeDatabase()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        database.insertAirQualityTelemetry(
+            nodeId: 321,
+            timestamp: Self.now.addingTimeInterval(-300),
+            sample: AirQualityTelemetrySample(values: [
+                .co2: 812, .pm25Standard: 14, .pm40Standard: 20, .pmVocIndex: 120,
+            ])
+        )
+        database.waitForPendingWrites()
+
+        let readings = await database.latestEnvironmentPerNode(metricColumn: "co2", maxAgeHours: 48)
+        let node = try #require(readings.first { $0.nodeId == 321 })
+        #expect(node.latestValues["co2"] == 812)
+        #expect(node.latestValues["pm25_standard"] == 14)
+        #expect(node.latestValues["voc_idx"] == 120)
+        #expect(node.latestValues["pm40_standard"] == nil)
+        #expect(node.samples.map(\.value) == [812])
     }
 
     @Test("Overlay builds boxes and a surface, honouring exclusions")

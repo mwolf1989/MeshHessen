@@ -118,6 +118,15 @@ enum EnvironmentMetricInfo {
         .init(key: "ammonium", series: .ammonium, decimals: 1, heatMin: 0, heatMax: 50, step: 10),
         .init(key: "bod", series: .biochemicalOxygenDemand, decimals: 0, heatMin: 0, heatMax: 100, step: 20),
         .init(key: "solar_irradiance", series: .solarIrradiance, decimals: 0, heatMin: 0, heatMax: 1_200, step: 200),
+        // Air quality (telemetry variant air_quality_metrics). pm10_standard is PM1.0 and
+        // pm100_standard is PM10; PM4.0 and the particle counts are no map layers (as on Windows).
+        .init(key: "pm10_standard", series: .pm10Standard, decimals: 0, heatMin: 0, heatMax: 50, step: 10),
+        .init(key: "pm25_standard", series: .pm25Standard, decimals: 0, heatMin: 0, heatMax: 75, step: 15),
+        .init(key: "pm100_standard", series: .pm100Standard, decimals: 0, heatMin: 0, heatMax: 150, step: 25),
+        .init(key: "co2", series: .co2, decimals: 0, heatMin: 400, heatMax: 2_000, step: 200),
+        .init(key: "voc_idx", series: .pmVocIndex, decimals: 0, heatMin: 0, heatMax: 500, step: 100),
+        .init(key: "nox_idx", series: .pmNoxIndex, decimals: 0, heatMin: 0, heatMax: 500, step: 100),
+        .init(key: "formaldehyde", series: .formaldehyde, decimals: 1, heatMin: 0, heatMax: 200, step: 40),
         // Radio-quality overlays (virtual: packet_rx / local stats samples, not environment telemetry)
         .init(key: "snr", series: .snr, decimals: 1, heatMin: -20, heatMax: 12, step: 4, isVirtual: true),
         .init(key: "rssi", series: .rssi, decimals: 0, heatMin: -130, heatMax: -60, step: 10, isVirtual: true),
