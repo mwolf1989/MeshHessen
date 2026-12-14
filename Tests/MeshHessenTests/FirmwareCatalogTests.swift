@@ -67,6 +67,11 @@ struct FirmwareCatalogTests {
 
     private static let apiHardwareURL = "https://api.meshtastic.org/resource/deviceHardware"
     private static let apiReleasesURL = "https://api.meshtastic.org/github/firmware/list"
+    private static let apiMaintenanceURL = "https://api.meshtastic.org/resource/maintenanceUf2"
+    static let maintenanceJSON = """
+        {"manifestVersion":1,"otafixReleaseTag":"2.6.3",
+         "otafixBase":"https://github.com/meshtastic/nRF52_Bootloader/releases/download/2.6.3","erase":{}}
+        """
 
     private func makeTemporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory
@@ -202,7 +207,8 @@ struct FirmwareCatalogTests {
         #expect(FileManager.default.fileExists(atPath: cache.appendingPathComponent("deviceHardware.json").path))
         #expect(FileManager.default.fileExists(atPath: cache.appendingPathComponent("releases.json").path))
         let requests = await client.requests
-        #expect(requests.count == 2)
+        #expect(requests.count == 3)                                   // + the optional maintenance document
+        #expect(catalog.bootloaderReleaseTag == nil)
         #expect(requests.allSatisfy { $0.value(forHTTPHeaderField: "User-Agent") == "MeshHessen-FirmwareWizard/1.0" })
         #expect(requests.allSatisfy { $0.timeoutInterval == 25 })
     }
@@ -239,6 +245,77 @@ struct FirmwareCatalogTests {
         #expect(catalog.isFromCache)
         #expect(catalog.errorMessage == nil)
         #expect(await client.requests.isEmpty)
+    }
+
+    // MARK: - Bootloader release (maintenanceUf2)
+
+    @Test("The bootloader release tag is read online and cached")
+    func bootloaderTagOnline() async throws {
+        let cache = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: cache) }
+        let client = StubFirmwareHTTPClient(responses: [
+            Self.apiHardwareURL: .init(status: 200, body: Data(Self.hardwareJSON.utf8)),
+            Self.apiReleasesURL: .init(status: 200, body: Data(Self.releasesJSON.utf8)),
+            Self.apiMaintenanceURL: .init(status: 200, body: Data(Self.maintenanceJSON.utf8)),
+        ])
+        let service = FirmwareCatalogService(httpClient: client, cacheDirectory: cache)
+
+        let catalog = await service.load(forceRefresh: true)
+
+        #expect(!catalog.isFromCache)
+        #expect(catalog.bootloaderReleaseTag == "2.6.3")
+        #expect(FileManager.default.fileExists(atPath: cache.appendingPathComponent("maintenanceUf2.json").path))
+        #expect(await client.requestedURLs.contains(Self.apiMaintenanceURL))
+    }
+
+    @Test("A failing maintenance document still returns the catalog, without a tag")
+    func bootloaderTagFailureIsHarmless() async throws {
+        let cache = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: cache) }
+        let client = StubFirmwareHTTPClient(responses: [
+            Self.apiHardwareURL: .init(status: 200, body: Data(Self.hardwareJSON.utf8)),
+            Self.apiReleasesURL: .init(status: 200, body: Data(Self.releasesJSON.utf8)),
+            Self.apiMaintenanceURL: .init(status: 500, body: Data("oops".utf8)),
+        ])
+        let service = FirmwareCatalogService(httpClient: client, cacheDirectory: cache)
+
+        let catalog = await service.load(forceRefresh: true)
+
+        #expect(!catalog.isFromCache)
+        #expect(catalog.hardware.count == 4)
+        #expect(catalog.errorMessage == nil)
+        #expect(catalog.bootloaderReleaseTag == nil)
+        #expect(!FileManager.default.fileExists(atPath: cache.appendingPathComponent("maintenanceUf2.json").path))
+    }
+
+    @Test("A cache-only load returns the cached bootloader tag, also when the online lookup fails")
+    func bootloaderTagFromCache() async throws {
+        let cache = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: cache) }
+        try Data(Self.hardwareJSON.utf8).write(to: cache.appendingPathComponent("deviceHardware.json"))
+        try Data(Self.releasesJSON.utf8).write(to: cache.appendingPathComponent("releases.json"))
+        try Data(Self.maintenanceJSON.utf8).write(to: cache.appendingPathComponent("maintenanceUf2.json"))
+
+        let offline = StubFirmwareHTTPClient(responses: [:], error: URLError(.notConnectedToInternet))
+        let fresh = await FirmwareCatalogService(httpClient: offline, cacheDirectory: cache).load()
+        #expect(fresh.isFromCache)
+        #expect(fresh.bootloaderReleaseTag == "2.6.3")
+        let cacheOnly = FirmwareCatalogService(httpClient: offline, cacheDirectory: cache).loadFromCache()
+        #expect(cacheOnly.bootloaderReleaseTag == "2.6.3")
+
+        // Online catalog, but the maintenance lookup fails: the cached tag fills in (as on Windows).
+        let partial = StubFirmwareHTTPClient(responses: [
+            Self.apiHardwareURL: .init(status: 200, body: Data(Self.hardwareJSON.utf8)),
+            Self.apiReleasesURL: .init(status: 200, body: Data(Self.releasesJSON.utf8)),
+        ])
+        let online = await FirmwareCatalogService(httpClient: partial, cacheDirectory: cache).load(forceRefresh: true)
+        #expect(!online.isFromCache)
+        #expect(online.bootloaderReleaseTag == "2.6.3")
+    }
+
+    @Test("The empty catalog carries no bootloader tag")
+    func emptyCatalogHasNoTag() {
+        #expect(FirmwareCatalog.empty(errorMessage: "no cache").bootloaderReleaseTag == nil)
     }
 
     @Test("No network and no cache yields an empty catalog with an error")

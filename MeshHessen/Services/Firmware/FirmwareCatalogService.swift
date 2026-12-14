@@ -91,6 +91,9 @@ struct FirmwareCatalog: Sendable {
     let cacheDate: Date?
     /// Why the online load failed (also set when the cache filled in), or why nothing is available.
     let errorMessage: String?
+    /// Latest Meshtastic nRF52 bootloader release (`otafixReleaseTag` of `resource/maintenanceUf2`); nil when
+    /// it was never read. Informative only.
+    var bootloaderReleaseTag: String? = nil
 
     var isEmpty: Bool { hardware.isEmpty && releases.isEmpty }
     var stable: [FirmwareRelease] { releases.filter { $0.channel == .stable } }
@@ -125,6 +128,7 @@ final class FirmwareCatalogService: Sendable {
 
     static let hardwareFileName = "deviceHardware.json"
     static let releasesFileName = "releases.json"
+    static let maintenanceFileName = "maintenanceUf2.json"
 
     /// `~/Library/Application Support/MeshHessen/firmware/` (inside the sandbox container).
     static var defaultCacheDirectory: URL {
@@ -207,7 +211,8 @@ final class FirmwareCatalogService: Sendable {
                 releases: releases,
                 isFromCache: true,
                 cacheDate: date,
-                errorMessage: onlineError
+                errorMessage: onlineError,
+                bootloaderReleaseTag: readCachedBootloaderTag()
             )
         } catch {
             AppLogger.shared.log("[FW] Catalog cache read failed: \(error.localizedDescription)")
@@ -247,14 +252,55 @@ final class FirmwareCatalogService: Sendable {
             AppLogger.shared.log("[FW] Catalog cache write failed: \(error.localizedDescription)")
         }
 
-        AppLogger.shared.log("[FW] Catalog online: \(hardware.count) devices, \(releases.count) releases")
+        let bootloaderTag = await loadBootloaderReleaseTag() ?? readCachedBootloaderTag()
+        AppLogger.shared.log(
+            "[FW] Catalog online: \(hardware.count) devices, \(releases.count) releases, bootloader \(bootloaderTag ?? "?")"
+        )
         return FirmwareCatalog(
             hardware: hardware,
             releases: releases,
             isFromCache: false,
             cacheDate: Date(),
-            errorMessage: nil
+            errorMessage: nil,
+            bootloaderReleaseTag: bootloaderTag
         )
+    }
+
+    /// Latest nRF52 bootloader release. Purely informative: every failure is only logged and never costs
+    /// the catalog. A parsed document is cached for offline use.
+    private func loadBootloaderReleaseTag() async -> String? {
+        guard let url = URL(string: Self.apiBaseURL + "resource/maintenanceUf2") else { return nil }
+        do {
+            let response = try await httpClient.get(Self.request(for: url))
+            guard response.isSuccess else { throw FirmwareCatalogError.httpStatus(response.statusCode) }
+            guard let tag = BootloaderStatus.parseOtafixReleaseTag(response.data) else {
+                throw FirmwareCatalogError.emptyDocument
+            }
+            do {
+                try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+                try response.data.write(
+                    to: cacheDirectory.appendingPathComponent(Self.maintenanceFileName),
+                    options: .atomic
+                )
+            } catch {
+                AppLogger.shared.log("[FW] Bootloader release cache write failed: \(error.localizedDescription)")
+            }
+            return tag
+        } catch {
+            AppLogger.shared.log("[FW] Bootloader release lookup failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private func readCachedBootloaderTag() -> String? {
+        let url = cacheDirectory.appendingPathComponent(Self.maintenanceFileName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        do {
+            return BootloaderStatus.parseOtafixReleaseTag(try Data(contentsOf: url))
+        } catch {
+            AppLogger.shared.log("[FW] Bootloader release cache read failed: \(error.localizedDescription)")
+            return nil
+        }
     }
 
     /// Modification date of the hardware cache file (or the release file when only that exists).
