@@ -620,6 +620,44 @@ struct MapView: View {
     }
 }
 
+// MARK: - Map window
+
+/// Content of the detached map window (`Window` id "map"). The window shows a `MapView` only
+/// while `appState.mapDetached` is true and the Map tab only while it is false, so there is
+/// never more than one live map. Appearing marks the window for reopening at the next
+/// launch; closing it by hand clears that mark, closing it by quitting keeps it.
+struct MapWindowView: View {
+    @Environment(\.appState) private var appState
+    @Environment(\.dismissWindow) private var dismissWindow
+    @State private var settings = SettingsService.shared
+
+    var body: some View {
+        Group {
+            if appState.mapDetached {
+                MapView()
+            } else {
+                Color.clear
+            }
+        }
+        .frame(minWidth: 600, minHeight: 400)
+        .onAppear {
+            appState.mapDetached = true
+            settings.reopenMapWindow = true
+        }
+        .onDisappear {
+            appState.mapDetached = false
+            settings.reopenMapWindow = WindowReopenState.reopenFlagAfterClose(
+                current: settings.reopenMapWindow,
+                isTerminating: WindowReopenState.isTerminating
+            )
+        }
+        .onChange(of: appState.mapDetached) { _, detached in
+            // "Bring back" in the Map tab: the map moved back, close this window.
+            if !detached { dismissWindow(id: "map") }
+        }
+    }
+}
+
 // MARK: - Runtime configuration
 
 struct MapRuntimeConfiguration: Equatable {

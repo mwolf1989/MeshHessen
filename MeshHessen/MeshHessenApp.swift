@@ -102,6 +102,12 @@ struct MeshHessenApp: App {
                 }
                 .keyboardShortcut("0", modifiers: .command)
             }
+            CommandGroup(after: .sidebar) {
+                Button("Open Map in Its Own Window") {
+                    coordinator.appState.mapDetached = true
+                    openWindow(id: "map")
+                }
+            }
         }
 
         // MARK: - Direct Messages Window
@@ -173,6 +179,23 @@ struct MeshHessenApp: App {
         }
         .windowStyle(.titleBar)
         .defaultSize(width: 680, height: 620)
+        .windowResizability(.contentMinSize)
+
+        // MARK: - Map Window
+        Window("Map", id: "map") {
+            MapWindowView()
+                .font(settings.scaledBodyFont)
+                .environment(\.locale, settings.appLocale)
+                .preferredColorScheme(settings.preferredColorScheme)
+                .environment(\.appState, coordinator.appState)
+                .environment(\.managedObjectContext, persistenceController.container.viewContext)
+                .environment(\.persistenceController, persistenceController)
+                .environment(coordinator)
+                .environment(\.dynamicTypeSize, settings.dynamicTypeSize)
+        }
+        .windowStyle(.titleBar)
+        .windowToolbarStyle(.unified(showsTitle: true))
+        .defaultSize(width: 1100, height: 720)
         .windowResizability(.contentMinSize)
 
         // MARK: - Telemetry Chart Windows
@@ -266,6 +289,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let quitTeardownLimit: Duration = .seconds(5)
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Windows that close from here on keep their reopen flag (see `WindowReopenState`).
+        WindowReopenState.markTerminating()
         guard let coordinator = AppIntentCoordinatorProvider.shared.coordinator else {
             AppLogger.shared.flush()
             return .terminateNow
@@ -288,6 +313,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        WindowReopenState.markTerminating()
     }
 }
 

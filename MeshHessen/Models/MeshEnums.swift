@@ -684,6 +684,11 @@ enum PortNum: Int, CaseIterable, Identifiable {
 // MARK: - Firmware 2.8 picker labels
 
 extension Meshtastic_Config.LoRaConfig.ModemPreset {
+    /// Presets the protobufs mark `deprecated = true` (pinned to `config.proto` by a test).
+    var isDeprecated: Bool {
+        [.longSlow, .veryLongSlow].contains(self)
+    }
+
     /// Readable label for the modem-preset picker; unknown future cases fall back to the enum name.
     var displayLabel: String {
         switch self {
@@ -734,9 +739,9 @@ extension Meshtastic_Config.SecurityConfig.PacketSignaturePolicy {
     /// Label for the packet-signature-policy picker (firmware 2.8+).
     var displayLabel: String {
         switch self {
-        case .compatible: return String(localized: "Compatible")
-        case .balanced: return String(localized: "Balanced")
-        case .strict: return String(localized: "Strict")
+        case .compatible: return String(localized: "Compatible – do not sign, accept unsigned packets (default)")
+        case .balanced: return String(localized: "Balanced – sign own broadcasts, still accept unsigned")
+        case .strict: return String(localized: "Strict – sign and drop unsigned packets (older nodes are ignored!)")
         default: return String(describing: self)
         }
     }

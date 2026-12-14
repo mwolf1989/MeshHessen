@@ -24,6 +24,7 @@ struct MainView: View {
     @State private var updateAvailability: UpdateAvailability?
     @State private var pendingNodeKeyMismatches: [NodeKeyMismatch] = []
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openSettings) private var openSettings
 
     // Export state
@@ -237,6 +238,16 @@ struct MainView: View {
         .onChange(of: kioskState.isLocked) { _, _ in
             if isSelectedTabLocked { appState.selectedTab = .messages }
         }
+        .onChange(of: appState.selectedTab) { _, tab in
+            // "Show on map" while the map is detached: bring its window to the front.
+            if tab == .map, appState.mapDetached { openWindow(id: "map") }
+        }
+        .onChange(of: appState.mapFocusNodeId) { _, nodeId in
+            if nodeId != nil, appState.mapDetached { openWindow(id: "map") }
+        }
+        .task {
+            reopenRememberedWindows()
+        }
         .task {
             updateAvailability = await UpdateChecker.shared.checkForUpdate()
         }
@@ -269,7 +280,7 @@ struct MainView: View {
                     .tag(MainTab.channels)
             }
 
-            MapView()
+            mapTab
                 .tabItem { Label("Map", systemImage: "map") }
                 .tag(MainTab.map)
 
@@ -284,6 +295,41 @@ struct MainView: View {
                     .tabItem { Label("Info", systemImage: "info.circle") }
                     .tag(MainTab.info)
             }
+        }
+    }
+
+    /// The map, or a placeholder while the map is in its own window (never two live maps).
+    @ViewBuilder
+    private var mapTab: some View {
+        if appState.mapDetached {
+            ContentUnavailableView {
+                Label("The map is in its own window.", systemImage: "macwindow.on.rectangle")
+            } actions: {
+                Button("Bring back") {
+                    appState.mapDetached = false
+                    dismissWindow(id: "map")
+                }
+            }
+        } else {
+            MapView()
+        }
+    }
+
+    // MARK: - Map Window
+
+    private func openMapWindow() {
+        appState.mapDetached = true
+        openWindow(id: "map")
+    }
+
+    /// Reopens the windows that were open when the app last quit (once per launch).
+    private func reopenRememberedWindows() {
+        guard WindowReopenState.claimLaunchRestore() else { return }
+        if settings.reopenMapWindow {
+            openMapWindow()
+        }
+        if settings.reopenFunkEchoWindow, !kioskState.isFeatureLocked(.funkEcho) {
+            openWindow(id: "request-echo")
         }
     }
 
@@ -438,6 +484,10 @@ struct MainView: View {
                     }
                     Button("Export Local Tile Cache as ZIP…") {
                         showTileExport = true
+                    }
+                    Divider()
+                    Button("Open Map in Its Own Window") {
+                        openMapWindow()
                     }
                 } label: {
                     Label("Tools", systemImage: "wrench.and.screwdriver")

@@ -44,8 +44,17 @@ struct RequestEchoView: View {
         .onReceive(NotificationCenter.default.publisher(for: .telemetryDatabaseDidClear)) { _ in
             scheduleReload()
         }
-        .onAppear { appState.requestEchoUnread = 0 }
-        .onDisappear { debounceTask?.cancel() }
+        .onAppear {
+            appState.requestEchoUnread = 0
+            settings.reopenFunkEchoWindow = true
+        }
+        .onDisappear {
+            debounceTask?.cancel()
+            settings.reopenFunkEchoWindow = WindowReopenState.reopenFlagAfterClose(
+                current: settings.reopenFunkEchoWindow,
+                isTerminating: WindowReopenState.isTerminating
+            )
+        }
         .sheet(item: $nodeInfoTarget) { node in
             NodeInfoSheet(node: node)
         }
@@ -210,6 +219,7 @@ struct RequestEchoView: View {
         }
         appState.selectedTab = .map
         NSApp.activate(ignoringOtherApps: true)
+        if appState.mapDetached { openWindow(id: "map") }
         // Hand the route over after the map tab is on screen, so its selection observer
         // (which switches the traceroute layer on) sees the change.
         Task { @MainActor in

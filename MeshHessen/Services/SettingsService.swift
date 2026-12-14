@@ -953,6 +953,35 @@ final class SettingsService {
         }
     }
 
+    // MARK: - Window Reopen
+
+    /// The map window was open when the app last quit: reopen it at launch. Read only at
+    /// launch; whether the window is on screen now is `AppState.mapDetached`.
+    var reopenMapWindow: Bool {
+        get {
+            access(keyPath: \.reopenMapWindow)
+            return defaults.bool(forKey: "reopenMapWindow")
+        }
+        set {
+            withMutation(keyPath: \.reopenMapWindow) {
+                defaults.set(newValue, forKey: "reopenMapWindow")
+            }
+        }
+    }
+
+    /// The Funk-Echo window was open when the app last quit: reopen it at launch.
+    var reopenFunkEchoWindow: Bool {
+        get {
+            access(keyPath: \.reopenFunkEchoWindow)
+            return defaults.bool(forKey: "reopenFunkEchoWindow")
+        }
+        set {
+            withMutation(keyPath: \.reopenFunkEchoWindow) {
+                defaults.set(newValue, forKey: "reopenFunkEchoWindow")
+            }
+        }
+    }
+
     // MARK: - Environment Map Overlay
 
     /// Master switch: environment sensor data (value boxes, heatmap) on the map.
