@@ -148,29 +148,102 @@ private struct AckProofBadge: View {
     }
 }
 
-/// Emoji picker popover — 4×8 grid of 32 emojis
+/// Reaction picker popover: recent reactions, the 32 quick reactions and an "Other…"
+/// field that takes any single emoji (the Character Viewer can fill it).
 struct EmojiPickerView: View {
     let onSelect: (String) -> Void
 
+    @State private var settings = SettingsService.shared
+    @State private var otherEmoji = ""
+    @FocusState private var otherFocused: Bool
+
+    private static let gridColumns = Array(repeating: GridItem(.fixed(28), spacing: 4), count: EmojiReaction.columns)
+
+    private var trimmedOther: String {
+        otherEmoji.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var body: some View {
-        VStack(spacing: 4) {
-            ForEach(0..<EmojiReaction.rows, id: \.self) { row in
-                HStack(spacing: 4) {
-                    ForEach(0..<EmojiReaction.columns, id: \.self) { col in
-                        let idx = row * EmojiReaction.columns + col
-                        if idx < EmojiReaction.allEmojis.count {
-                            let emoji = EmojiReaction.allEmojis[idx]
-                            Button(emoji) { onSelect(emoji) }
-                                .buttonStyle(.plain)
-                                .font(.title3)
-                                .frame(width: 28, height: 28)
-                                .contentShape(Rectangle())
-                        }
-                    }
+        VStack(alignment: .leading, spacing: 8) {
+            if !settings.recentReactionEmojis.isEmpty {
+                section("Recent", emojis: settings.recentReactionEmojis)
+            }
+            section("Quick reactions", emojis: EmojiReaction.allEmojis)
+
+            HStack(spacing: 6) {
+                TextField("Other…", text: $otherEmoji)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 90)
+                    .focused($otherFocused)
+                    .onSubmit(submitOther)
+                Button {
+                    otherFocused = true
+                    CharacterPalette.open()
+                } label: {
+                    Image(systemName: "face.smiling")
                 }
+                .buttonStyle(.borderless)
+                .help("Emoji & Symbols (⌃⌘Space)")
+                .accessibilityLabel("Emoji & Symbols")
+                Button("React", action: submitOther)
+                    .disabled(!EmojiReaction.isSingleEmoji(trimmedOther))
             }
         }
         .padding(8)
+    }
+
+    private func section(_ title: LocalizedStringKey, emojis: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            LazyVGrid(columns: Self.gridColumns, alignment: .leading, spacing: 4) {
+                ForEach(emojis, id: \.self) { emoji in
+                    Button(emoji) { onSelect(emoji) }
+                        .buttonStyle(.plain)
+                        .font(.title3)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+            }
+        }
+    }
+
+    private func submitOther() {
+        let emoji = trimmedOther
+        guard EmojiReaction.isSingleEmoji(emoji) else { return }
+        otherEmoji = ""
+        onSelect(emoji)
+    }
+}
+
+/// The system Character Viewer: the full emoji catalogue with search, recents and
+/// favourites; it inserts into the focused text field at the caret.
+enum CharacterPalette {
+    /// Opens the viewer on the next run-loop turn, after a focus change has landed.
+    @MainActor
+    static func open() {
+        Task { @MainActor in
+            await Task.yield()
+            NSApp.orderFrontCharacterPalette(nil)
+        }
+    }
+}
+
+/// 😀 button in the composer row: focuses the input and opens the Character Viewer.
+struct CharacterPaletteButton: View {
+    var focus: FocusState<Bool>.Binding
+
+    var body: some View {
+        Button {
+            focus.wrappedValue = true
+            CharacterPalette.open()
+        } label: {
+            Text(verbatim: "😀")
+        }
+        .buttonStyle(.borderless)
+        .help("Emoji & Symbols (⌃⌘Space)")
+        .accessibilityLabel("Emoji & Symbols")
     }
 }
 
@@ -411,7 +484,7 @@ struct MessageBubbleView: View {
             .popover(isPresented: $showEmojiPicker) {
                 EmojiPickerView { emoji in
                     showEmojiPicker = false
-                    onReaction?(emoji)
+                    react(emoji)
                 }
             }
 
@@ -511,7 +584,7 @@ struct MessageBubbleView: View {
                     Divider()
                 }
                 ForEach(["👍", "❤️", "😂", "👎"], id: \.self) { emoji in
-                    Button(emoji) { onReaction(emoji) }
+                    Button(emoji) { react(emoji) }
                 }
                 Divider()
                 Button("More Reactions…") { showEmojiPicker = true }
@@ -599,6 +672,12 @@ struct MessageBubbleView: View {
     }
 
     private var myNodeId: UInt32 { appState.myNodeInfo?.nodeId ?? 0 }
+
+    /// Every reaction goes through here so it lands in the recent reactions.
+    private func react(_ emoji: String) {
+        SettingsService.shared.noteRecentReaction(emoji)
+        onReaction?(emoji)
+    }
 
     private var mentionsMe: Bool {
         !isMine && !message.isEncrypted && Mention.mentions(message.message, nodeId: myNodeId)

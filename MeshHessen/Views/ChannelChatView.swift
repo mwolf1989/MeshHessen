@@ -157,6 +157,7 @@ struct ChannelChatView: View {
                     }
 
                     MessageFormatToggleButton(isExpanded: $showFormatToolbar)
+                    CharacterPaletteButton(focus: $inputFocused)
 
                     TextField("Message…", text: $messageText, axis: .vertical)
                         .textFieldStyle(.roundedBorder)

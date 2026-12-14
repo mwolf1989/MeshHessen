@@ -214,6 +214,7 @@ struct DMConversationView: View {
                     }
 
                     MessageFormatToggleButton(isExpanded: $showFormatToolbar)
+                    CharacterPaletteButton(focus: $inputFocused)
 
                     TextField("Message to \(partnerName)…", text: $messageText, axis: .vertical)
                         .textFieldStyle(.roundedBorder)

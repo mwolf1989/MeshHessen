@@ -118,6 +118,7 @@ struct AllChannelsChatView: View {
                     }
 
                     MessageFormatToggleButton(isExpanded: $showFormatToolbar)
+                    CharacterPaletteButton(focus: $inputFocused)
 
                     TextField("Message…", text: $messageText, axis: .vertical)
                         .lineLimit(1...6)

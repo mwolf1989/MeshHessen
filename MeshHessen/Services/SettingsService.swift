@@ -946,6 +946,29 @@ final class SettingsService {
 
     var dmStyleIsInline: Bool { dmStyle == Self.dmStyleInline }
 
+    static let maxRecentReactions = 24
+
+    /// Emoji used for reactions, most recent first (at most `maxRecentReactions`).
+    var recentReactionEmojis: [String] {
+        get {
+            access(keyPath: \.recentReactionEmojis)
+            return defaults.stringArray(forKey: "recentReactionEmojis") ?? []
+        }
+        set {
+            withMutation(keyPath: \.recentReactionEmojis) {
+                defaults.set(Array(newValue.prefix(Self.maxRecentReactions)), forKey: "recentReactionEmojis")
+            }
+        }
+    }
+
+    /// Moves `emoji` to the front of the recent reactions; anything but one emoji is ignored.
+    func noteRecentReaction(_ emoji: String) {
+        guard EmojiReaction.isSingleEmoji(emoji) else { return }
+        var recents = recentReactionEmojis.filter { $0 != emoji }
+        recents.insert(emoji, at: 0)
+        recentReactionEmojis = recents
+    }
+
     /// System notifications for new channel and direct messages while the app is in the background.
     var messageNotificationsEnabled: Bool {
         get {
