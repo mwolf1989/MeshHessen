@@ -176,6 +176,23 @@ struct PacketMarkerTests {
         }
     }
 
+    @Test("A renumbered signer stays a signer, as a new node or merged into a known one")
+    func renumberedSignerStaysSigner() {
+        let state = AppState()
+        let signer = NodeInfo(id: 0x0A01, nodeId: "!00000a01", shortName: "SIG", longName: "Signer")
+        signer.signsPackets = true
+        state.upsertNode(signer)
+        state.remapNode(from: 0x0A01, to: 0x0B02, name: "Signer", isOwn: false)
+        #expect(state.node(forId: 0x0B02)?.signsPackets == true)
+
+        let other = NodeInfo(id: 0x0C03, nodeId: "!00000c03", shortName: "OTH", longName: "Other")
+        other.signsPackets = true
+        state.upsertNode(other)
+        state.upsertNode(NodeInfo(id: 0x0D04, nodeId: "!00000d04", shortName: "NEW", longName: "New"))
+        state.remapNode(from: 0x0C03, to: 0x0D04, name: "Other", isOwn: false)
+        #expect(state.node(forId: 0x0D04)?.signsPackets == true)
+    }
+
     @Test("An unsigned copy of a signed message keeps the marker")
     func mergeKeepsSignature() throws {
         let state = AppState()

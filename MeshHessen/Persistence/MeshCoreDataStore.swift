@@ -505,7 +505,11 @@ final class MeshCoreDataStore {
                 let duplicate = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
                 duplicate.fetchLimit = 1
                 duplicate.predicate = NSPredicate(format: "persistenceKey == %@ AND SELF != %@", newKey, message)
-                if (try? context.fetch(duplicate).first) != nil {
+                if let kept = try? context.fetch(duplicate).first {
+                    // Packet markers only ever turn on: the kept copy inherits them.
+                    for marker in ["isSigned", "isAutomated"] where message.value(forKey: marker) as? Bool == true {
+                        kept.setValue(true, forKey: marker)
+                    }
                     context.delete(message)
                     changed += 1
                     continue

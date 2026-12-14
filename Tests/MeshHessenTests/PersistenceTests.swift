@@ -287,6 +287,33 @@ struct PersistenceTests {
         #expect(messages.first { $0.packetId == 1002 }?.isAutomated == false)
     }
 
+    @Test("Packet markers follow a renumbered node, also into a copy already filed under the new number")
+    func packetMarkersSurviveRemap() throws {
+        let (store, _) = makeStore()
+        let old: UInt32 = 0x0000_0A01, new: UInt32 = 0x0000_0B02
+        func message(_ id: UInt32, from: UInt32, signed: Bool, automated: Bool) -> MessageItem {
+            var item = MessageItem(packetId: id, time: "", from: "A", fromId: from, toId: 0xFFFF_FFFF,
+                                   message: "m\(id)", channelIndex: 0, channelName: "")
+            item.isSigned = signed
+            item.isAutomated = automated
+            return item
+        }
+        store.upsertMessage(message(1, from: old, signed: true, automated: true), isDirect: false, partnerNodeId: nil)
+        store.upsertMessage(message(2, from: old, signed: true, automated: true), isDirect: false, partnerNodeId: nil)
+        // Message 2 was already heard under the new number, unmarked.
+        store.upsertMessage(message(2, from: new, signed: false, automated: false), isDirect: false, partnerNodeId: nil)
+
+        store.remapNode(from: old, to: new)
+
+        let rows = store.fetchChannelMessages(channelIndex: 0)
+        #expect(rows.count == 2)
+        for id in [UInt32(1), 2] {
+            let row = try #require(rows.first { $0.packetId == id })
+            #expect(row.fromId == new)
+            #expect(row.isSigned && row.isAutomated)
+        }
+    }
+
     @Test("A version 6 store migrates and its messages read back unmarked")
     func version6StoreMigration() async throws {
         let directory = FileManager.default.temporaryDirectory
