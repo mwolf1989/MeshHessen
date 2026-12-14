@@ -149,6 +149,15 @@ struct FirmwareCatalogTests {
             ("HELTEC_MESH_NODE_T114", "nrf52840"),
             ("heltecMeshNodeT114", "nrf52840"),
             ("RPI_PICO", "rp2040"),
+            // Longest match wins (Windows 1.7.3.4), and the ThinkNode M3–M9/G3 are known.
+            ("PICOMPUTER_S3", "esp32"),
+            ("picomputerS3", "esp32"),
+            ("TRACKER_T1000_E", "nrf52840"),
+            ("thinknodeM6", "nrf52840"),
+            ("THINKNODE_M3", "nrf52840"),
+            ("THINKNODE_M5", "esp32"),
+            ("THINKNODE_G3", "esp32"),
+            ("HELTEC_MESH_NODE_T114", "nrf52840"),
             ("", nil),
             ("SOMETHING_ELSE", nil),
         ] as [(String, String?)]

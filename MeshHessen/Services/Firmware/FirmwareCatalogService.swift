@@ -343,21 +343,29 @@ final class FirmwareCatalogService: Sendable {
 
     /// Best-effort architecture from a hardware-model name, for devices missing from the catalog (or when
     /// the catalog is unavailable). Accepts proto names ("HELTEC_V3") and Swift case names ("heltecV3").
-    /// Returns "esp32", "nrf52840", "rp2040" or nil.
+    /// Returns "esp32", "nrf52840", "rp2040" or nil. The longest matching keyword wins across all lists
+    /// (Windows 1.7.3.4): PICOMPUTER (esp32) over PICO (rp2040), TRACKER_T1000_E_ESP over TRACKER_T1000,
+    /// HELTEC_MESH_NODE (nrf52) over HELTEC (esp32). On a tie the earlier list (nrf, rp, esp) keeps it.
     static func guessArchitecture(hwModelName: String) -> String? {
         let name = normalizedModelName(hwModelName)
         guard !name.isEmpty else { return nil }
-        if nrfKeywords.contains(where: { name.contains($0) }) { return "nrf52840" }
-        if rpKeywords.contains(where: { name.contains($0) }) { return "rp2040" }
-        if espKeywords.contains(where: { name.contains($0) }) { return "esp32" }
-        return nil
+        var best: String?
+        var bestLength = 0
+        for (keywords, architecture) in [(nrfKeywords, "nrf52840"), (rpKeywords, "rp2040"), (espKeywords, "esp32")] {
+            for keyword in keywords where keyword.count > bestLength && name.contains(keyword) {
+                best = architecture
+                bestLength = keyword.count
+            }
+        }
+        return best
     }
 
     // MARK: - Private
 
     private static let nrfKeywords = [
         "RAK4631", "RAK2560", "RAK3", "T_ECHO", "TECHO", "T114", "NANO_G2", "WIO_WM1110", "WIO_TRACKER",
-        "TRACKER_T1000", "CANARYONE", "NRF52", "PPR", "XIAO_NRF52", "MESHLINK", "THINKNODE_M1", "T1000",
+        "TRACKER_T1000", "CANARYONE", "NRF52", "PPR", "XIAO_NRF52", "MESHLINK", "THINKNODE_M1",
+        "THINKNODE_M3", "THINKNODE_M4", "THINKNODE_M6", "THINKNODE_M8", "T1000",
         "ME25LS01", "MS24SF1", "SEEED_SOLAR", "HELTEC_MESH_NODE", "T_IMPULSE", "MUZI", "R1_NEO", "FEATHER_DIY",
         "RAK_WISMESH",
     ].map(normalizedModelName)
@@ -370,7 +378,8 @@ final class FirmwareCatalogService: Sendable {
         "TLORA", "TBEAM", "HELTEC", "T_DECK", "TDECK", "T_WATCH", "TWATCH", "STATION_G1", "STATION_G2", "DIY_V1",
         "NANO_G1", "M5STACK", "ESP32", "PICOMPUTER", "T_ETH", "TRACKER_T1000_E_ESP", "UNPHONE", "CHATTER",
         "WIPHONE", "SENSECAP", "SEEED_XIAO_S3", "RAK11200", "T_LORA_PAGER", "TLORA_PAGER", "RADIOMASTER",
-        "MESH_TAB", "THINKNODE_M2", "T_ETH_ELITE", "CDEBYTE", "BETAFPV", "LILYGO",
+        "MESH_TAB", "THINKNODE_M2", "THINKNODE_M5", "THINKNODE_M7", "THINKNODE_M9", "THINKNODE_G3", "T_ETH_ELITE",
+        "CDEBYTE", "BETAFPV", "LILYGO",
     ].map(normalizedModelName)
 
     /// Upper case without underscores, so "HELTEC_MESH_NODE_T114" and "heltecMeshNodeT114" compare equal.
