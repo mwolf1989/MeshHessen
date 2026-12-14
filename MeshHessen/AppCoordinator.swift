@@ -120,6 +120,12 @@ final class AppCoordinator {
                 try? await virtualNodeService.ingestPhysicalPayload(payload)
             }
         }
+        // Our own texts and reactions, so phones on the Virtual Node see them too.
+        protocol_.onLocalPacketSent = { packet in
+            Task {
+                await virtualNodeService.broadcastLocalEcho(packet)
+            }
+        }
         let mqttProxyService = self.mqttProxyService
         protocol_.onMqttProxyMessageReceived = { message in
             Task { await mqttProxyService.ingestRadioMessage(message) }

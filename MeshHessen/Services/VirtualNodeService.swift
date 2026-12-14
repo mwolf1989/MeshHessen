@@ -426,6 +426,25 @@ actor VirtualNodeService {
         }
     }
 
+    /// Replays a packet this client sent (text, reaction) to every connected app, framed
+    /// like a FromRadio from the device. Not cached for replay and never handed to the
+    /// local packet handler. A no-op while the Virtual Node is not running.
+    func broadcastLocalEcho(_ packet: Meshtastic_MeshPacket) async {
+        guard isRunning else { return }
+        do {
+            await broadcast(try Self.localEchoFrame(packet))
+        } catch {
+            AppLogger.shared.log("[VirtualNode] Local echo failed: \(error.localizedDescription)")
+        }
+    }
+
+    /// The Stream API frame of `packet` wrapped in a `FromRadio`.
+    nonisolated static func localEchoFrame(_ packet: Meshtastic_MeshPacket) throws -> Data {
+        var fromRadio = Meshtastic_FromRadio()
+        fromRadio.packet = packet
+        return try MeshtasticStreamFrameCodec.frame(fromRadio.serializedData())
+    }
+
     func clearReplayCache() {
         replayCache.removeAll()
     }

@@ -95,6 +95,10 @@ final class MeshtasticProtocolService {
     /// Per-conversation chat log files; tests inject one in a temporary directory.
     var messageLogger: MessageLogger = .shared
     var onFromRadioPayloadReceived: ((Data) -> Void)?
+    /// A stamped copy (`localEcho`) of each text or reaction we sent, after it reached
+    /// the radio. The Virtual Node replays it to its clients: the firmware only echoes a
+    /// client's packet to other phones when it is addressed to the node itself.
+    var onLocalPacketSent: ((Meshtastic_MeshPacket) -> Void)?
     var onMqttProxyMessageReceived: ((Meshtastic_MqttClientProxyMessage) -> Void)?
     var onMqttConfigurationReceived: ((Meshtastic_ModuleConfig.MQTTConfig) -> Void)?
     /// Called once per silence period when the link watchdog declares the device link dead.
@@ -1707,7 +1711,9 @@ final class MeshtasticProtocolService {
         let data = Self.makeEmojiReactionData(emoji: emoji, replyID: toPacketId)
 
         packet.decoded = data
-        await sendToRadio(packet: packet)
+        if await sendToRadio(packet: packet) {
+            raiseLocalPacketSent(packet)
+        }
 
         // Apply reaction locally
         let context: MessageStorageContext = (toNodeId == 0xFFFFFFFF || toNodeId == 0)
@@ -4813,7 +4819,9 @@ final class MeshtasticProtocolService {
             await ensureLocalContactForDM(toNodeId)
         }
         let sent = await sendToRadio(packet: packet)
-        if !sent {
+        if sent {
+            raiseLocalPacketSent(packet)
+        } else {
             let failState: MessageDeliveryState = .failed(String(localized: "Not connected"))
             let storageContext: MessageStorageContext = isBroadcast
                 ? .channel(channelIndex)
@@ -4825,6 +4833,33 @@ final class MeshtasticProtocolService {
                 storageContext: storageContext
             )
         }
+    }
+
+    // MARK: - Local echo
+
+    /// The copy of a sent packet that phone apps get to see; the original is left alone.
+    /// `from` = our node (Android files packets from its own node as sent messages),
+    /// `rx_time` = now, `pki_encrypted` so a PKI DM lands in the phone's end-to-end
+    /// conversation. The id stays, so the phone can match the routing ACKs.
+    /// Windows `LocalEcho`.
+    nonisolated static func localEcho(
+        of sent: Meshtastic_MeshPacket,
+        myNodeId: UInt32,
+        pki: Bool,
+        now: Date
+    ) -> Meshtastic_MeshPacket {
+        var echo = sent
+        echo.from = myNodeId
+        echo.rxTime = UInt32(clamping: Int(now.timeIntervalSince1970))
+        echo.pkiEncrypted = pki
+        return echo
+    }
+
+    private func raiseLocalPacketSent(_ sent: Meshtastic_MeshPacket) {
+        guard let onLocalPacketSent else { return }
+        let isDirect = sent.to != 0 && sent.to != 0xFFFF_FFFF
+        let pki = isDirect && hasPeerPublicKey(sent.to)
+        onLocalPacketSent(Self.localEcho(of: sent, myNodeId: myNodeId, pki: pki, now: Date()))
     }
 
     // MARK: - DM contact push
