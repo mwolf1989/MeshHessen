@@ -66,7 +66,7 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (one-line reason) | REJECTED 
 | [042](042-chat-ux.md) | @-mentions, emoji picker, hide/delete chat, jump to quote | P3 | L | LOW–MED | (035, 038) | DONE (reviewed, **not hardware-tested**) — merged into `main` from `feat/042-chat-ux` |
 | [043](043-connection-ux.md) | TCP favourites/recents/Bonjour, auto-connect, toolbar battery + BLE signal, LOGRADIO | P3 | M | LOW–MED | 032, (031) | DONE (reviewed, **not hardware-tested**) — merged into `main` from `feat/043-connection-ux` |
 | [044](044-display-mirror-remote-control.md) | Display mirror toolbar button, confirmed requests, remote control | P3 | M | LOW–MED | (033) | DONE (reviewed, **not hardware-tested**) — merged into `main` from `feat/044-display-mirror-remote` |
-| [045](045-firmware-assistant-2.8.4.md) | Firmware assistant: nRF52 bootloader version, ESP32 BLE OTA from USB/TCP | P2 | M–L | **HIGH** | 030 | TODO |
+| [045](045-firmware-assistant-2.8.4.md) | Firmware assistant: nRF52 bootloader version, ESP32 BLE OTA from USB/TCP | P2 | M–L | **HIGH** | 030 | DONE (reviewed, **not hardware-tested**) — merged into `main` from `feat/045-firmware-assistant-284` |
 | [046](046-funk-echo-lagebild.md) | Funk-Echo "Lagebild" scope, backlog requests with real time | P3 | L | LOW–MED | (031) | DONE (reviewed, **not hardware-tested**) — merged into `main` from `feat/046-funk-echo-lagebild` |
 | [047](047-polish.md) | Signature-policy texts, air-quality map layers, detachable map window, deprecated presets | P3 | S–M | LOW | (030, 046) | DONE (reviewed, **not hardware-tested**) — merged into `main` from `feat/047-polish` |
 
@@ -123,6 +123,28 @@ Learnings that affect later plans:
 - **047**: `Window("Map", id: "map")` + `AppState.mapDetached` (the tab and the window never host `MapView` at the same time), `WindowReopenState`, `reopenMapWindow` / `reopenFunkEchoWindow`, `ModemPreset.isDeprecated`, air-quality layers in `EnvironmentMetricInfo.all`. Gap: with the map detached, callers that only set `selectedTab = .map` (triangulation "show on map", the plain `.map` route) do not front the map window.
 
 Hardware / in-app checks still open (a person): traceroute return leg on 2.3+ and older firmware, own-node neighbour-info request and the 3-minute firmware limit, the all-RF-links layer performance, own position from the node; mention autocomplete keys (↑ ↓ Tab Esc) in the composer, Character Viewer insertion, quote jump scrolling, hidden chats coming back with the green ring; Bonjour search (local-network prompt, `NetService` in the sandbox), auto-connect per transport, 🔌 / battery colours, 📶 live RSSI and the stats popover, the LOGRADIO node log; display-mirror keys and clicks on a T-Deck / MUI device, busy and locked answers, the toolbar button with the kiosk lock; the Lagebild base map orientation and brightness per map style, blip hit-testing, frame cost with ~100 items, the backlog after a reconnect; the map window (close vs ⌘Q reopen flag, no double window, "Show on map" fronting it), the air-quality layers, the long German signature caption.
+
+2026-12-14 (wave 4) — plan 045 executed alone and reviewed with extra care (`runBleOta`, every exit path it touches, the new Bluetooth availability check and the loader ranking read line by line). Merged cleanly (`19ef336`). `FirmwareUpdateSession.run()`'s release points and the `canStart` gate are unchanged; only its method-availability input now admits ESP32 Bluetooth OTA over USB/TCP when firmware 2.8.4 reports `ble_address`. Coordinator fix `d104042`: the confirmation for Bluetooth OTA without a Bluetooth link now says the device must be within Bluetooth range of this Mac (over TCP it can be far away, and after `ota_request` only Bluetooth reaches its loader). The combined result builds (`swift build`, `xcodebuild` Debug) and `swift test` passes with 1191 tests in 157 suites. **No device was touched; a person must run the hardware checklist below before release.** With this, every plan of the second audit is DONE.
+
+Exit paths of `runBleOta` after 045 (from the executor's report, checked against the diff):
+- Bluetooth check throws (not allowed, off, unsupported, 30 s timeout) over USB/TCP, or a cancel during it: nothing is sent, the link is not released, update mode ends at the end of `run()` (tested: no `ota_request`, no disconnect, begin/end once each).
+- The `bluetoothTargetUnknown` guard is gone from `runBleOta` (it stays for nRF52 DFU): on a Bluetooth link whose peripheral id does not parse, the loader is now found by its OTA service instead of aborting.
+- `fileChanged` and everything inside `Esp32BleOtaUpdater.perform` are unchanged, but now reachable from USB/TCP: after the release (loader not found, connect failed, hash rejected, success) the device stays in its loader until Reconnect or close, which ends update mode.
+- The heartbeat and watchdog stay suspended for up to 30 s while the macOS Bluetooth permission prompt is open (the check runs after `beginFirmwareUpdate()`, as the plan places it).
+
+Learnings: `BootloaderStatus`, `FirmwareCatalog.bootloaderReleaseTag` (from `resource/maintenanceUf2`, cached), `FirmwareDeviceFacts.bootloaderVersion` / `.bleAddress` (cleared with `deviceMetadata` on every `initialize` and `disconnect`), `BleAddress`, `BleScanCriteria.preferredNames` (rank only: known id, then exact name, then RSSI; a name never makes a device match), `BleGattLink.ensureBluetoothAvailable` (fails fast on denied/restricted, never called from tests — the session has a seam). `expectedLoaderNames` borrows into byte 4, Windows only wraps the last byte; ranking only.
+
+Hardware checklist (a person, before release):
+1. nRF52 (RAK4631/T-Echo) on 2.8.4 with a Meshtastic bootloader ≥ 2.6.0: the overview shows the version and the latest release; the Bluetooth warning is gone.
+2. nRF52 with Adafruit 0.9.2 / OTAFIX: shows "older than 2.6.0 · latest release x"; offer or warning plus link.
+3. ESP32-S3 on 2.8.4 over **USB** without Wi-Fi: Bluetooth OTA is offered and the web flasher hint is gone. The log shows the BLE address and preferred names, the found loader name matches one of them, and the transfer reaches the final OK. Reconnect over USB shows the new version, with no pairing hint.
+4. Same over **TCP**.
+5. Mac Bluetooth off, or permission not yet granted: a clear error **before** anything is sent, or the permission prompt appears first and the update continues after "Allow". The device stays in mesh mode until then.
+6. A second ESP32 in OTA mode nearby: either the right one is chosen, or the foreign loader answers "Hash Rejected" and nothing is written to it. Report which.
+7. Note whether the scan sees a loader name at all (the log shows `?` when nil) and whether it is `Meshtastic_` + (BLE − 2). If not, adjust `expectedLoaderNames`; it is used for ranking only.
+8. ESP32 on 2.8.2 over USB: Bluetooth OTA stays unavailable with the new reason.
+9. Plan 026 checklist items 1–4 still pass over a Bluetooth connection.
+10. Over TCP with the device out of Bluetooth range: the confirmation warns first; if started anyway, note what the loader does when nobody connects (timeout back to mesh firmware, or stays in the loader until power-cycled).
 
 ### Findings considered and not planned (second audit)
 
