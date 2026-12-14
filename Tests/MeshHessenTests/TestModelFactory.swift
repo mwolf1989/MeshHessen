@@ -151,6 +151,7 @@ enum TestModelFactory {
             binary("cipher"),
             bool("isPki"),
             bool("isSigned", defaultValue: false),
+            bool("isAutomated", defaultValue: false),
         ]
         e.uniquenessConstraints = [["persistenceKey"]]
         return e

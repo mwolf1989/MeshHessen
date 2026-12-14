@@ -264,6 +264,10 @@ struct MessageItem: Identifiable, Sendable {
     /// 🔏 The radio verified the sender's XEdDSA signature (firmware 2.8, `xeddsa_signed`).
     var isSigned: Bool = false
 
+    /// 🤖 The sender's program says a bot or script wrote this (`Data.bitfield` bit 2).
+    /// Self-reported and unverifiable.
+    var isAutomated: Bool = false
+
     /// Whether the 🔑 action can do something: an encrypted placeholder with ciphertext.
     var canRetryDecrypt: Bool { isEncrypted && cipher?.isEmpty == false }
 

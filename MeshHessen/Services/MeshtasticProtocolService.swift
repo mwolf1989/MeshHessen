@@ -1150,7 +1150,8 @@ final class MeshtasticProtocolService {
             // A decoded echo of our own DM leaves the send-time guess alone (nil does not merge).
             isPki: isDirectMessage && packet.from != myNodeId ? packet.pkiEncrypted : nil,
             // The radio checked the XEdDSA signature against the sender's key (firmware 2.8).
-            isSigned: packet.xeddsaSigned
+            isSigned: packet.xeddsaSigned,
+            isAutomated: Self.isAutomated(data)
         )
 
         if SettingsService.shared.debugMessages {
@@ -1205,6 +1206,14 @@ final class MeshtasticProtocolService {
                 isInitializing: isInitializing
             )
         }
+    }
+
+    /// `Data.bitfield` bit 2 (`is_automation`): the sending client says a bot or script
+    /// wrote this, not a person. Self-reported, so advisory only; the Mac never sets it.
+    nonisolated static let dataBitfieldAutomation: UInt32 = 1 << 2
+
+    nonisolated static func isAutomated(_ data: Meshtastic_Data) -> Bool {
+        data.hasBitfield && data.bitfield & dataBitfieldAutomation != 0
     }
 
     /// Chat text of a text-message payload with the alert bell (BEL 0x07) stripped.

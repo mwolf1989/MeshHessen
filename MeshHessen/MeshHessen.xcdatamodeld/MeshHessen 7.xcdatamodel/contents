@@ -89,6 +89,7 @@
 		<attribute name="cipher" optional="YES" attributeType="Binary"/>
 		<attribute name="isPki" optional="YES" attributeType="Boolean" usesScalarValueType="NO"/>
 		<attribute name="isSigned" optional="YES" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
+		<attribute name="isAutomated" optional="YES" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
 		<uniquenessConstraints>
 			<uniquenessConstraint>
 				<constraint value="persistenceKey"/>

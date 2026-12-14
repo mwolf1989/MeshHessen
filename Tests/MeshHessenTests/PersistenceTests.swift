@@ -265,12 +265,13 @@ struct PersistenceTests {
         #expect(channelMessage.isPki == nil)
     }
 
-    @Test("isSigned survives persistence; an unsigned copy does not clear it")
+    @Test("isSigned and isAutomated survive persistence; an unmarked copy does not clear them")
     @MainActor
     func packetMarkersRoundTrip() async throws {
         let (store, _) = makeStore()
         var signed = sampleMessage(packetId: 1001)
         signed.isSigned = true
+        signed.isAutomated = true
         store.upsertMessage(signed, isDirect: false, partnerNodeId: nil)
         store.upsertMessage(sampleMessage(packetId: 1002), isDirect: false, partnerNodeId: nil)
         // A later unsigned copy of the signed message keeps the marker.
@@ -281,7 +282,9 @@ struct PersistenceTests {
         _ = store.hydrate(appState: state)
         let messages = try #require(state.channelMessages[0])
         #expect(messages.first { $0.packetId == 1001 }?.isSigned == true)
+        #expect(messages.first { $0.packetId == 1001 }?.isAutomated == true)
         #expect(messages.first { $0.packetId == 1002 }?.isSigned == false)
+        #expect(messages.first { $0.packetId == 1002 }?.isAutomated == false)
     }
 
     @Test("A version 6 store migrates and its messages read back unmarked")
@@ -295,7 +298,7 @@ struct PersistenceTests {
         let migratedURL = directory.appendingPathComponent("v7.sqlite")
         let oldModel = TestModelFactory.makeVersion6Model()
         let currentModel = TestModelFactory.makeModel()
-        let markers = ["isSigned"]
+        let markers = ["isSigned", "isAutomated"]
         for marker in markers {
             #expect(oldModel.entitiesByName["MHMessageEntity"]?.attributesByName[marker] == nil)
             #expect(currentModel.entitiesByName["MHMessageEntity"]?.attributesByName[marker] != nil)

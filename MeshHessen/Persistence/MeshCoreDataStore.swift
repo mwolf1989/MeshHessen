@@ -909,6 +909,9 @@ final class MeshCoreDataStore {
             if message.isSigned {
                 messageObject.setValue(true, forKey: "isSigned")
             }
+            if message.isAutomated {
+                messageObject.setValue(true, forKey: "isAutomated")
+            }
 
             let persistedReactions = Self.decodeReactions(messageObject.value(forKey: "reactionsData") as? Data)
             let mergedReactions = Self.mergingReactions(persistedReactions, with: message.reactionsByEmoji)
@@ -1352,7 +1355,8 @@ final class MeshCoreDataStore {
             reactionsByEmoji: Self.decodeReactions(object.value(forKey: "reactionsData") as? Data),
             cipher: object.value(forKey: "cipher") as? Data,
             isPki: (object.value(forKey: "isPki") as? NSNumber)?.boolValue,
-            isSigned: object.value(forKey: "isSigned") as? Bool ?? false
+            isSigned: object.value(forKey: "isSigned") as? Bool ?? false,
+            isAutomated: object.value(forKey: "isAutomated") as? Bool ?? false
         )
         let isDirect = object.value(forKey: "isDirect") as? Bool ?? false
         return isDirect ? message : message.normalizingUnknownChannel()

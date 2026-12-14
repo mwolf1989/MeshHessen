@@ -143,6 +143,39 @@ struct PacketMarkerTests {
         #expect(harness.state.node(forId: 0x0000_00B2)?.signsPackets == false)
     }
 
+    @Test("Automation bit marks the message and survives the database")
+    func automationBitMarksMessageAndPersists() async throws {
+        let harness = try PacketTestHarness.make()
+        defer { harness.cleanUp() }
+        let model = TestModelFactory.makeModel()
+        let store = MeshCoreDataStore(persistenceController: PersistenceController(managedObjectModel: model, inMemory: true))
+        harness.service.coreDataStore = store
+
+        let automation = MeshtasticProtocolService.dataBitfieldAutomation
+        try harness.injectText("weather report", id: 101, bitfield: automation | 1)
+        try harness.injectText("typed by hand", id: 102, bitfield: 1)   // ok_to_mqtt only
+        try harness.injectText("no bitfield at all", id: 103)
+
+        let flags = [UInt32(101), 102, 103].map { harness.channelMessages(id: $0).first?.isAutomated }
+        #expect(flags == [true, false, false])
+
+        try await Task.sleep(for: .milliseconds(200))
+        let reloaded = AppState()
+        _ = store.hydrate(appState: reloaded)
+        let rows = [UInt32(101), 102, 103].map { id in reloaded.allMessages.first { $0.packetId == id }?.isAutomated }
+        #expect(rows == [true, false, false])
+    }
+
+    @Test("Our own text payload never claims automation")
+    func ownTextNeverSetsAutomationBit() {
+        let plain = MeshtasticProtocolService.makeTextMessageData(text: "hallo")
+        let reply = MeshtasticProtocolService.makeTextMessageData(text: "re", replyToPacketId: 42)
+        for data in [plain, reply] {
+            #expect(data.bitfield & MeshtasticProtocolService.dataBitfieldAutomation == 0)
+            #expect(!MeshtasticProtocolService.isAutomated(data))
+        }
+    }
+
     @Test("An unsigned copy of a signed message keeps the marker")
     func mergeKeepsSignature() throws {
         let state = AppState()
@@ -151,11 +184,15 @@ struct PacketMarkerTests {
             message: "x", channelIndex: 0, channelName: ""
         )
         signed.isSigned = true
+        signed.isAutomated = true
         state.appendMessage(signed)
         var copy = signed
         copy.id = UUID()
         copy.isSigned = false
+        copy.isAutomated = false
         state.appendMessage(copy)
-        #expect(state.allMessages.filter { $0.packetId == 7 }.map(\.isSigned) == [true])
+        let merged = state.allMessages.filter { $0.packetId == 7 }
+        #expect(merged.map(\.isSigned) == [true])
+        #expect(merged.map(\.isAutomated) == [true])
     }
 }

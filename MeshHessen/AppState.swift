@@ -453,6 +453,7 @@ final class AppState {
         if let isPki = incoming.isPki { merged.isPki = isPki }
         // A verified signature is never taken back by an unsigned copy.
         if incoming.isSigned { merged.isSigned = true }
+        if incoming.isAutomated { merged.isAutomated = true }
 
         if incoming.deliveryState != .none {
             merged.deliveryState = incoming.deliveryState
