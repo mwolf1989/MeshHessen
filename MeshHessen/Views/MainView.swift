@@ -189,6 +189,23 @@ struct MainView: View {
         } message: {
             Text("Do you really want to disconnect from the connected device?")
         }
+        .confirmationDialog(
+            "Delete from Node DB?",
+            isPresented: Binding(
+                get: { coordinator.pendingNodeRemoval != nil },
+                set: { if !$0 { coordinator.pendingNodeRemoval = nil } }
+            ),
+            presenting: coordinator.pendingNodeRemoval
+        ) { node in
+            Button("Delete", role: .destructive) {
+                Task { await coordinator.removeNode(node) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { node in
+            Text(
+                "Delete \(node.name) (\(node.nodeId)) from the device's node DB and from this client?\n\nThe node reappears as soon as it is heard again. Telemetry history and messages are kept."
+            )
+        }
         .alert(
             "Node Public Key Changed",
             isPresented: Binding(

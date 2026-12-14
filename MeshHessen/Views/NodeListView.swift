@@ -63,6 +63,18 @@ struct NodeListView: View {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(node.nodeId, forType: .string)
                         }
+                        if !node.isOwnNode, node.id != appState.myNodeInfo?.nodeId {
+                            Divider()
+                            Button("Verify Key…") {
+                                coordinator.performNodeManagement(.verifyKey, on: node)
+                            }
+                            Button(node.isIgnored ? "Stop Ignoring" : "Ignore Node") {
+                                coordinator.performNodeManagement(.toggleIgnore, on: node)
+                            }
+                            Button("Delete from Node DB…", role: .destructive) {
+                                coordinator.performNodeManagement(.remove, on: node)
+                            }
+                        }
                         Divider()
                         Menu("Sort By") {
                             ForEach(NodeSortOrder.allCases) { sortOrder in
@@ -132,6 +144,7 @@ struct NodeListView: View {
                 Toggle("Infrastructure only", isOn: $settings.nodeListFilter.infrastructureOnly)
                 Toggle("Direct RF only", isOn: $settings.nodeListFilter.directOnly)
                 Toggle("Hide MQTT nodes", isOn: $settings.nodeListFilter.hideMqtt)
+                Toggle("Show ignored", isOn: $settings.nodeListFilter.showIgnored)
             } label: {
                 Label("Filter", systemImage: hasAdvancedFilter ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                     .labelStyle(.iconOnly)
@@ -207,6 +220,13 @@ private struct NodeRowView: View {
                         .font(.callout)
                         .fontWeight(.medium)
                         .lineLimit(1)
+                    if node.isIgnored {
+                        Image(systemName: "nosign")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .help(NodeInfo.ignoredHelpText)
+                            .accessibilityLabel(Text("Ignored"))
+                    }
                     if !node.status.isEmpty {
                         Image(systemName: "text.bubble")
                             .font(.caption)

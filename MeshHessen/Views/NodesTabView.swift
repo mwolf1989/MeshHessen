@@ -131,6 +131,12 @@ struct NodesTabView: View {
                         Circle().fill(color).frame(width: 8, height: 8)
                     }
                     Text(node.name).lineLimit(1)
+                    if node.isIgnored {
+                        Image(systemName: "nosign")
+                            .font(.caption2)
+                            .foregroundStyle(.red)
+                            .help(NodeInfo.ignoredHelpText)
+                    }
                     if !node.status.isEmpty {
                         Image(systemName: "text.bubble")
                             .font(.caption2)
@@ -272,6 +278,7 @@ struct NodesTabView: View {
                 Toggle("Infrastructure only", isOn: $settings.nodeListFilter.infrastructureOnly)
                 Toggle("Direct RF only", isOn: $settings.nodeListFilter.directOnly)
                 Toggle("Hide MQTT nodes", isOn: $settings.nodeListFilter.hideMqtt)
+                Toggle("Show ignored", isOn: $settings.nodeListFilter.showIgnored)
             } label: {
                 Label(
                     "Filter",
@@ -370,6 +377,18 @@ struct NodesTabView: View {
                 Button("Copy Public Key") {
                     copyToPasteboard(node.publicKey.base64EncodedString())
                 }
+            }
+        }
+        if !node.isOwnNode, node.id != appState.myNodeInfo?.nodeId {
+            Divider()
+            Button("Verify Key…") {
+                coordinator.performNodeManagement(.verifyKey, on: node)
+            }
+            Button(node.isIgnored ? "Stop Ignoring" : "Ignore Node") {
+                coordinator.performNodeManagement(.toggleIgnore, on: node)
+            }
+            Button("Delete from Node DB…", role: .destructive) {
+                coordinator.performNodeManagement(.remove, on: node)
             }
         }
         Divider()
@@ -490,6 +509,11 @@ private struct NodeTileView: View {
                     Text(node.name)
                         .font(.headline)
                         .lineLimit(1)
+                    if node.isIgnored {
+                        Image(systemName: "nosign")
+                            .foregroundStyle(.red)
+                            .help(NodeInfo.ignoredHelpText)
+                    }
                 }
                 HStack(spacing: 6) {
                     Text(node.shortName.isEmpty ? node.nodeId : node.shortName)
@@ -512,7 +536,11 @@ private struct NodeTileView: View {
 
             HStack(spacing: 6) {
                 if node.hasPublicKey {
-                    statusIcon("lock.shield.fill", color: .green, help: "PKI public key")
+                    if node.isKeyManuallyVerified {
+                        statusIcon("checkmark.shield.fill", color: .green, help: "Key manually verified")
+                    } else {
+                        statusIcon("lock.shield.fill", color: .green, help: "PKI public key")
+                    }
                 }
                 if node.isInfrastructure {
                     statusIcon("server.rack", color: .purple, help: "Infrastructure node")

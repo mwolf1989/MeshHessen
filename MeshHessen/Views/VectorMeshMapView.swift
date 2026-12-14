@@ -40,6 +40,7 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
     let onRemoteAdmin: (UInt32) -> Void
     let onRequestInfo: (NodeInfoRequestType, UInt32) -> Void
     let onTogglePath: (UInt32) -> Void
+    let onNodeManagement: (UInt32, NodeManagementMenuAction) -> Void
     let onSetOwnPosition: (CLLocationCoordinate2D) -> Void
     let onCreateWaypoint: (CLLocationCoordinate2D) -> Void
     let onShowWaypoint: (UInt32) -> Void
@@ -734,6 +735,16 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
             colorItem.submenu = colorMenu
             menu.addItem(colorItem)
             addMenuItem(String(localized: "Set Note"), .setNote(nodeId), to: menu)
+            if node?.isOwnNode != true, nodeId != parent.appState.myNodeInfo?.nodeId {
+                menu.addItem(.separator())
+                addMenuItem(String(localized: "Verify Key…"), .nodeManagement(nodeId, .verifyKey), to: menu)
+                addMenuItem(
+                    node?.isIgnored == true ? String(localized: "Stop Ignoring") : String(localized: "Ignore Node"),
+                    .nodeManagement(nodeId, .toggleIgnore),
+                    to: menu
+                )
+                addMenuItem(String(localized: "Delete from Node DB…"), .nodeManagement(nodeId, .remove), to: menu)
+            }
             menu.addItem(.separator())
             addMenuItem(String(localized: "Set as My Position"), .setAsMyPosition(nodeId), to: menu)
             if LocationLogger.shared.hasPositionLog(for: nodeId) {
@@ -797,6 +808,7 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
                       let latitude = node.latitude, let longitude = node.longitude else { return }
                 parent.onSetOwnPosition(.init(latitude: latitude, longitude: longitude))
             case .togglePath(let id): parent.onTogglePath(id)
+            case .nodeManagement(let id, let action): parent.onNodeManagement(id, action)
             case .setOwnPosition(let coordinate): parent.onSetOwnPosition(coordinate)
             case .createWaypoint(let coordinate): parent.onCreateWaypoint(coordinate)
             case .showWaypoint(let id): parent.onShowWaypoint(id)
@@ -994,6 +1006,7 @@ private final class VectorMapContextAction: NSObject {
         case setNote(UInt32)
         case setAsMyPosition(UInt32)
         case togglePath(UInt32)
+        case nodeManagement(UInt32, NodeManagementMenuAction)
         case setOwnPosition(CLLocationCoordinate2D)
         case createWaypoint(CLLocationCoordinate2D)
         case showWaypoint(UInt32)

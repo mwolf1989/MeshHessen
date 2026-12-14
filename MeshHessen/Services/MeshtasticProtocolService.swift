@@ -1094,6 +1094,9 @@ final class MeshtasticProtocolService {
     // MARK: - Text Message
 
     private func handleTextMessage(data: Meshtastic_Data, packet: Meshtastic_MeshPacket) {
+        // Ignored node: text and reactions are dropped alike.
+        if isFromIgnoredNode(packet.from) { return }
+
         // Check for emoji reaction (Data.emoji field is non-zero and replyId is set)
         if data.emoji != 0, data.replyID != 0 {
             handleEmojiReaction(data: data, packet: packet)
@@ -1224,6 +1227,8 @@ final class MeshtasticProtocolService {
             )
             return
         }
+        // No placeholder and no NodeInfo request for an ignored node.
+        if isFromIgnoredNode(packet.from) { return }
 
         let channelIndex = Self.resolvedChannelIndex(
             for: packet.channel,
@@ -1509,6 +1514,8 @@ final class MeshtasticProtocolService {
     /// Replaces the encrypted placeholder bubble with the decrypted text in
     /// `AppState` and Core Data. Returns `false` when there is no placeholder.
     private func applyLateDecryptedText(_ data: Meshtastic_Data, entry: PendingPkiEntry) -> Bool {
+        // Handled by dropping it: `false` would hand the text to `handleTextMessage`.
+        if isFromIgnoredNode(entry.from) { return true }
         guard let appState,
               let conversation = appState.dmConversations[entry.from],
               let placeholder = conversation.messages.first(where: {
@@ -2011,6 +2018,8 @@ final class MeshtasticProtocolService {
         node.viaMqtt = info.viaMqtt
         node.hopsAway = info.hasHopsAway ? Int(info.hopsAway) : nil
         node.isFavorite = info.isFavorite
+        node.isIgnored = info.isIgnored
+        node.isKeyManuallyVerified = info.isKeyManuallyVerified
         node.isOwnNode = info.num == myNodeId
         if FirmwareCapabilities.supportsV28(appState?.myNodeInfo?.firmwareVersion) {
             node.heardOnCurrentLora = info.heardOnCurrentLora
@@ -4855,6 +4864,206 @@ final class MeshtasticProtocolService {
         let sent = await sendAdminMessage(admin)
         if sent { appState?.node(forId: nodeId)?.isFavorite = isFavorite }
         return sent
+    }
+
+    // MARK: - Node management (local NodeDB)
+
+    /// Admin message for a NodeDB action on the local radio (Windows `RemoveNodeFromDeviceAsync` /
+    /// `SetNodeIgnoredAsync`).
+    nonisolated static func nodeManagementAdmin(
+        _ action: NodeManagementAction,
+        nodeId: UInt32,
+        sessionPasskey: Data
+    ) -> Meshtastic_AdminMessage {
+        var admin = Meshtastic_AdminMessage()
+        switch action {
+        case .remove:   admin.removeByNodenum = nodeId
+        case .ignore:   admin.setIgnoredNode = nodeId
+        case .unignore: admin.removeIgnoredNode = nodeId
+        }
+        admin.sessionPasskey = sessionPasskey
+        return admin
+    }
+
+    /// Deletes a node from the local radio's NodeDB (admin `remove_by_nodenum`, Android "Remove
+    /// node") and, once sent, from the node list. It reappears when heard again; telemetry,
+    /// messages and its stored key are kept. Refuses node 0 and our own node.
+    @discardableResult
+    func removeNodeFromDevice(_ nodeId: UInt32) async -> Bool {
+        guard nodeId != 0, nodeId != myNodeId else { return false }
+        await ensureSessionKey()
+        guard !sessionPasskey.isEmpty else { return false }
+
+        let admin = Self.nodeManagementAdmin(.remove, nodeId: nodeId, sessionPasskey: sessionPasskey)
+        guard await sendAdminMessage(admin) else { return false }
+        appState?.removeNode(nodeId)
+        pendingPositions.removeValue(forKey: nodeId)
+        coreDataStore?.hideNodeFromNodeDatabaseMirror(nodeId: nodeId)
+        AppLogger.shared.log("[Admin] RemoveByNodenum sent for \(String(format: "!%08x", nodeId))")
+        return true
+    }
+
+    /// Marks a node ignored on the local radio (admin `set_ignored_node` / `remove_ignored_node`,
+    /// Android "Ignore"): the firmware then drops every packet from it. Refuses our own node.
+    @discardableResult
+    func setNodeIgnored(_ ignored: Bool, nodeId: UInt32) async -> Bool {
+        guard nodeId != 0, nodeId != myNodeId else { return false }
+        await ensureSessionKey()
+        guard !sessionPasskey.isEmpty else { return false }
+
+        let admin = Self.nodeManagementAdmin(ignored ? .ignore : .unignore, nodeId: nodeId, sessionPasskey: sessionPasskey)
+        guard await sendAdminMessage(admin) else { return false }
+        appState?.node(forId: nodeId)?.isIgnored = ignored
+        AppLogger.shared.log(
+            "[Admin] \(ignored ? "SetIgnoredNode" : "RemoveIgnoredNode") sent for \(String(format: "!%08x", nodeId))"
+        )
+        return true
+    }
+
+    /// The firmware already drops an ignored node's packets at the router; this keeps the ones
+    /// the client decodes itself (MQTT proxy, late PKI decryption) out of the chat as well.
+    private func isFromIgnoredNode(_ from: UInt32) -> Bool {
+        guard from != myNodeId, appState?.node(forId: from)?.isIgnored == true else { return false }
+        AppLogger.shared.log("[MSG] dropped: \(String(format: "!%08x", from)) is ignored")
+        return true
+    }
+
+    // MARK: - Manual key verification
+
+    /// Maps a device notification to a handshake step of the firmware's KeyVerificationModule;
+    /// nil when it is not part of one (Windows `ToKeyVerificationEvent`).
+    nonisolated static func keyVerificationEvent(from note: Meshtastic_ClientNotification) -> KeyVerificationEvent? {
+        switch note.payloadVariant {
+        case .keyVerificationNumberInform(let inform):
+            return KeyVerificationEvent(
+                step: .numberInform,
+                nonce: inform.nonce,
+                remoteName: inform.remoteLongname,
+                securityNumber: inform.securityNumber,
+                isSender: false,
+                code: nil
+            )
+        case .keyVerificationNumberRequest(let request):
+            return KeyVerificationEvent(
+                step: .numberRequest,
+                nonce: request.nonce,
+                remoteName: request.remoteLongname,
+                securityNumber: 0,
+                isSender: true,
+                code: nil
+            )
+        case .keyVerificationFinal(let final):
+            // The dedicated field wins once a firmware fills it. Otherwise only the responding
+            // side's text carries this session's code: the initiating side formats its notice
+            // from a buffer it never refreshed, so that text must not be trusted there.
+            let code: String?
+            if KeyVerificationCode.isCode(final.verificationCharacters) {
+                code = final.verificationCharacters
+            } else {
+                code = final.isSender ? nil : KeyVerificationCode.fromNoticeText(note.message)
+            }
+            return KeyVerificationEvent(
+                step: .final,
+                nonce: final.nonce,
+                remoteName: final.remoteLongname,
+                securityNumber: 0,
+                isSender: final.isSender,
+                code: code
+            )
+        default:
+            guard note.type == .keyVerificationLicensedUnavailable else { return nil }
+            return KeyVerificationEvent(
+                step: .unavailable,
+                nonce: 0,
+                remoteName: "",
+                securityNumber: 0,
+                isSender: false,
+                code: nil
+            )
+        }
+    }
+
+    /// True when the key verification dialog owns this notice, so a generic device-notice
+    /// surface (036's interceptor) must not show it a second time. "Unavailable" stays a notice.
+    nonisolated static func isDeviceNoticeHandledByKeyVerification(_ note: Meshtastic_ClientNotification) -> Bool {
+        guard let event = keyVerificationEvent(from: note) else { return false }
+        return event.step != .unavailable
+    }
+
+    /// `AdminMessage.key_verification` for our own node (the device does all the cryptography).
+    nonisolated static func keyVerificationAdmin(
+        _ messageType: Meshtastic_KeyVerificationAdmin.MessageType,
+        remoteNodenum: UInt32 = 0,
+        nonce: UInt64 = 0,
+        securityNumber: UInt32? = nil,
+        sessionPasskey: Data
+    ) -> Meshtastic_AdminMessage {
+        var request = Meshtastic_KeyVerificationAdmin()
+        request.messageType = messageType
+        request.remoteNodenum = remoteNodenum
+        request.nonce = nonce
+        if let securityNumber { request.securityNumber = securityNumber }
+        var admin = Meshtastic_AdminMessage()
+        admin.keyVerification = request
+        admin.sessionPasskey = sessionPasskey
+        return admin
+    }
+
+    /// Asks our node to start a verification with `remote`. The device answers nothing by
+    /// itself; the next sign of life is a number request once the other node replied.
+    func startKeyVerification(remote: UInt32) async -> Bool {
+        guard remote != 0, remote != myNodeId else { return false }
+        return await sendKeyVerification(.initiateVerification, remoteNodenum: remote)
+    }
+
+    /// Hands the other node's security number to our node. A wrong number is dropped silently
+    /// by the firmware; the session stays open for another try.
+    func provideSecurityNumber(nonce: UInt64, number: UInt32) async -> Bool {
+        await sendKeyVerification(.provideSecurityNumber, nonce: nonce, securityNumber: number)
+    }
+
+    /// The user's verdict on the code comparison: accept marks the key as manually verified on
+    /// the device, reject (also the cancel path at any point) ends the session.
+    func finishKeyVerification(nonce: UInt64, accept: Bool) async -> Bool {
+        await sendKeyVerification(accept ? .doVerify : .doNotVerify, nonce: nonce)
+    }
+
+    /// The verification code of a session we started, from the keys this client knows;
+    /// nil when one is missing.
+    func computeOutgoingVerificationCode(remote: UInt32, nonce: UInt64, number: UInt32) -> String? {
+        let ownKey = ownSecurityPublicKey ?? nodeKeyService.publicKey(for: myNodeId)
+        let nodeKey = appState?.node(forId: remote)?.publicKey ?? Data()
+        let remoteKey = nodeKey.isEmpty ? nodeKeyService.publicKey(for: remote) : nodeKey
+        return KeyVerificationCode.forInitiator(
+            securityNumber: number,
+            nonce: nonce,
+            ownNum: myNodeId,
+            remoteNum: remote,
+            ownKey: ownKey,
+            remoteKey: remoteKey
+        )
+    }
+
+    private func sendKeyVerification(
+        _ messageType: Meshtastic_KeyVerificationAdmin.MessageType,
+        remoteNodenum: UInt32 = 0,
+        nonce: UInt64 = 0,
+        securityNumber: UInt32? = nil
+    ) async -> Bool {
+        await ensureSessionKey()
+        guard !sessionPasskey.isEmpty else { return false }
+        AppLogger.shared.log(
+            "[KeyVerify] > \(messageType) remote=\(String(format: "!%08x", remoteNodenum))",
+            debug: true
+        )
+        let admin = Self.keyVerificationAdmin(
+            messageType,
+            remoteNodenum: remoteNodenum,
+            nonce: nonce,
+            securityNumber: securityNumber,
+            sessionPasskey: sessionPasskey
+        )
+        return await sendAdminMessage(admin)
     }
 
     /// Adds or removes a favorite in the NodeDB of the selected admin target.

@@ -228,6 +228,12 @@ struct NodeInfoSheet: View {
                                 .font(.system(.caption, design: .monospaced))
                                 .lineLimit(1)
                                 .truncationMode(.middle)
+                            if node.isKeyManuallyVerified {
+                                Text("(verified)")
+                                    .font(.caption)
+                                    .foregroundStyle(.green)
+                                    .help("Key manually verified")
+                            }
                             Button("Copy", systemImage: "doc.on.doc") {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(node.publicKey.base64EncodedString(), forType: .string)

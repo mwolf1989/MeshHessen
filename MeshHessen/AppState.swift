@@ -481,8 +481,8 @@ final class AppState {
     /// Partial updates (e.g. a NodeInfo broadcast, which never carries a
     /// position) must not erase what is already known: coordinates are never
     /// cleared or replaced by the 0/0 "no fix" value, `lastHeard` only moves forward, and
-    /// NodeDB-only flags (`isFavorite`, `isOwnNode`, `viaMqtt`) are only taken
-    /// from device NodeDB snapshots (`refreshNodeDatabaseFlags`).
+    /// NodeDB-only flags (`isFavorite`, `isIgnored`, `isKeyManuallyVerified`, `isOwnNode`,
+    /// `viaMqtt`) are only taken from device NodeDB snapshots (`refreshNodeDatabaseFlags`).
     func upsertNode(_ info: NodeInfo, refreshNodeDatabaseFlags: Bool = false) {
         let previousName = nodes[info.id]?.name
         defer {
@@ -518,9 +518,17 @@ final class AppState {
                 existing.role = info.role
                 existing.isInfrastructure = info.isInfrastructure
             }
-            if !info.publicKey.isEmpty { existing.publicKey = info.publicKey }
+            if !info.publicKey.isEmpty {
+                // The device drops the "verified" flag together with the old key.
+                if !existing.publicKey.isEmpty, existing.publicKey != info.publicKey {
+                    existing.isKeyManuallyVerified = false
+                }
+                existing.publicKey = info.publicKey
+            }
             if refreshNodeDatabaseFlags {
                 existing.isFavorite = info.isFavorite
+                existing.isIgnored = info.isIgnored
+                existing.isKeyManuallyVerified = info.isKeyManuallyVerified
                 existing.isOwnNode = info.isOwnNode
                 existing.viaMqtt = info.viaMqtt
                 existing.heardOnCurrentLora = info.heardOnCurrentLora
@@ -845,6 +853,13 @@ final class AppState {
     /// channels, messages, and conversations.
     func resetNodeDatabaseMirror() {
         nodes.removeAll()
+    }
+
+    /// Forgets one node after it was removed from the radio's NodeDB. Messages and
+    /// conversations stay; the node comes back when it is heard again.
+    func removeNode(_ nodeId: UInt32) {
+        nodes.removeValue(forKey: nodeId)
+        if mapFocusNodeId == nodeId { mapFocusNodeId = nil }
     }
 
     /// Resets transient connection state. CoreData-backed data (nodes, channels,

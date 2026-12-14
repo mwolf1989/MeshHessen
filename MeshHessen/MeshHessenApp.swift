@@ -76,6 +76,9 @@ struct MeshHessenApp: App {
                 .onChange(of: kioskState.isLocked) { _, _ in
                     Task { await coordinator.applyAuxiliaryServiceSettings() }
                 }
+                .onChange(of: coordinator.keyVerificationWindowRequest) { _, _ in
+                    openWindow(id: "key-verification")
+                }
                 .background(WindowConstrainer())
         }
         .windowStyle(.titleBar)
@@ -114,6 +117,20 @@ struct MeshHessenApp: App {
         }
         .windowStyle(.titleBar)
         .defaultSize(width: 750, height: 520)
+
+        // MARK: - Key Verification
+        Window("Verify Key", id: "key-verification") {
+            KeyVerificationView()
+                .font(settings.scaledBodyFont)
+                .environment(\.locale, settings.appLocale)
+                .preferredColorScheme(settings.preferredColorScheme)
+                .environment(\.appState, coordinator.appState)
+                .environment(\.managedObjectContext, persistenceController.container.viewContext)
+                .environment(\.persistenceController, persistenceController)
+                .environment(coordinator)
+        }
+        .windowStyle(.titleBar)
+        .windowResizability(.contentSize)
 
         // MARK: - Telemetry Dashboard
         Window("Telemetry Dashboard", id: "dashboard") {

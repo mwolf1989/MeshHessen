@@ -25666,6 +25666,396 @@
           }
         }
       }
+    },
+    "Delete from Node DB…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Node-DB löschen…"
+          }
+        }
+      }
+    },
+    "Delete from Node DB?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus der Node-DB löschen?"
+          }
+        }
+      }
+    },
+    "Delete %@ (%@) from the device's node DB and from this client?\n\nThe node reappears as soon as it is heard again. Telemetry history and messages are kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@) aus der Node-DB des Geräts und aus diesem Client löschen?\n\nDer Node erscheint wieder, sobald er das nächste Mal gehört wird. Telemetrie-Verlauf und Nachrichten bleiben erhalten."
+          }
+        }
+      }
+    },
+    "%@ deleted from the node DB" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ aus der Node-DB gelöscht"
+          }
+        }
+      }
+    },
+    "%@ could not be deleted from the node DB" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ konnte nicht aus der Node-DB gelöscht werden"
+          }
+        }
+      }
+    },
+    "Node DB" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node-DB"
+          }
+        }
+      }
+    },
+    "Ignore Node" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node ignorieren"
+          }
+        }
+      }
+    },
+    "Stop Ignoring" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht mehr ignorieren"
+          }
+        }
+      }
+    },
+    "Ignored – the device drops every packet from this node (like \"Ignore\" in the Android app)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignoriert – das Gerät verwirft alle Pakete dieses Nodes (wie „Ignorieren“ in der Android-App)"
+          }
+        }
+      }
+    },
+    "%@ is now ignored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird jetzt ignoriert"
+          }
+        }
+      }
+    },
+    "%@ is no longer ignored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird nicht mehr ignoriert"
+          }
+        }
+      }
+    },
+    "Show ignored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignorierte anzeigen"
+          }
+        }
+      }
+    },
+    "Ignored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignoriert"
+          }
+        }
+      }
+    },
+    "Sending to the device failed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senden an das Gerät fehlgeschlagen."
+          }
+        }
+      }
+    },
+    "Codes match" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codes sind gleich"
+          }
+        }
+      }
+    },
+    "Codes differ" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codes sind verschieden"
+          }
+        }
+      }
+    },
+    "Please enter the six-digit number." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte die sechsstellige Nummer eingeben."
+          }
+        }
+      }
+    },
+    "The number does not match the other node's answer. Please enter it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Nummer passt nicht zur Antwort des anderen Nodes. Bitte erneut eingeben."
+          }
+        }
+      }
+    },
+    "No answer from %@. The node is out of reach, busy with another verification, or its firmware does not know key verification." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Antwort von %@. Der Node ist nicht erreichbar, gerade mit einer anderen Prüfung beschäftigt oder seine Firmware kennt die Schlüsselprüfung nicht."
+          }
+        }
+      }
+    },
+    "The verification expired. The device ends it after 60 seconds without progress." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Prüfung ist abgelaufen. Das Gerät beendet sie nach 60 Sekunden ohne Fortschritt."
+          }
+        }
+      }
+    },
+    "The key of %@ is now marked as verified." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Schlüssel von %@ ist jetzt als geprüft markiert."
+          }
+        }
+      }
+    },
+    "Verification rejected. The key stays unverified." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfung abgelehnt. Der Schlüssel bleibt ungeprüft."
+          }
+        }
+      }
+    },
+    "Request sent to %@. Waiting for the answer …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anfrage an %@ gesendet. Warte auf die Antwort …"
+          }
+        }
+      }
+    },
+    "The node has to be reachable. It accepts one request per minute at most." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Node muss erreichbar sein. Er nimmt höchstens eine Anfrage pro Minute an."
+          }
+        }
+      }
+    },
+    "%@ now shows a six-digit security number. Have it told to you over a second channel, for example in person or on the phone, and enter it here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ zeigt jetzt eine sechsstellige Sicherheitsnummer an. Lass sie dir auf einem zweiten Weg nennen, zum Beispiel persönlich oder am Telefon, und gib sie hier ein."
+          }
+        }
+      }
+    },
+    "The device ends the verification after 60 seconds without input." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Gerät beendet die Prüfung nach 60 Sekunden ohne Eingabe."
+          }
+        }
+      }
+    },
+    "Checking the number …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Nummer wird geprüft …"
+          }
+        }
+      }
+    },
+    "%@ wants to verify keys. Tell that person this security number:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ möchte die Schlüssel prüfen. Nenne der Person diese Sicherheitsnummer:"
+          }
+        }
+      }
+    },
+    "Pass the number on over a second channel, for example in person or on the phone. Do not send it over the mesh. If you do not know the person, cancel." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib die Nummer auf einem zweiten Weg weiter, zum Beispiel persönlich oder am Telefon. Sende sie nicht über das Mesh. Kennst du die Person nicht, brich ab."
+          }
+        }
+      }
+    },
+    "Compare this verification code with the one %@ sees:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergleiche diesen Prüfcode mit dem, den %@ sieht:"
+          }
+        }
+      }
+    },
+    "The verification code cannot be computed here because the key of %@ was not known yet. Read it from your device's display and compare it with the other side's." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Prüfcode lässt sich hier nicht berechnen, weil der Schlüssel von %@ noch nicht bekannt war. Lies ihn am Display deines Geräts ab und vergleiche ihn mit dem der Gegenseite."
+          }
+        }
+      }
+    },
+    "Confirm only if both codes are the same character by character. Upper and lower case matter." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestätige nur, wenn beide Codes Zeichen für Zeichen gleich sind. Groß- und Kleinschreibung zählt."
+          }
+        }
+      }
+    },
+    "Verify Key…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel prüfen…"
+          }
+        }
+      }
+    },
+    "Verify Key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel prüfen"
+          }
+        }
+      }
+    },
+    "Not connected – key verification needs a device connection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht verbunden – die Schlüsselprüfung braucht eine Geräteverbindung"
+          }
+        }
+      }
+    },
+    "Key manually verified" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel manuell geprüft"
+          }
+        }
+      }
+    },
+    "(verified)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(geprüft)"
+          }
+        }
+      }
+    },
+    "Choose “Verify Key…” in a node's context menu." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle „Schlüssel prüfen…“ im Kontextmenü eines Nodes."
+          }
+        }
+      }
+    },
+    "Security number" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sicherheitsnummer"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
