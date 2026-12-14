@@ -382,11 +382,14 @@ struct NodesTabView: View {
         }
         if !node.isOwnNode, node.id != appState.myNodeInfo?.nodeId {
             Divider()
+            Button("Verify Key…") {
+                coordinator.performNodeManagement(.verifyKey, on: node)
+            }
             Button(node.isIgnored ? "Stop Ignoring" : "Ignore Node") {
-                Task { await coordinator.setNodeIgnored(node, ignored: !node.isIgnored) }
+                coordinator.performNodeManagement(.toggleIgnore, on: node)
             }
             Button("Delete from Node DB…", role: .destructive) {
-                coordinator.pendingNodeRemoval = node
+                coordinator.performNodeManagement(.remove, on: node)
             }
         }
         Divider()
@@ -533,7 +536,11 @@ private struct NodeTileView: View {
 
             HStack(spacing: 6) {
                 if node.hasPublicKey {
-                    statusIcon("lock.shield.fill", color: .green, help: "PKI public key")
+                    if node.isKeyManuallyVerified {
+                        statusIcon("checkmark.shield.fill", color: .green, help: "Key manually verified")
+                    } else {
+                        statusIcon("lock.shield.fill", color: .green, help: "PKI public key")
+                    }
                 }
                 if node.isInfrastructure {
                     statusIcon("server.rack", color: .purple, help: "Infrastructure node")

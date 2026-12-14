@@ -25826,6 +25826,76 @@
           }
         }
       }
+    },
+    "Verify Key…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel prüfen…"
+          }
+        }
+      }
+    },
+    "Verify Key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel prüfen"
+          }
+        }
+      }
+    },
+    "Not connected – key verification needs a device connection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht verbunden – die Schlüsselprüfung braucht eine Geräteverbindung"
+          }
+        }
+      }
+    },
+    "Key manually verified" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel manuell geprüft"
+          }
+        }
+      }
+    },
+    "(verified)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(geprüft)"
+          }
+        }
+      }
+    },
+    "Choose “Verify Key…” in a node's context menu." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle „Schlüssel prüfen…“ im Kontextmenü eines Nodes."
+          }
+        }
+      }
+    },
+    "Security number" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sicherheitsnummer"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

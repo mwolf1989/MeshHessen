@@ -1,3 +1,4 @@
+import AppKit
 import CoreBluetooth
 import CoreData
 import Foundation
@@ -124,11 +125,17 @@ final class AppCoordinator {
         }
         protocol_.onClientNotification = { [weak self] note in
             guard let self else { return }
+            // The key verification dialog takes its handshake steps first; the interceptor
+            // below keeps them out of the banner, the firmware assistant still gets every text.
+            self.routeKeyVerificationNotice(note)
             Self.fanOutClientNotification(
                 note,
                 firmware: self.firmwareClientNotificationHandler,
                 notices: self.deviceNotices
             )
+        }
+        deviceNotices.interceptor = { note in
+            MeshtasticProtocolService.isDeviceNoticeHandledByKeyVerification(note)
         }
         protocol_.onRequestRefused = { [weak self] destination, kind, error in
             self?.showRequestRefused(destination: destination, kind: kind, error: error)
@@ -485,6 +492,86 @@ final class AppCoordinator {
             text = String(localized: "\(name) is no longer ignored")
         }
         deviceNotices.show(severity: changed ? .info : .warning, title: String(localized: "Node DB"), text: text)
+    }
+
+    /// Runs a node-management action from a context menu (lists and maps).
+    func performNodeManagement(_ action: NodeManagementMenuAction, on node: NodeInfo) {
+        switch action {
+        case .remove:
+            pendingNodeRemoval = node
+        case .toggleIgnore:
+            Task { await setNodeIgnored(node, ignored: !node.isIgnored) }
+        case .verifyKey:
+            startKeyVerification(for: node)
+        }
+    }
+
+    // MARK: - Key verification
+
+    /// The single key verification (the device has one session slot); shown in the
+    /// "Verify Key" window. A finished session stays until the next one replaces it.
+    private(set) var keyVerification: KeyVerificationSession?
+    /// Bumped whenever the "Verify Key" window has to be opened or brought to the front.
+    private(set) var keyVerificationWindowRequest = 0
+
+    /// "Verify Key…" on a node: starts a verification, or brings an open one to the front.
+    func startKeyVerification(for node: NodeInfo) {
+        guard appState.protocolReady else {
+            deviceNotices.show(
+                severity: .warning,
+                title: String(localized: "Verify Key"),
+                text: String(localized: "Not connected – key verification needs a device connection")
+            )
+            return
+        }
+        guard !node.isOwnNode, node.id != protocol_.currentNodeId else { return }
+        if let open = keyVerification, !open.isFinished {
+            keyVerificationWindowRequest &+= 1
+            return
+        }
+        let session = makeKeyVerificationSession(remoteId: node.id, remoteName: node.name)
+        keyVerification = session
+        keyVerificationWindowRequest &+= 1
+        Task { await session.start() }
+    }
+
+    /// Hands a handshake notice to the open session, or opens a responder session when
+    /// another node (or the user on the device) started one. Other notices pass untouched.
+    func routeKeyVerificationNotice(_ note: Meshtastic_ClientNotification) {
+        guard let event = MeshtasticProtocolService.keyVerificationEvent(from: note) else { return }
+        if keyVerification?.isFinished ?? true {
+            // Nothing waits for "unavailable": it stays an ordinary device notice.
+            guard event.step != .unavailable else { return }
+            let name = event.remoteName.trimmingCharacters(in: .whitespacesAndNewlines)
+            keyVerification = makeKeyVerificationSession(remoteId: 0, remoteName: name.isEmpty ? "?" : event.remoteName)
+            keyVerificationWindowRequest &+= 1
+            if NSApp?.isActive == false {
+                NSApp?.requestUserAttention(.informationalRequest)
+            }
+        }
+        keyVerification?.handle(event)
+    }
+
+    private func makeKeyVerificationSession(remoteId: UInt32, remoteName: String) -> KeyVerificationSession {
+        let session = KeyVerificationSession(driver: protocol_, remoteId: remoteId, remoteName: remoteName)
+        session.onVerified = { [weak self] nodeId, name in
+            self?.markKeyVerified(nodeId: nodeId, longName: name)
+        }
+        return session
+    }
+
+    /// Shows the node as verified right away; the device delivers the flag with its next
+    /// NodeDB. Without a node number (another node started it) the long name decides, and
+    /// only when exactly one node carries it.
+    func markKeyVerified(nodeId: UInt32, longName: String) {
+        let node: NodeInfo?
+        if nodeId != 0 {
+            node = appState.node(forId: nodeId)
+        } else {
+            let matches = appState.nodes.values.filter { $0.longName == longName }
+            node = matches.count == 1 ? matches.first : nil
+        }
+        node?.isKeyManuallyVerified = true
     }
 
     // MARK: - Device Configuration

@@ -79,11 +79,14 @@ struct NodeListView: View {
                         }
                         if !node.isOwnNode, node.id != appState.myNodeInfo?.nodeId {
                             Divider()
+                            Button("Verify Key…") {
+                                coordinator.performNodeManagement(.verifyKey, on: node)
+                            }
                             Button(node.isIgnored ? "Stop Ignoring" : "Ignore Node") {
-                                Task { await coordinator.setNodeIgnored(node, ignored: !node.isIgnored) }
+                                coordinator.performNodeManagement(.toggleIgnore, on: node)
                             }
                             Button("Delete from Node DB…", role: .destructive) {
-                                coordinator.pendingNodeRemoval = node
+                                coordinator.performNodeManagement(.remove, on: node)
                             }
                         }
                         Divider()
