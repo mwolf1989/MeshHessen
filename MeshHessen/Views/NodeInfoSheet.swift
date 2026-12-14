@@ -157,7 +157,7 @@ struct NodeInfoSheet: View {
                 if node.batteryLevel > 0 {
                     GridRow {
                         Text("Battery").foregroundStyle(.secondary)
-                        Text("\(node.batteryLevel)%")
+                        Text(node.battery)
                     }
                 }
                 if node.snrFloat != 0 {

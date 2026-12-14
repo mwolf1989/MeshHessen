@@ -272,4 +272,46 @@ struct NodeDataCorrectnessTests {
         service.checkAndUpdate(nodeId: 0x42, shortName: "AB", longName: "Alice B", publicKey: key)
         #expect(service.storedNames(for: 0x42)?.longName == "Alice B")
     }
+
+    // MARK: - Step 3: battery
+
+    @Test("Battery text and icon derive from the level", arguments: [
+        (UInt32(0), "-", "battery.0"),
+        (UInt32(87), "87%", "battery.100"),
+        (UInt32(100), "100%", "battery.100"),
+        (UInt32(101), "🔌", "battery.100.bolt"),
+    ])
+    func batteryText(level: UInt32, text: String, image: String) {
+        let node = NodeInfo(id: 1, nodeId: "!00000001", shortName: "", longName: "")
+        node.batteryLevel = level
+        #expect(node.battery == text)
+        #expect(node.batterySystemImage == image)
+        #expect(node.isExternallyPowered == (level > 100))
+    }
+
+    @Test("An update without a battery level keeps the known level")
+    func batteryLevelZeroKeepsKnownLevel() {
+        let state = AppState()
+        let node = NodeInfo(id: 5, nodeId: "!00000005", shortName: "F", longName: "Five")
+        node.batteryLevel = 87
+        state.upsertNode(node)
+        state.upsertNode(NodeInfo(id: 5, nodeId: "!00000005", shortName: "F", longName: "Five"), refreshNodeDatabaseFlags: true)
+        #expect(state.node(forId: 5)?.batteryLevel == 87)
+        #expect(state.node(forId: 5)?.battery == "87%")
+    }
+
+    @Test("Core Data keeps the battery level after a level-0 upsert")
+    func coreDataBatteryLevelZero() async throws {
+        let (store, controller) = makeStore()
+        let node = NodeInfo(id: 6, nodeId: "!00000006", shortName: "S", longName: "Six")
+        node.batteryLevel = 87
+        store.upsertNode(node)
+        try await Task.sleep(for: .milliseconds(200))
+        node.batteryLevel = 0
+        store.upsertNode(node)
+        try await Task.sleep(for: .milliseconds(200))
+
+        let object = try #require(try storedNode(6, in: controller))
+        #expect(object.value(forKey: "batteryLevel") as? Int64 == 87)
+    }
 }

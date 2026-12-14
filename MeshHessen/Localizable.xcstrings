@@ -24056,6 +24056,26 @@
           }
         }
       }
+    },
+    "external power" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "externe Stromversorgung"
+          }
+        }
+      }
+    },
+    "%lld percent battery" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Prozent Akku"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

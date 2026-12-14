@@ -1785,7 +1785,6 @@ final class MeshtasticProtocolService {
         node.lastSeen = info.lastHeard > 0 ? formatTimestamp(Int(info.lastHeard)) : "-"
         let metrics = info.deviceMetrics
         node.batteryLevel = metrics.batteryLevel
-        node.battery = metrics.batteryLevel > 0 ? "\(metrics.batteryLevel)%" : "-"
         node.viaMqtt = info.viaMqtt
         node.hopsAway = info.hasHopsAway ? Int(info.hopsAway) : nil
         node.isFavorite = info.isFavorite
@@ -3716,7 +3715,6 @@ final class MeshtasticProtocolService {
         case .deviceMetrics(let metrics):
             if metrics.hasBatteryLevel, metrics.batteryLevel > 0 {
                 node.batteryLevel = metrics.batteryLevel
-                node.battery = metrics.batteryLevel <= 100 ? "\(metrics.batteryLevel)%" : "-"
             }
             if metrics.hasVoltage, metrics.voltage > 0 {
                 node.voltage = metrics.voltage

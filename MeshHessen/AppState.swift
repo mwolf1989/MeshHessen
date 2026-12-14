@@ -442,7 +442,7 @@ final class AppState {
                 existing.lastSeen = info.lastSeen
                 existing.lastHeard = info.lastHeard
             }
-            if info.battery != "-"   { existing.battery = info.battery; existing.batteryLevel = info.batteryLevel }
+            if info.batteryLevel > 0 { existing.batteryLevel = info.batteryLevel }
             if info.rssi != "-"      { existing.rssi = info.rssi; existing.rssiInt = info.rssiInt }
             if !Self.isNoFixPosition(info) {
                 if let lat = info.latitude  { existing.latitude = lat }

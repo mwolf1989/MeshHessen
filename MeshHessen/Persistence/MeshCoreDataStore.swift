@@ -959,7 +959,6 @@ final class MeshCoreDataStore {
         node.distance = object.value(forKey: "distanceText") as? String ?? "-"
         node.snr = object.value(forKey: "snrText") as? String ?? "-"
         node.rssi = object.value(forKey: "rssiText") as? String ?? "-"
-        node.battery = object.value(forKey: "batteryText") as? String ?? "-"
         node.lastSeen = object.value(forKey: "lastSeenText") as? String ?? "-"
         node.latitude = object.value(forKey: "latitude") as? Double
         node.longitude = object.value(forKey: "longitude") as? Double
