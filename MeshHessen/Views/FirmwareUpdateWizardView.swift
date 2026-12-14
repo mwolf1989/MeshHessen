@@ -226,6 +226,9 @@ private struct DeviceStep: View {
                     LabeledContent("Firmware", value: session.facts.firmwareVersion ?? "–")
                     LabeledContent("Build target", value: session.facts.pioEnv ?? "–")
                     LabeledContent("Connection", value: connectionText)
+                    if let bootloader = session.bootloaderStatus {
+                        LabeledContent("Bootloader", value: bootloader.describe())
+                    }
                 }
                 .padding(4)
             }
@@ -237,17 +240,27 @@ private struct DeviceStep: View {
                     color: .orange
                 )
             }
-            if session.hardware?.requiresBootloaderUpgradeForOta == true, session.connectionTarget?.type == .bluetooth {
+            switch session.bootloaderNotice {
+            case .warning:
                 VStack(alignment: .leading, spacing: 6) {
                     notice(
                         "This device usually ships with a bootloader that cannot update over Bluetooth. Update the bootloader once over USB before the first Bluetooth update.",
                         systemImage: "exclamationmark.triangle.fill",
                         color: .orange
                     )
-                    if let url = URL(string: FirmwareWizardLogic.bootloaderGuideURL) {
-                        Link("Open the bootloader update guide", destination: url)
-                    }
+                    bootloaderGuideLink
                 }
+            case .offer:
+                VStack(alignment: .leading, spacing: 6) {
+                    notice(
+                        "A newer bootloader exists for this device. Upgrading is optional and runs separately from the firmware update over USB. The firmware update works without it.",
+                        systemImage: "info.circle.fill",
+                        color: .blue
+                    )
+                    bootloaderGuideLink
+                }
+            case nil:
+                EmptyView()
             }
             if session.facts.isConnected, session.catalog?.isEmpty == false, !session.hardwareFromCatalog {
                 notice(
@@ -281,6 +294,13 @@ private struct DeviceStep: View {
         }
     }
 
+    @ViewBuilder
+    private var bootloaderGuideLink: some View {
+        if let url = URL(string: FirmwareWizardLogic.bootloaderGuideURL) {
+            Link("Open the bootloader update guide", destination: url)
+        }
+    }
+
     private var deviceName: String {
         let model = session.facts.hwModelName.isEmpty ? "" : session.facts.hwModelName
         if let hardware = session.hardware, session.hardwareFromCatalog {
@@ -297,7 +317,12 @@ private struct DeviceStep: View {
         case .bluetooth(_, let name): detail = "Bluetooth · \(name)"
         case .tcp(let host, let port): detail = "TCP · \(host):\(port)"
         }
-        return session.facts.isConnected ? detail : detail + " " + String(localized: "(disconnected)")
+        guard session.facts.isConnected else { return detail + " " + String(localized: "(disconnected)") }
+        // Firmware 2.8.4 reports its own Bluetooth address; the Mac cannot read it from a Bluetooth link.
+        if target.type != .bluetooth, let address = session.facts.bleAddress {
+            return detail + " · BLE \(address)"
+        }
+        return detail
     }
 
     private var catalogStatus: String {

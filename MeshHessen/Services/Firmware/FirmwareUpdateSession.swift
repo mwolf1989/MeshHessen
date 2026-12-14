@@ -77,6 +77,20 @@ struct FirmwareDeviceFacts: Equatable, Sendable {
     var wifiConfigured = false
     var connectionType: ConnectionType?
     var tcpHost: String?
+    /// `DeviceMetadata.bootloader_version` (firmware 2.8.4, nRF52): `major << 16 | minor << 8 | patch`,
+    /// 0 = not reported.
+    var bootloaderVersion: UInt32 = 0
+    /// `DeviceMetadata.ble_address` (firmware 2.8.4) as "AA:BB:CC:DD:EE:FF"; nil when not reported or
+    /// not a usable address.
+    var bleAddress: String?
+}
+
+/// The bootloader notice of the device page.
+enum FirmwareBootloaderNotice: Equatable, Sendable {
+    /// The catalog flags the board, the link is Bluetooth and the bootloader may predate 2.6.0.
+    case warning
+    /// A newer bootloader exists; an offer, never a condition.
+    case offer
 }
 
 // MARK: - Pure decisions
@@ -136,6 +150,7 @@ struct FirmwarePreflightInput {
     var catalogDate: Date?
     var hardware: DeviceHardware?
     var hardwareFromCatalog = false
+    var bootloader: BootloaderStatus?
     var method: FirmwareUpdateMethod = .wifiOta
     var methodAvailability: FirmwareMethodAvailability = .available
     var facts = FirmwareDeviceFacts()
@@ -213,9 +228,31 @@ enum FirmwareWizardLogic {
         ]
     }
 
-    /// Hardware whose stock bootloader cannot do Bluetooth DFU (catalog `requiresBootloaderUpgradeForOta`).
-    static func needsBootloaderUpgradeWarning(hardware: DeviceHardware?, method: FirmwareUpdateMethod?) -> Bool {
-        hardware?.requiresBootloaderUpgradeForOta == true && method == .bleDfu
+    /// Hardware whose stock bootloader cannot do Bluetooth DFU (catalog `requiresBootloaderUpgradeForOta`),
+    /// unless the device reports a bootloader from 2.6.0 on.
+    static func needsBootloaderUpgradeWarning(
+        hardware: DeviceHardware?,
+        method: FirmwareUpdateMethod?,
+        bootloader: BootloaderStatus?
+    ) -> Bool {
+        method == .bleDfu && flaggedBootloader(hardware: hardware, bootloader: bootloader)
+    }
+
+    /// Device page (Windows `RenderDeviceInfo`): the warning over a Bluetooth link while the catalog's flag
+    /// still applies; otherwise the offer when a newer bootloader is known to exist.
+    static func bootloaderNotice(
+        hardware: DeviceHardware?,
+        connectionType: ConnectionType?,
+        bootloader: BootloaderStatus?
+    ) -> FirmwareBootloaderNotice? {
+        if connectionType == .bluetooth, flaggedBootloader(hardware: hardware, bootloader: bootloader) {
+            return .warning
+        }
+        return bootloader?.upgradeOffered == true ? .offer : nil
+    }
+
+    private static func flaggedBootloader(hardware: DeviceHardware?, bootloader: BootloaderStatus?) -> Bool {
+        hardware?.requiresBootloaderUpgradeForOta == true && (bootloader?.mayPredateFirstNumbered ?? true)
     }
 
     static let bootloaderGuideURL = "https://meshtastic.org/docs/getting-started/flashing-firmware/nrf52/"
@@ -294,7 +331,7 @@ enum FirmwareWizardLogic {
         if let reason = input.methodAvailability.reason {
             items.append(.error(String(localized: "The selected method cannot be used: \(reason)")))
         }
-        if needsBootloaderUpgradeWarning(hardware: input.hardware, method: input.method) {
+        if needsBootloaderUpgradeWarning(hardware: input.hardware, method: input.method, bootloader: input.bootloader) {
             items.append(.warning(String(localized: "This device usually ships with a bootloader that cannot update over Bluetooth. Update the bootloader once over USB before the first Bluetooth update — otherwise the DFU fails (the device stays usable).")))
         }
 
@@ -399,6 +436,9 @@ extension AppCoordinator: FirmwareUpdateHost {
         let network = protocol_.receivedConfigs[.network]?.network
         facts.wifiConfigured = target?.type == .tcp
             || (network?.wifiEnabled == true && !(network?.wifiSsid.isEmpty ?? true))
+        if let metadata = protocol_.deviceMetadata {
+            facts.bootloaderVersion = metadata.bootloaderVersion
+        }
         return facts
     }
 
@@ -530,6 +570,19 @@ final class FirmwareUpdateSession {
     }
 
     // MARK: Derived
+
+    /// Installed nRF52 bootloader against the latest release; nil when the device reports none.
+    var bootloaderStatus: BootloaderStatus? {
+        BootloaderStatus.from(packed: facts.bootloaderVersion, latestTag: catalog?.bootloaderReleaseTag)
+    }
+
+    var bootloaderNotice: FirmwareBootloaderNotice? {
+        FirmwareWizardLogic.bootloaderNotice(
+            hardware: hardware,
+            connectionType: connectionTarget?.type,
+            bootloader: bootloaderStatus
+        )
+    }
 
     var methodOptions: [FirmwareMethodOption] {
         FirmwareWizardLogic.availableMethods(facts: facts, hardware: hardware)
@@ -735,6 +788,7 @@ final class FirmwareUpdateSession {
         input.catalogDate = catalog?.cacheDate
         input.hardware = hardware
         input.hardwareFromCatalog = hardwareFromCatalog
+        input.bootloader = bootloaderStatus
         input.method = method
         input.methodAvailability = methodAvailability
         input.facts = facts

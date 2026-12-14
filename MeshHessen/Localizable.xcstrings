@@ -27354,6 +27354,26 @@
           }
         }
       }
+    },
+    "Bootloader" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bootloader"
+          }
+        }
+      }
+    },
+    "A newer bootloader exists for this device. Upgrading is optional and runs separately from the firmware update over USB. The firmware update works without it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für dieses Gerät gibt es einen neueren Bootloader. Die Aktualisierung ist freiwillig und läuft getrennt vom Firmware-Update per USB. Das Firmware-Update funktioniert auch ohne sie."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

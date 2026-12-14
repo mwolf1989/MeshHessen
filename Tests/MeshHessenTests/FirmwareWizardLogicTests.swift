@@ -125,22 +125,28 @@ struct FirmwareWizardLogicTests {
         #expect(options.filter { $0.availability.isAvailable }.map(\.method) == [.bleDfu, .uf2])
     }
 
+    private static let flagged = DeviceHardware(
+        hwModel: 1,
+        hwModelSlug: "T_ECHO",
+        platformioTarget: "t-echo",
+        architecture: "nrf52840",
+        activelySupported: true,
+        displayName: "T-Echo",
+        requiresDfu: true,
+        requiresBootloaderUpgradeForOta: true,
+        supportLevel: nil
+    )
+
     @Test("Bootloader-upgrade warning only for flagged hardware and Bluetooth DFU")
     func bootloaderWarning() {
-        let flagged = DeviceHardware(
-            hwModel: 1,
-            hwModelSlug: "T_ECHO",
-            platformioTarget: "t-echo",
-            architecture: "nrf52840",
-            activelySupported: true,
-            displayName: "T-Echo",
-            requiresDfu: true,
-            requiresBootloaderUpgradeForOta: true,
-            supportLevel: nil
-        )
-        #expect(FirmwareWizardLogic.needsBootloaderUpgradeWarning(hardware: flagged, method: .bleDfu))
-        #expect(!FirmwareWizardLogic.needsBootloaderUpgradeWarning(hardware: flagged, method: .uf2))
-        #expect(!FirmwareWizardLogic.needsBootloaderUpgradeWarning(hardware: hardware("nrf52840"), method: .bleDfu))
+        let flagged = Self.flagged
+        #expect(FirmwareWizardLogic.needsBootloaderUpgradeWarning(hardware: flagged, method: .bleDfu, bootloader: nil))
+        #expect(!FirmwareWizardLogic.needsBootloaderUpgradeWarning(hardware: flagged, method: .uf2, bootloader: nil))
+        #expect(!FirmwareWizardLogic.needsBootloaderUpgradeWarning(
+            hardware: hardware("nrf52840"),
+            method: .bleDfu,
+            bootloader: nil
+        ))
 
         var input = FirmwarePreflightInput()
         input.hardware = flagged
@@ -150,6 +156,37 @@ struct FirmwareWizardLogicTests {
         #expect(items.contains { $0.level == .warning && $0.text.contains("bootloader") })
         // A warning never blocks; the missing file does.
         #expect(!FirmwareWizardLogic.canStart(items: items, artifact: nil, inspection: nil))
+    }
+
+    @Test("The reported bootloader lifts the warning from 2.6.0 on, not for 0.9.2")
+    func bootloaderWarningFollowsReportedVersion() throws {
+        let shared = try #require(BootloaderStatus.from(packed: 0x000902, latestTag: "2.6.3"))
+        let numbered = try #require(BootloaderStatus.from(packed: 0x020600, latestTag: "2.6.3"))
+        let current = try #require(BootloaderStatus.from(packed: 0x020603, latestTag: "2.6.3"))
+        let flagged = Self.flagged
+
+        #expect(FirmwareWizardLogic.needsBootloaderUpgradeWarning(hardware: flagged, method: .bleDfu, bootloader: shared))
+        #expect(!FirmwareWizardLogic.needsBootloaderUpgradeWarning(hardware: flagged, method: .bleDfu, bootloader: numbered))
+
+        // Device page: warning over Bluetooth while the flag applies, else the offer when one exists.
+        #expect(FirmwareWizardLogic.bootloaderNotice(hardware: flagged, connectionType: .bluetooth, bootloader: nil) == .warning)
+        #expect(FirmwareWizardLogic.bootloaderNotice(hardware: flagged, connectionType: .bluetooth, bootloader: shared) == .warning)
+        #expect(FirmwareWizardLogic.bootloaderNotice(hardware: flagged, connectionType: .bluetooth, bootloader: numbered) == .offer)
+        #expect(FirmwareWizardLogic.bootloaderNotice(hardware: flagged, connectionType: .bluetooth, bootloader: current) == nil)
+        // Over USB the warning does not apply, but a 0.9.2 device still gets the offer.
+        #expect(FirmwareWizardLogic.bootloaderNotice(hardware: flagged, connectionType: .serial, bootloader: shared) == .offer)
+        #expect(FirmwareWizardLogic.bootloaderNotice(hardware: flagged, connectionType: .serial, bootloader: nil) == nil)
+        #expect(FirmwareWizardLogic.bootloaderNotice(hardware: hardware("esp32"), connectionType: .bluetooth, bootloader: nil) == nil)
+
+        // Pre-flight: the warning row follows the reported bootloader.
+        var input = FirmwarePreflightInput()
+        input.hardware = flagged
+        input.method = .bleDfu
+        input.facts = facts(type: .bluetooth)
+        input.bootloader = numbered
+        #expect(!FirmwareWizardLogic.preflightItems(input).contains { $0.level == .warning && $0.text.contains("bootloader") })
+        input.bootloader = shared
+        #expect(FirmwareWizardLogic.preflightItems(input).contains { $0.level == .warning && $0.text.contains("bootloader") })
     }
 
     @Test("Version verdicts")
