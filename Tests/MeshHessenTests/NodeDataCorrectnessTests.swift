@@ -53,6 +53,7 @@ struct NodeDataCorrectnessTests {
         hopLimit: UInt32,
         rxTime: UInt32 = 0,
         snr: Float = 6.5,
+        rssi: Int32 = -90,
         through service: MeshtasticProtocolService
     ) throws {
         var packet = Meshtastic_MeshPacket()
@@ -63,6 +64,7 @@ struct NodeDataCorrectnessTests {
         packet.hopLimit = hopLimit
         packet.rxTime = rxTime
         packet.rxSnr = snr
+        packet.rxRssi = rssi
         packet.decoded = data
 
         var fromRadio = Meshtastic_FromRadio()

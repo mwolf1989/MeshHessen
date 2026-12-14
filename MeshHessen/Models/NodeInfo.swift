@@ -156,9 +156,22 @@ final class NodeInfo: Identifiable {
 
     // Direct RF metadata. Relay and MQTT packets must not overwrite these values.
     var hopsAway: Int?
+    /// Last packet WE heard with 0 hops, not via MQTT and with a real RSSI (the direct contact).
     var lastDirectHeard: Int32 = 0
     var directSnr: Float?
     var directRssi: Int32?
+
+    // Link memory (see `NodeLinkClass`). Only moves forward; restored from telemetry.db on connect.
+    /// Last packet heard over our own radio, any hop count (not MQTT, real RSSI).
+    var lastRfAt: Date?
+    /// Hop count of that packet (`nil` = unknown).
+    var lastRfHops: Int?
+    /// Last packet that reached us via MQTT.
+    var lastMqttAt: Date?
+    /// The node reported hearing US directly (its NeighborInfo list or a traceroute leg).
+    var heardUsDirectAt: Date?
+    /// Its SNR of us from that report.
+    var heardUsSnr: Float?
 
     // Latest environment / air-quality / host telemetry values.
     var temperature: Float?
@@ -244,8 +257,22 @@ final class NodeInfo: Identifiable {
         }
     }
 
+    var lastHeardAt: Date? {
+        lastHeard > 0 ? Date(timeIntervalSince1970: TimeInterval(lastHeard)) : nil
+    }
+
+    var lastDirectHeardAt: Date? {
+        lastDirectHeard > 0 ? Date(timeIntervalSince1970: TimeInterval(lastDirectHeard)) : nil
+    }
+
+    /// How the node reaches us now, from our own 48 h link memory.
+    var linkClass: NodeLinkClass {
+        NodeLinkClass.classify(self, now: Date())
+    }
+
+    /// Direct RF neighbour by our own link memory (filters, colours, map lines).
     var isDirectRF: Bool {
-        hopsAway == 0 && !viaMqtt && lastDirectHeard > 0
+        linkClass == .direct
     }
 
     var directSignalText: String? {
