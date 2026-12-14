@@ -27314,6 +27314,166 @@
           }
         }
       }
+    },
+    "older than %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "älter als %@"
+          }
+        }
+      }
+    },
+    "%@ · up to date, latest release %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · aktuell, neueste Version %2$@"
+          }
+        }
+      }
+    },
+    "%@ · latest release %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · neueste Version %2$@"
+          }
+        }
+      }
+    },
+    "%@ · a newer release exists" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · es gibt eine neuere Version"
+          }
+        }
+      }
+    },
+    "Bootloader" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bootloader"
+          }
+        }
+      }
+    },
+    "A newer bootloader exists for this device. Upgrading is optional and runs separately from the firmware update over USB. The firmware update works without it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für dieses Gerät gibt es einen neueren Bootloader. Die Aktualisierung ist freiwillig und läuft getrennt vom Firmware-Update per USB. Das Firmware-Update funktioniert auch ohne sie."
+          }
+        }
+      }
+    },
+    "Only over Bluetooth, or with firmware 2.8.4 or newer, which reports its Bluetooth address." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur über Bluetooth oder mit Firmware 2.8.4 oder neuer, die ihre Bluetooth-Adresse meldet."
+          }
+        }
+      }
+    },
+    "Only while connected to the device over Bluetooth. Over USB, use UF2." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur bei Bluetooth-Verbindung zum Gerät. Per USB bitte UF2 verwenden."
+          }
+        }
+      }
+    },
+    "Checking Bluetooth on this Mac…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth auf diesem Mac wird geprüft…"
+          }
+        }
+      }
+    },
+    "Bluetooth address reported by the device: %@. Preferred OTA loader names: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vom Gerät gemeldete Bluetooth-Adresse: %1$@. Bevorzugte Namen des OTA-Loaders: %2$@"
+          }
+        }
+      }
+    },
+    "Bluetooth access is not allowed. Allow Bluetooth for MeshHessen in System Settings › Privacy & Security › Bluetooth, then try again. Nothing was sent to the device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth-Zugriff ist nicht erlaubt. Erlaube Bluetooth für MeshHessen unter Systemeinstellungen › Datenschutz & Sicherheit › Bluetooth und versuche es erneut. An das Gerät wurde nichts gesendet."
+          }
+        }
+      }
+    },
+    "Bluetooth is turned off on this Mac. Turn it on and try again. Nothing was sent to the device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth ist auf diesem Mac ausgeschaltet. Schalte es ein und versuche es erneut. An das Gerät wurde nichts gesendet."
+          }
+        }
+      }
+    },
+    "This Mac does not support Bluetooth LE. Nothing was sent to the device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac unterstützt kein Bluetooth LE. An das Gerät wurde nichts gesendet."
+          }
+        }
+      }
+    },
+    "Bluetooth did not become ready in time (was the permission prompt answered?). Nothing was sent to the device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth war nicht rechtzeitig bereit (wurde die Berechtigungsabfrage beantwortet?). An das Gerät wurde nichts gesendet."
+          }
+        }
+      }
+    },
+    "The Mac cannot read Bluetooth addresses. It looks for the device's OTA loader by its service and name. Keep other devices in update mode away." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Mac kann keine Bluetooth-Adressen lesen. Er sucht den OTA-Loader des Geräts anhand seines Dienstes und Namens. Halte andere Geräte im Update-Modus fern."
+          }
+        }
+      }
+    },
+    "The OTA loader rejected the firmware hash. (If another device's OTA loader answered, nothing was written to it.)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der OTA-Loader lehnt den Firmware-Hash ab. Gerät neu starten und erneut versuchen. (Falls der OTA-Loader eines anderen Geräts geantwortet hat, wurde nichts darauf geschrieben.)"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

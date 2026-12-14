@@ -9,6 +9,7 @@ import Observation
 /// What the transfer step shows; also the progress events of the updaters.
 enum FirmwareTransferPhase: Equatable, Sendable {
     case backup
+    case checkingBluetooth
     case requestingOta
     case enteringBootloader
     case disconnecting
@@ -32,6 +33,7 @@ enum FirmwareTransferPhase: Equatable, Sendable {
     var text: String {
         switch self {
         case .backup: String(localized: "Backing up the configuration…")
+        case .checkingBluetooth: String(localized: "Checking Bluetooth on this Mac…")
         case .requestingOta: String(localized: "Asking the device to start its OTA loader…")
         case .enteringBootloader: String(localized: "Asking the device to start its bootloader…")
         case .disconnecting: String(localized: "Releasing the connection to the device…")
@@ -77,6 +79,20 @@ struct FirmwareDeviceFacts: Equatable, Sendable {
     var wifiConfigured = false
     var connectionType: ConnectionType?
     var tcpHost: String?
+    /// `DeviceMetadata.bootloader_version` (firmware 2.8.4, nRF52): `major << 16 | minor << 8 | patch`,
+    /// 0 = not reported.
+    var bootloaderVersion: UInt32 = 0
+    /// `DeviceMetadata.ble_address` (firmware 2.8.4) as "AA:BB:CC:DD:EE:FF"; nil when not reported or
+    /// not a usable address.
+    var bleAddress: String?
+}
+
+/// The bootloader notice of the device page.
+enum FirmwareBootloaderNotice: Equatable, Sendable {
+    /// The catalog flags the board, the link is Bluetooth and the bootloader may predate 2.6.0.
+    case warning
+    /// A newer bootloader exists; an offer, never a condition.
+    case offer
 }
 
 // MARK: - Pure decisions
@@ -136,6 +152,7 @@ struct FirmwarePreflightInput {
     var catalogDate: Date?
     var hardware: DeviceHardware?
     var hardwareFromCatalog = false
+    var bootloader: BootloaderStatus?
     var method: FirmwareUpdateMethod = .wifiOta
     var methodAvailability: FirmwareMethodAvailability = .available
     var facts = FirmwareDeviceFacts()
@@ -180,8 +197,10 @@ enum FirmwareWizardLogic {
             bleOta = .unavailable(String(localized: "Requires a connected device."))
         } else if architectureKnown, !isEsp {
             bleOta = .unavailable(String(localized: "Only for ESP32 devices."))
-        } else if !isBluetooth {
-            bleOta = .unavailable(String(localized: "Only while connected to the device over Bluetooth."))
+        } else if !isBluetooth, facts.bleAddress == nil {
+            // Over USB/TCP the Mac finds the loader on its own; only firmware that reports a Bluetooth radio
+            // (2.8.4+, `ble_address`) gets the method, as on Windows.
+            bleOta = .unavailable(String(localized: "Only over Bluetooth, or with firmware 2.8.4 or newer, which reports its Bluetooth address."))
         } else if !firmwareSupportsOta {
             bleOta = .unavailable(String(localized: "Requires firmware 2.7.17 or newer on the device."))
         } else {
@@ -193,7 +212,8 @@ enum FirmwareWizardLogic {
         if facts.isConnected, architectureKnown, !isNrf {
             bleDfu = .unavailable(String(localized: "Only for nRF52 devices."))
         } else if facts.isConnected, !isBluetooth {
-            bleDfu = .unavailable(String(localized: "Only while connected to the device over Bluetooth."))
+            // The buttonless trigger needs the bonded Bluetooth link.
+            bleDfu = .unavailable(String(localized: "Only while connected to the device over Bluetooth. Over USB, use UF2."))
         } else {
             bleDfu = .available
         }
@@ -213,9 +233,31 @@ enum FirmwareWizardLogic {
         ]
     }
 
-    /// Hardware whose stock bootloader cannot do Bluetooth DFU (catalog `requiresBootloaderUpgradeForOta`).
-    static func needsBootloaderUpgradeWarning(hardware: DeviceHardware?, method: FirmwareUpdateMethod?) -> Bool {
-        hardware?.requiresBootloaderUpgradeForOta == true && method == .bleDfu
+    /// Hardware whose stock bootloader cannot do Bluetooth DFU (catalog `requiresBootloaderUpgradeForOta`),
+    /// unless the device reports a bootloader from 2.6.0 on.
+    static func needsBootloaderUpgradeWarning(
+        hardware: DeviceHardware?,
+        method: FirmwareUpdateMethod?,
+        bootloader: BootloaderStatus?
+    ) -> Bool {
+        method == .bleDfu && flaggedBootloader(hardware: hardware, bootloader: bootloader)
+    }
+
+    /// Device page (Windows `RenderDeviceInfo`): the warning over a Bluetooth link while the catalog's flag
+    /// still applies; otherwise the offer when a newer bootloader is known to exist.
+    static func bootloaderNotice(
+        hardware: DeviceHardware?,
+        connectionType: ConnectionType?,
+        bootloader: BootloaderStatus?
+    ) -> FirmwareBootloaderNotice? {
+        if connectionType == .bluetooth, flaggedBootloader(hardware: hardware, bootloader: bootloader) {
+            return .warning
+        }
+        return bootloader?.upgradeOffered == true ? .offer : nil
+    }
+
+    private static func flaggedBootloader(hardware: DeviceHardware?, bootloader: BootloaderStatus?) -> Bool {
+        hardware?.requiresBootloaderUpgradeForOta == true && (bootloader?.mayPredateFirstNumbered ?? true)
     }
 
     static let bootloaderGuideURL = "https://meshtastic.org/docs/getting-started/flashing-firmware/nrf52/"
@@ -225,9 +267,11 @@ enum FirmwareWizardLogic {
         options.first { $0.availability.isAvailable }?.method
     }
 
-    /// ESP32 on USB without Wi-Fi: point to the web flasher instead of offering serial flashing.
+    /// ESP32 on USB without Wi-Fi and without Bluetooth OTA: point to the web flasher instead of offering
+    /// serial flashing.
     static func showsWebFlasherHint(facts: FirmwareDeviceFacts, hardware: DeviceHardware?) -> Bool {
         facts.isConnected && (hardware?.isEsp32 ?? false) && facts.connectionType == .serial && !facts.wifiConfigured
+            && facts.bleAddress == nil
     }
 
     static func versionVerdict(current: String?, selected: String?) -> FirmwareVersionVerdict {
@@ -294,7 +338,7 @@ enum FirmwareWizardLogic {
         if let reason = input.methodAvailability.reason {
             items.append(.error(String(localized: "The selected method cannot be used: \(reason)")))
         }
-        if needsBootloaderUpgradeWarning(hardware: input.hardware, method: input.method) {
+        if needsBootloaderUpgradeWarning(hardware: input.hardware, method: input.method, bootloader: input.bootloader) {
             items.append(.warning(String(localized: "This device usually ships with a bootloader that cannot update over Bluetooth. Update the bootloader once over USB before the first Bluetooth update — otherwise the DFU fails (the device stays usable).")))
         }
 
@@ -399,6 +443,10 @@ extension AppCoordinator: FirmwareUpdateHost {
         let network = protocol_.receivedConfigs[.network]?.network
         facts.wifiConfigured = target?.type == .tcp
             || (network?.wifiEnabled == true && !(network?.wifiSsid.isEmpty ?? true))
+        if let metadata = protocol_.deviceMetadata {
+            facts.bootloaderVersion = metadata.bootloaderVersion
+            facts.bleAddress = BleAddress.parse(metadata.bleAddress).map(BleAddress.format)
+        }
         return facts
     }
 
@@ -476,6 +524,12 @@ final class FirmwareUpdateSession {
     @ObservationIgnored private var runTask: Task<Void, Never>?
     @ObservationIgnored private var preflightTask: Task<Void, Never>?
     @ObservationIgnored private var manualDrive: URL?
+    /// Bluetooth OTA without a Bluetooth mesh link: Bluetooth must be on and allowed before anything is
+    /// sent. The real check may create the app's first `CBCentralManager` (permission prompt); tests
+    /// replace it so they never touch Bluetooth.
+    @ObservationIgnored var ensureBluetoothAvailable: @MainActor () async throws -> Void = {
+        try await BleGattLink.ensureBluetoothAvailable()
+    }
     /// True between `beginFirmwareUpdate()` and the matching end / reconnect.
     @ObservationIgnored private(set) var updateModeActive = false
 
@@ -530,6 +584,19 @@ final class FirmwareUpdateSession {
     }
 
     // MARK: Derived
+
+    /// Installed nRF52 bootloader against the latest release; nil when the device reports none.
+    var bootloaderStatus: BootloaderStatus? {
+        BootloaderStatus.from(packed: facts.bootloaderVersion, latestTag: catalog?.bootloaderReleaseTag)
+    }
+
+    var bootloaderNotice: FirmwareBootloaderNotice? {
+        FirmwareWizardLogic.bootloaderNotice(
+            hardware: hardware,
+            connectionType: connectionTarget?.type,
+            bootloader: bootloaderStatus
+        )
+    }
 
     var methodOptions: [FirmwareMethodOption] {
         FirmwareWizardLogic.availableMethods(facts: facts, hardware: hardware)
@@ -735,6 +802,7 @@ final class FirmwareUpdateSession {
         input.catalogDate = catalog?.cacheDate
         input.hardware = hardware
         input.hardwareFromCatalog = hardwareFromCatalog
+        input.bootloader = bootloaderStatus
         input.method = method
         input.methodAvailability = methodAvailability
         input.facts = facts
@@ -833,7 +901,8 @@ final class FirmwareUpdateSession {
             case .bleOta:
                 try await runBleOta(host: host, artifact: artifact)
                 outcome = .success(String(localized: "Firmware transferred and verified. The device restarts with the new firmware."))
-                showsBluetoothPairingHint = true
+                // A USB/TCP link has no pairing to go stale.
+                showsBluetoothPairingHint = connectionTarget?.type == .bluetooth
             case .bleDfu:
                 try await runBleDfu(artifact: artifact)
                 outcome = .success(String(localized: "Firmware transferred over Bluetooth DFU. The device restarts with the new firmware."))
@@ -899,9 +968,30 @@ final class FirmwareUpdateSession {
         return data
     }
 
+    /// Loader search: the former mesh peripheral (Bluetooth link) or the OTA service, preferring the names
+    /// derived from the Bluetooth address firmware 2.8.4 reports.
+    var esp32LoaderCriteria: BleScanCriteria {
+        .esp32Loader(
+            previous: bluetoothPeripheralID,
+            preferredNames: BleAddress.expectedLoaderNames(bleAddress: facts.bleAddress) ?? []
+        )
+    }
+
     private func runBleOta(host: any FirmwareUpdateHost, artifact: FirmwareArtifact) async throws {
         guard facts.isConnected else { throw FirmwareUpdateError.notConnected }
-        guard let meshID = bluetoothPeripheralID else { throw FirmwareUpdateError.bluetoothTargetUnknown }
+        let criteria = esp32LoaderCriteria
+        if connectionTarget?.type != .bluetooth {
+            // Nothing may be sent while Bluetooth is off or not allowed: the device would reboot into a
+            // loader nobody can reach. The mesh link stays up, so update mode ends with `run()`.
+            setPhase(.checkingBluetooth)
+            try await ensureBluetoothAvailable()
+            try Task.checkCancellation()
+        }
+        if let address = facts.bleAddress {
+            let names = criteria.preferredNames.joined(separator: ", ")
+            append(String(localized: "Bluetooth address reported by the device: \(address). Preferred OTA loader names: \(names)"))
+            AppLogger.shared.log("[OTA/BLE] Reported BLE address \(address), preferred loader names \(names)")
+        }
         let image = try await readVerifiedBytes(artifact)
         let dependencies = Esp32BleOtaUpdater.Dependencies(
             sendOtaRequest: { [weak host] sha in await host?.sendFirmwareOtaRequest(mode: .ble, sha256: sha) ?? false },
@@ -911,7 +1001,7 @@ final class FirmwareUpdateSession {
             releaseMeshLink: { [weak self] in await self?.releaseLink() },
             connectLoader: {
                 try await BleGattLink.scanAndConnect(
-                    criteria: .esp32Loader(previous: meshID),
+                    criteria: criteria,
                     attempts: Esp32BleOtaUpdater.scanAttempts,
                     timeout: Esp32BleOtaUpdater.scanTimeout,
                     retryDelay: Esp32BleOtaUpdater.scanRetryDelay,

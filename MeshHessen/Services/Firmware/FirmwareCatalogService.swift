@@ -91,6 +91,9 @@ struct FirmwareCatalog: Sendable {
     let cacheDate: Date?
     /// Why the online load failed (also set when the cache filled in), or why nothing is available.
     let errorMessage: String?
+    /// Latest Meshtastic nRF52 bootloader release (`otafixReleaseTag` of `resource/maintenanceUf2`); nil when
+    /// it was never read. Informative only.
+    var bootloaderReleaseTag: String? = nil
 
     var isEmpty: Bool { hardware.isEmpty && releases.isEmpty }
     var stable: [FirmwareRelease] { releases.filter { $0.channel == .stable } }
@@ -125,6 +128,7 @@ final class FirmwareCatalogService: Sendable {
 
     static let hardwareFileName = "deviceHardware.json"
     static let releasesFileName = "releases.json"
+    static let maintenanceFileName = "maintenanceUf2.json"
 
     /// `~/Library/Application Support/MeshHessen/firmware/` (inside the sandbox container).
     static var defaultCacheDirectory: URL {
@@ -207,7 +211,8 @@ final class FirmwareCatalogService: Sendable {
                 releases: releases,
                 isFromCache: true,
                 cacheDate: date,
-                errorMessage: onlineError
+                errorMessage: onlineError,
+                bootloaderReleaseTag: readCachedBootloaderTag()
             )
         } catch {
             AppLogger.shared.log("[FW] Catalog cache read failed: \(error.localizedDescription)")
@@ -247,14 +252,55 @@ final class FirmwareCatalogService: Sendable {
             AppLogger.shared.log("[FW] Catalog cache write failed: \(error.localizedDescription)")
         }
 
-        AppLogger.shared.log("[FW] Catalog online: \(hardware.count) devices, \(releases.count) releases")
+        let bootloaderTag = await loadBootloaderReleaseTag() ?? readCachedBootloaderTag()
+        AppLogger.shared.log(
+            "[FW] Catalog online: \(hardware.count) devices, \(releases.count) releases, bootloader \(bootloaderTag ?? "?")"
+        )
         return FirmwareCatalog(
             hardware: hardware,
             releases: releases,
             isFromCache: false,
             cacheDate: Date(),
-            errorMessage: nil
+            errorMessage: nil,
+            bootloaderReleaseTag: bootloaderTag
         )
+    }
+
+    /// Latest nRF52 bootloader release. Purely informative: every failure is only logged and never costs
+    /// the catalog. A parsed document is cached for offline use.
+    private func loadBootloaderReleaseTag() async -> String? {
+        guard let url = URL(string: Self.apiBaseURL + "resource/maintenanceUf2") else { return nil }
+        do {
+            let response = try await httpClient.get(Self.request(for: url))
+            guard response.isSuccess else { throw FirmwareCatalogError.httpStatus(response.statusCode) }
+            guard let tag = BootloaderStatus.parseOtafixReleaseTag(response.data) else {
+                throw FirmwareCatalogError.emptyDocument
+            }
+            do {
+                try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+                try response.data.write(
+                    to: cacheDirectory.appendingPathComponent(Self.maintenanceFileName),
+                    options: .atomic
+                )
+            } catch {
+                AppLogger.shared.log("[FW] Bootloader release cache write failed: \(error.localizedDescription)")
+            }
+            return tag
+        } catch {
+            AppLogger.shared.log("[FW] Bootloader release lookup failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private func readCachedBootloaderTag() -> String? {
+        let url = cacheDirectory.appendingPathComponent(Self.maintenanceFileName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        do {
+            return BootloaderStatus.parseOtafixReleaseTag(try Data(contentsOf: url))
+        } catch {
+            AppLogger.shared.log("[FW] Bootloader release cache read failed: \(error.localizedDescription)")
+            return nil
+        }
     }
 
     /// Modification date of the hardware cache file (or the release file when only that exists).
@@ -343,21 +389,29 @@ final class FirmwareCatalogService: Sendable {
 
     /// Best-effort architecture from a hardware-model name, for devices missing from the catalog (or when
     /// the catalog is unavailable). Accepts proto names ("HELTEC_V3") and Swift case names ("heltecV3").
-    /// Returns "esp32", "nrf52840", "rp2040" or nil.
+    /// Returns "esp32", "nrf52840", "rp2040" or nil. The longest matching keyword wins across all lists
+    /// (Windows 1.7.3.4): PICOMPUTER (esp32) over PICO (rp2040), TRACKER_T1000_E_ESP over TRACKER_T1000,
+    /// HELTEC_MESH_NODE (nrf52) over HELTEC (esp32). On a tie the earlier list (nrf, rp, esp) keeps it.
     static func guessArchitecture(hwModelName: String) -> String? {
         let name = normalizedModelName(hwModelName)
         guard !name.isEmpty else { return nil }
-        if nrfKeywords.contains(where: { name.contains($0) }) { return "nrf52840" }
-        if rpKeywords.contains(where: { name.contains($0) }) { return "rp2040" }
-        if espKeywords.contains(where: { name.contains($0) }) { return "esp32" }
-        return nil
+        var best: String?
+        var bestLength = 0
+        for (keywords, architecture) in [(nrfKeywords, "nrf52840"), (rpKeywords, "rp2040"), (espKeywords, "esp32")] {
+            for keyword in keywords where keyword.count > bestLength && name.contains(keyword) {
+                best = architecture
+                bestLength = keyword.count
+            }
+        }
+        return best
     }
 
     // MARK: - Private
 
     private static let nrfKeywords = [
         "RAK4631", "RAK2560", "RAK3", "T_ECHO", "TECHO", "T114", "NANO_G2", "WIO_WM1110", "WIO_TRACKER",
-        "TRACKER_T1000", "CANARYONE", "NRF52", "PPR", "XIAO_NRF52", "MESHLINK", "THINKNODE_M1", "T1000",
+        "TRACKER_T1000", "CANARYONE", "NRF52", "PPR", "XIAO_NRF52", "MESHLINK", "THINKNODE_M1",
+        "THINKNODE_M3", "THINKNODE_M4", "THINKNODE_M6", "THINKNODE_M8", "T1000",
         "ME25LS01", "MS24SF1", "SEEED_SOLAR", "HELTEC_MESH_NODE", "T_IMPULSE", "MUZI", "R1_NEO", "FEATHER_DIY",
         "RAK_WISMESH",
     ].map(normalizedModelName)
@@ -370,7 +424,8 @@ final class FirmwareCatalogService: Sendable {
         "TLORA", "TBEAM", "HELTEC", "T_DECK", "TDECK", "T_WATCH", "TWATCH", "STATION_G1", "STATION_G2", "DIY_V1",
         "NANO_G1", "M5STACK", "ESP32", "PICOMPUTER", "T_ETH", "TRACKER_T1000_E_ESP", "UNPHONE", "CHATTER",
         "WIPHONE", "SENSECAP", "SEEED_XIAO_S3", "RAK11200", "T_LORA_PAGER", "TLORA_PAGER", "RADIOMASTER",
-        "MESH_TAB", "THINKNODE_M2", "T_ETH_ELITE", "CDEBYTE", "BETAFPV", "LILYGO",
+        "MESH_TAB", "THINKNODE_M2", "THINKNODE_M5", "THINKNODE_M7", "THINKNODE_M9", "THINKNODE_G3", "T_ETH_ELITE",
+        "CDEBYTE", "BETAFPV", "LILYGO",
     ].map(normalizedModelName)
 
     /// Upper case without underscores, so "HELTEC_MESH_NODE_T114" and "heltecMeshNodeT114" compare equal.
