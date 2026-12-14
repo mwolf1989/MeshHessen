@@ -597,4 +597,57 @@ struct PersistenceTests {
         let messages = store.fetchChannelMessages(channelIndex: 0, limit: 3)
         #expect(messages.count == 3)
     }
+
+    // MARK: - Hydration floor
+
+    @Test("Newest per partner lists every conversation and the newest per channel floors the history")
+    @MainActor
+    func hydrationFloorPerConversation() async throws {
+        let (store, _) = makeStore()
+        let now = Date()
+        let quietPartner: UInt32 = 0x0000_0101
+        let busyPartner: UInt32 = 0x0000_0102
+        let me: UInt32 = 0x0000_0001
+
+        func dm(_ id: UInt32, from partner: UInt32, at date: Date) -> MessageItem {
+            MessageItem(
+                createdAt: date, packetId: id, time: "", from: "Peer", fromId: partner, toId: me,
+                message: "DM \(id)", channelIndex: 0, channelName: ""
+            )
+        }
+
+        store.upsertChannel(ChannelInfo(id: 0, name: "Primary", psk: "", role: "PRIMARY",
+                                        uplinkEnabled: false, downlinkEnabled: false))
+        store.upsertChannel(ChannelInfo(id: 2, name: "Ruhig", psk: "", role: "SECONDARY",
+                                        uplinkEnabled: false, downlinkEnabled: false))
+
+        // A partner whose only message is three days old.
+        store.upsertMessage(dm(1, from: quietPartner, at: now.addingTimeInterval(-3 * 86_400)),
+                            isDirect: true, partnerNodeId: quietPartner, partnerName: "Quiet")
+        // A busy partner with 25 messages in the last hours: the 24-h rule keeps all of them.
+        for index in 0..<25 {
+            store.upsertMessage(
+                dm(UInt32(100 + index), from: busyPartner, at: now.addingTimeInterval(-Double(25 - index) * 300)),
+                isDirect: true, partnerNodeId: busyPartner, partnerName: "Busy"
+            )
+        }
+        // A quiet channel with 30 messages from last week: only its newest 20.
+        let lastWeek = now.addingTimeInterval(-7 * 86_400)
+        for index in 0..<30 {
+            var message = sampleMessage(packetId: UInt32(1_000 + index), channelIndex: 2)
+            message.createdAt = lastWeek.addingTimeInterval(Double(index) * 60)
+            store.upsertMessage(message, isDirect: false, partnerNodeId: nil)
+        }
+        try await Task.sleep(for: .milliseconds(300))
+
+        let state = AppState()
+        _ = store.hydrate(appState: state)
+
+        #expect(state.dmConversations[quietPartner]?.messages.map(\.packetId) == [1])
+        #expect(state.dmConversations[busyPartner]?.messages.count == 25)
+        let quietChannel = try #require(state.channelMessages[2])
+        #expect(quietChannel.count == 20)
+        #expect(quietChannel.map(\.packetId) == (1_010..<1_030).map { UInt32($0) })
+        #expect(state.channelMessages[0]?.isEmpty ?? true)
+    }
 }
