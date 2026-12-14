@@ -25636,6 +25636,196 @@
           }
         }
       }
+    },
+    "Codes match" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codes sind gleich"
+          }
+        }
+      }
+    },
+    "Codes differ" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codes sind verschieden"
+          }
+        }
+      }
+    },
+    "There is no key verification in licensed (ham) mode." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im lizenzierten Betrieb (Amateurfunk) gibt es keine Schlüsselprüfung."
+          }
+        }
+      }
+    },
+    "Please enter the six-digit number." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte die sechsstellige Nummer eingeben."
+          }
+        }
+      }
+    },
+    "The number does not match the other node's answer. Please enter it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Nummer passt nicht zur Antwort des anderen Nodes. Bitte erneut eingeben."
+          }
+        }
+      }
+    },
+    "No answer from %@. The node is out of reach, busy with another verification, or its firmware does not know key verification." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Antwort von %@. Der Node ist nicht erreichbar, gerade mit einer anderen Prüfung beschäftigt oder seine Firmware kennt die Schlüsselprüfung nicht."
+          }
+        }
+      }
+    },
+    "The verification expired. The device ends it after 60 seconds without progress." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Prüfung ist abgelaufen. Das Gerät beendet sie nach 60 Sekunden ohne Fortschritt."
+          }
+        }
+      }
+    },
+    "The key of %@ is now marked as verified." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Schlüssel von %@ ist jetzt als geprüft markiert."
+          }
+        }
+      }
+    },
+    "Verification rejected. The key stays unverified." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfung abgelehnt. Der Schlüssel bleibt ungeprüft."
+          }
+        }
+      }
+    },
+    "Request sent to %@. Waiting for the answer …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anfrage an %@ gesendet. Warte auf die Antwort …"
+          }
+        }
+      }
+    },
+    "The node has to be reachable. It accepts one request per minute at most." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Node muss erreichbar sein. Er nimmt höchstens eine Anfrage pro Minute an."
+          }
+        }
+      }
+    },
+    "%@ now shows a six-digit security number. Have it told to you over a second channel, for example in person or on the phone, and enter it here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ zeigt jetzt eine sechsstellige Sicherheitsnummer an. Lass sie dir auf einem zweiten Weg nennen, zum Beispiel persönlich oder am Telefon, und gib sie hier ein."
+          }
+        }
+      }
+    },
+    "The device ends the verification after 60 seconds without input." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Gerät beendet die Prüfung nach 60 Sekunden ohne Eingabe."
+          }
+        }
+      }
+    },
+    "Checking the number …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Nummer wird geprüft …"
+          }
+        }
+      }
+    },
+    "%@ wants to verify keys. Tell that person this security number:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ möchte die Schlüssel prüfen. Nenne der Person diese Sicherheitsnummer:"
+          }
+        }
+      }
+    },
+    "Pass the number on over a second channel, for example in person or on the phone. Do not send it over the mesh. If you do not know the person, cancel." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib die Nummer auf einem zweiten Weg weiter, zum Beispiel persönlich oder am Telefon. Sende sie nicht über das Mesh. Kennst du die Person nicht, brich ab."
+          }
+        }
+      }
+    },
+    "Compare this verification code with the one %@ sees:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergleiche diesen Prüfcode mit dem, den %@ sieht:"
+          }
+        }
+      }
+    },
+    "The verification code cannot be computed here because the key of %@ was not known yet. Read it from your device's display and compare it with the other side's." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Prüfcode lässt sich hier nicht berechnen, weil der Schlüssel von %@ noch nicht bekannt war. Lies ihn am Display deines Geräts ab und vergleiche ihn mit dem der Gegenseite."
+          }
+        }
+      }
+    },
+    "Confirm only if both codes are the same character by character. Upper and lower case matter." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestätige nur, wenn beide Codes Zeichen für Zeichen gleich sind. Groß- und Kleinschreibung zählt."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

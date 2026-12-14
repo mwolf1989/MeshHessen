@@ -4839,6 +4839,144 @@ final class MeshtasticProtocolService {
         return true
     }
 
+    // MARK: - Manual key verification
+
+    /// Maps a device notification to a handshake step of the firmware's KeyVerificationModule;
+    /// nil when it is not part of one (Windows `ToKeyVerificationEvent`).
+    nonisolated static func keyVerificationEvent(from note: Meshtastic_ClientNotification) -> KeyVerificationEvent? {
+        switch note.payloadVariant {
+        case .keyVerificationNumberInform(let inform):
+            return KeyVerificationEvent(
+                step: .numberInform,
+                nonce: inform.nonce,
+                remoteName: inform.remoteLongname,
+                securityNumber: inform.securityNumber,
+                isSender: false,
+                code: nil
+            )
+        case .keyVerificationNumberRequest(let request):
+            return KeyVerificationEvent(
+                step: .numberRequest,
+                nonce: request.nonce,
+                remoteName: request.remoteLongname,
+                securityNumber: 0,
+                isSender: true,
+                code: nil
+            )
+        case .keyVerificationFinal(let final):
+            // The dedicated field wins once a firmware fills it. Otherwise only the responding
+            // side's text carries this session's code: the initiating side formats its notice
+            // from a buffer it never refreshed, so that text must not be trusted there.
+            let code: String?
+            if KeyVerificationCode.isCode(final.verificationCharacters) {
+                code = final.verificationCharacters
+            } else {
+                code = final.isSender ? nil : KeyVerificationCode.fromNoticeText(note.message)
+            }
+            return KeyVerificationEvent(
+                step: .final,
+                nonce: final.nonce,
+                remoteName: final.remoteLongname,
+                securityNumber: 0,
+                isSender: final.isSender,
+                code: code
+            )
+        default:
+            guard note.type == .keyVerificationLicensedUnavailable else { return nil }
+            return KeyVerificationEvent(
+                step: .unavailable,
+                nonce: 0,
+                remoteName: "",
+                securityNumber: 0,
+                isSender: false,
+                code: nil
+            )
+        }
+    }
+
+    /// True when the key verification dialog owns this notice, so a generic device-notice
+    /// surface (036's interceptor) must not show it a second time. "Unavailable" stays a notice.
+    nonisolated static func isDeviceNoticeHandledByKeyVerification(_ note: Meshtastic_ClientNotification) -> Bool {
+        guard let event = keyVerificationEvent(from: note) else { return false }
+        return event.step != .unavailable
+    }
+
+    /// `AdminMessage.key_verification` for our own node (the device does all the cryptography).
+    nonisolated static func keyVerificationAdmin(
+        _ messageType: Meshtastic_KeyVerificationAdmin.MessageType,
+        remoteNodenum: UInt32 = 0,
+        nonce: UInt64 = 0,
+        securityNumber: UInt32? = nil,
+        sessionPasskey: Data
+    ) -> Meshtastic_AdminMessage {
+        var request = Meshtastic_KeyVerificationAdmin()
+        request.messageType = messageType
+        request.remoteNodenum = remoteNodenum
+        request.nonce = nonce
+        if let securityNumber { request.securityNumber = securityNumber }
+        var admin = Meshtastic_AdminMessage()
+        admin.keyVerification = request
+        admin.sessionPasskey = sessionPasskey
+        return admin
+    }
+
+    /// Asks our node to start a verification with `remote`. The device answers nothing by
+    /// itself; the next sign of life is a number request once the other node replied.
+    func startKeyVerification(remote: UInt32) async -> Bool {
+        guard remote != 0, remote != myNodeId else { return false }
+        return await sendKeyVerification(.initiateVerification, remoteNodenum: remote)
+    }
+
+    /// Hands the other node's security number to our node. A wrong number is dropped silently
+    /// by the firmware; the session stays open for another try.
+    func provideSecurityNumber(nonce: UInt64, number: UInt32) async -> Bool {
+        await sendKeyVerification(.provideSecurityNumber, nonce: nonce, securityNumber: number)
+    }
+
+    /// The user's verdict on the code comparison: accept marks the key as manually verified on
+    /// the device, reject (also the cancel path at any point) ends the session.
+    func finishKeyVerification(nonce: UInt64, accept: Bool) async -> Bool {
+        await sendKeyVerification(accept ? .doVerify : .doNotVerify, nonce: nonce)
+    }
+
+    /// The verification code of a session we started, from the keys this client knows;
+    /// nil when one is missing.
+    func computeOutgoingVerificationCode(remote: UInt32, nonce: UInt64, number: UInt32) -> String? {
+        let ownKey = ownSecurityPublicKey ?? nodeKeyService.publicKey(for: myNodeId)
+        let nodeKey = appState?.node(forId: remote)?.publicKey ?? Data()
+        let remoteKey = nodeKey.isEmpty ? nodeKeyService.publicKey(for: remote) : nodeKey
+        return KeyVerificationCode.forInitiator(
+            securityNumber: number,
+            nonce: nonce,
+            ownNum: myNodeId,
+            remoteNum: remote,
+            ownKey: ownKey,
+            remoteKey: remoteKey
+        )
+    }
+
+    private func sendKeyVerification(
+        _ messageType: Meshtastic_KeyVerificationAdmin.MessageType,
+        remoteNodenum: UInt32 = 0,
+        nonce: UInt64 = 0,
+        securityNumber: UInt32? = nil
+    ) async -> Bool {
+        await ensureSessionKey()
+        guard !sessionPasskey.isEmpty else { return false }
+        AppLogger.shared.log(
+            "[KeyVerify] > \(messageType) remote=\(String(format: "!%08x", remoteNodenum))",
+            debug: true
+        )
+        let admin = Self.keyVerificationAdmin(
+            messageType,
+            remoteNodenum: remoteNodenum,
+            nonce: nonce,
+            securityNumber: securityNumber,
+            sessionPasskey: sessionPasskey
+        )
+        return await sendAdminMessage(admin)
+    }
+
     /// Adds or removes a favorite in the NodeDB of the selected admin target.
     /// For a remote target the command is authenticated with that node's own
     /// session key and routed to it instead of mutating the locally connected
