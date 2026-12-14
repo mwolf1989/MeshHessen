@@ -11,6 +11,8 @@ final class AppCoordinator {
     let appState: AppState
     let router: Router
     let protocol_: MeshtasticProtocolService
+    /// Banner under the connection status: device notices, refused requests.
+    let deviceNotices = DeviceNoticeCenter()
     let persistenceController: PersistenceController
     let coreDataStore: MeshCoreDataStore
     let backgroundContext: NSManagedObjectContext
@@ -121,7 +123,12 @@ final class AppCoordinator {
             self?.handleLinkStale()
         }
         protocol_.onClientNotification = { [weak self] note in
-            self?.firmwareClientNotificationHandler?(note.message)
+            guard let self else { return }
+            Self.fanOutClientNotification(
+                note,
+                firmware: self.firmwareClientNotificationHandler,
+                notices: self.deviceNotices
+            )
         }
         protocol_.onRequestRefused = { [weak self] destination, kind, error in
             self?.showRequestRefused(destination: destination, kind: kind, error: error)
@@ -299,6 +306,7 @@ final class AppCoordinator {
         clearExpectedSettingsWriteDisconnect()
         cancelProtocolInitialization()
         telemetryPolling.stop()
+        deviceNotices.dismiss()
 
         await protocol_.closeSession()
         protocol_.disconnect()
@@ -317,6 +325,16 @@ final class AppCoordinator {
         lastConnectionType = nil
         lastConnectionParameters = nil
         AppLogger.shared.log("[Coordinator] Disconnect complete", debug: true)
+    }
+
+    /// Firmware consumer first (unchanged behaviour), then the UI.
+    static func fanOutClientNotification(
+        _ note: Meshtastic_ClientNotification,
+        firmware: ((String) -> Void)?,
+        notices: DeviceNoticeCenter
+    ) {
+        firmware?(note.message)
+        notices.receive(note)
     }
 
     // MARK: - Firmware update hooks
@@ -1107,6 +1125,7 @@ final class AppCoordinator {
             appState.protocolReady = false
             appState.protocolStatusMessage = nil
             appState.resetForDisconnect()
+            deviceNotices.dismiss()
             return
         }
 
