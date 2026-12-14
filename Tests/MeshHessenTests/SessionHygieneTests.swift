@@ -216,3 +216,39 @@ struct ConfigOnlyReconnectTests {
     }
 }
 
+
+// MARK: - Log header
+
+@Suite("Log header build description")
+struct LogHeaderTests {
+    @Test("The build line names app version, build, macOS version and architecture")
+    func describeBuild() {
+        let line = AppLogger.describeBuild(
+            version: "1.2.1",
+            build: "42",
+            osVersion: OperatingSystemVersion(majorVersion: 15, minorVersion: 2, patchVersion: 0),
+            osVersionString: "Version 15.2 (Build 24C101)",
+            architecture: "arm64"
+        )
+        #expect(line == "v1.2.1 (42) | macOS 15.2 (Build 24C101) | arm64")
+    }
+
+    @Test("Missing values degrade gracefully")
+    func describeBuildMissingValues() {
+        let line = AppLogger.describeBuild(
+            version: nil,
+            build: nil,
+            osVersion: OperatingSystemVersion(majorVersion: 14, minorVersion: 7, patchVersion: 1),
+            osVersionString: "",
+            architecture: "x86_64"
+        )
+        #expect(line == "v? | macOS 14.7.1 | x86_64")
+    }
+
+    @Test("The live description contains a version and macOS")
+    func describeBuildLive() {
+        let line = AppLogger.describeBuild()
+        #expect(line.hasPrefix("v"))
+        #expect(line.contains("macOS"))
+    }
+}

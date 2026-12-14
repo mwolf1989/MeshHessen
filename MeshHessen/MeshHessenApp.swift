@@ -15,6 +15,7 @@ struct MeshHessenApp: App {
     @Environment(\.openWindow) private var openWindow
 
     init() {
+        AppLogger.installUncaughtExceptionHandler()
         let persistenceController = PersistenceController.shared
         self.persistenceController = persistenceController
         let notificationDelegate = NotificationPresentationDelegate()
