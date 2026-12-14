@@ -51,11 +51,11 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (one-line reason) | REJECTED 
 
 | Plan | Title | Prio | Effort | Risk | Depends on | Status |
 |------|-------|------|--------|------|------------|--------|
-| [030](030-protobuf-v2.8.4-nightly.md) | Protobufs to the 2.8.4 nightly (`baf8ce9`) | P1 | S | LOW–MED | — | TODO |
-| [031](031-node-data-correctness.md) | Unknown hops ≠ direct, names never blanked, battery 🔌, rx_time stamping | P1 | M | MED | — | TODO |
-| [032](032-session-hygiene.md) | ToRadio.disconnect, BLE read pump, config-only reconnect + backoff, log header | P1 | L | MED | — | TODO |
-| [033](033-remote-admin-confirmed-writes.md) | Remote admin confirmed writes, plain-language routing errors, refused requests | P1 | M | MED | — | TODO |
-| [034](034-dm-delivery-and-privacy.md) | `add_contact` before DMs, "forwarded" state + transport, 228/223-byte budget | P1 | M | MED | (033) | TODO |
+| [030](030-protobuf-v2.8.4-nightly.md) | Protobufs to the 2.8.4 nightly (`baf8ce9`) | P1 | S | LOW–MED | — | DONE (reviewed) — merged into `main` from `chore/030-protobuf-2.8.4` |
+| [031](031-node-data-correctness.md) | Unknown hops ≠ direct, names never blanked, battery 🔌, rx_time stamping | P1 | M | MED | — | DONE (reviewed) — merged into `main` from `fix/031-node-data-correctness` |
+| [032](032-session-hygiene.md) | ToRadio.disconnect, BLE read pump, config-only reconnect + backoff, log header | P1 | L | MED | — | DONE (reviewed, **not hardware-tested**) — merged into `main` from `fix/032-session-hygiene` |
+| [033](033-remote-admin-confirmed-writes.md) | Remote admin confirmed writes, plain-language routing errors, refused requests | P1 | M | MED | — | DONE (reviewed, **not hardware-tested**) — merged into `main` from `fix/033-remote-admin-confirmed-writes` |
+| [034](034-dm-delivery-and-privacy.md) | `add_contact` before DMs, "forwarded" state + transport, 228/223-byte budget | P1 | M | MED | (033) | DONE (reviewed, **not hardware-tested**) — merged into `main` from `fix/034-dm-delivery-privacy` |
 | [035](035-message-timestamps-and-history.md) | Message time from rx_time, history with context, 🔒/🔓 | P2 | M | LOW–MED | (031, 034) | TODO |
 | [036](036-device-notifications-ui.md) | Device notifications (ClientNotification) in the UI, 49 localized types | P2 | M | LOW | 030 | TODO |
 | [037](037-node-identity-and-number-migration.md) | Node identity store, history follows a renumbered node (CRC32) | P2 | L | MED–HIGH | 031, (036, 038) | TODO |
@@ -86,6 +86,19 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (one-line reason) | REJECTED 
 - **Protos**: 030 adds no new proto file; 039 copies `storeforward.proto` into `Proto/` (needs a `membershipExceptions` entry in `project.pbxproj`).
 - **Merge hotspots**: `MeshtasticProtocolService.swift` (nearly all), `handleRoutingPacket` (033, 034), `MainView.swift` (033, 036, 043, 044), node context menus (038, 040, 041), map neighbour lines (040, 041), `Localizable.xcstrings` (all — append conflicts as before).
 - **Decided (maintainer, 2026-12-14)**: 032 adopts the Windows reconnect limit — give up after 15 attempts (~7 min) instead of retrying forever.
+
+### Execution log (second audit)
+
+2026-12-14 (wave 1) — plans 030–033 executed in parallel by Opus 5.5 executors in isolated worktrees, 034 afterwards on the merged state; each branch reviewed and merged into `main` one at a time (030 `be0d58d`, 031 `edee70d`, 033 `e4e5447`, 032 `583a16a`, 034 `6b9c1e3`). Conflicts: `Localizable.xcstrings` (033: its 32 new keys appended as text); the 032 and 033 test files both declared `RecordingConnection` (032's renamed to `SessionRecordingConnection`, `c5132f1`). Coordinator fix `983615c`: background telemetry polling calls `requestNodeInfo(…, reportRefusal: false)` so a refusing or unreachable node does not raise a notice every cycle. The combined result builds (`swift build`, `xcodebuild` Debug) and `swift test` passes with 891 tests in 118 suites. Nothing was verified on hardware or in the running app.
+
+Learnings that affect later plans:
+- **030**: `Meshtastic_ClientNotification.type` (`NotificationType`), `DeviceMetadata.bootloaderVersion` (UInt32) / `.bleAddress` (String); toolchain `libprotoc 36.2` + `protoc-gen-swift 1.41.0`.
+- **031**: `PacketTime.heardAt(rxTime:now:)` (035, 046 reuse it); `hopCount` and `NodeInfo.hopsAway` are `Int?` — `nil` now means "unknown", no longer "MQTT"; `insertPacketRx(hopCount: Int?)`; `NodeInfo.battery` is computed from `batteryLevel` (`isExternallyPowered`, `batterySystemImage`); `AppState.hasRealUserNames`, `NodeKeyService.storedNames(for:)`. Leftovers: `MeshExport` still exports 101, `NodeInfoSheet` path row has no "? hops", `MyNodeInfo` can still get empty names from a userless NodeDB row.
+- **032**: `MeshtasticProtocolService.closeSession()`, `BoundedOperation.run(timeout:_:)`, `BleReadPump`, `bleService.linkStats` (`BleLinkStats`, for 043), `ReconnectBackoff` (gives up after 15 attempts — maintainer decision), config-only reconnect via `initialize(expectingNode:)`. Quit hook `AppDelegate.applicationShouldTerminate` lives in `MeshHessenApp.swift` (not in the SPM build, no unit test).
+- **033**: `RoutingError.explanation` / `wireName` / `describe` / `from(code:)` (+ `.pkiSendFailPublicKey`, `.unknown`); `AdminWriteOutcome` / `AdminWriteReport`; `protocol_.onRequestRefused` + minimal `AppState.transientNotice` / private `TransientNoticeView` in `MainView` — **036 must fold these into its notice surface** and add Windows' traceroute + `RATE_LIMIT_EXCEEDED` skip. Test helpers `RecordingConnection` / `RemoteAdminHarness` (internal, reusable). Swift Testing: a mutating call inside `#expect` does not compile.
+- **034**: `MessageDeliveryState.forwarded` (stored as the string "forwarded", no model version), `DeliveryEvent`, `RelayBearer`, `AppState.findOwnMessage(packetId:myNodeId:)`, `TextMessageBudget`, shared `MessageByteCounter`. `ensureLocalContactForDM` is private (the remote-favourites follow-up must open it). DM tests must inject a temporary `NodeKeyService` and not feed NodeInfo packets (otherwise they write the real `node_keys.csv`). On firmware older than 2.7.12 every DM recipient becomes a favourite on the radio (as on Windows).
+
+Hardware / in-app checks still open (a person): quit while connected logs "Sent ToRadio.disconnect" and exits within 5 s; nRF52 < 2.8 has Bluetooth right after a serial session; BLE reconnect after power-cycling logs "config only" and keeps the node list; swapping the device on the same port triggers a full download; BLE poll 250 ms → 1.5 s and link loss after 3 failed reads; reconnect gives up after ~7 min; remote save against a 2.8.3 node without our admin key, a 2.7 node (legacy note) and a multi-hop target (relay ACK then MAX_RETRANSMIT → "no answer"); rate-limited traceroute shows one notice; DM to a node evicted from the radio's NodeDB goes out as PKI after `add_contact`; grey "Forwarded" turning green; 101 % shows 🔌; backlog replay lands on the real times.
 
 ### Findings considered and not planned (second audit)
 
