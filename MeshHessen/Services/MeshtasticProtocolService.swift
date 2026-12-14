@@ -693,16 +693,20 @@ final class MeshtasticProtocolService {
     private func handleMeshPacket(_ packet: Meshtastic_MeshPacket) {
         let hopCount = Self.hopCount(hopStart: packet.hopStart, hopLimit: packet.hopLimit)
         let isDirectRF = Self.isDirectRF(hopCount: hopCount, viaMqtt: packet.viaMqtt)
+        // The radio's receive time: a backlog replayed after connecting must not
+        // land as one burst at the connect time.
+        let heardAt = PacketTime.heardAt(rxTime: packet.rxTime, now: Date())
 
         // Signal values represent direct RF quality. A relayed or MQTT packet must
         // never replace a previously measured direct link with a misleading value.
         if packet.from != 0 && packet.from != myNodeId, let senderNode = appState?.node(forId: packet.from) {
             senderNode.hopsAway = hopCount
             senderNode.viaMqtt = packet.viaMqtt
+            markHeard(senderNode, at: heardAt)
 
             if isDirectRF {
-                let timestamp = Int32(Date().timeIntervalSince1970)
-                senderNode.lastDirectHeard = timestamp
+                let timestamp = Int32(clamping: Int(heardAt.timeIntervalSince1970))
+                senderNode.lastDirectHeard = max(senderNode.lastDirectHeard, timestamp)
 
                 if packet.rxSnr != 0 {
                     senderNode.directSnr = packet.rxSnr
@@ -718,7 +722,7 @@ final class MeshtasticProtocolService {
                 directNeighborContacts.insert(
                     DirectNeighborContact(
                         nodeId: packet.from,
-                        timestamp: Date(),
+                        timestamp: heardAt,
                         snr: packet.rxSnr == 0 ? nil : packet.rxSnr,
                         rssi: packet.rxRssi == 0 ? nil : packet.rxRssi,
                         latitude: senderNode.latitude,
@@ -738,6 +742,7 @@ final class MeshtasticProtocolService {
             telemetryDatabase.insertPacketRx(
                 nodeId: packet.from,
                 packetId: packet.id,
+                timestamp: heardAt,
                 snr: packet.rxSnr,
                 rssi: packet.rxRssi,
                 hopCount: hopCount,
@@ -753,7 +758,7 @@ final class MeshtasticProtocolService {
                     neighbor: packet.from,
                     snr: packet.rxSnr,
                     source: .rx,
-                    timestamp: Date()
+                    timestamp: heardAt
                 )
             }
         }
@@ -876,6 +881,20 @@ final class MeshtasticProtocolService {
 
     nonisolated static func isDirectRF(hopCount: Int?, viaMqtt: Bool) -> Bool {
         hopCount == 0 && !viaMqtt
+    }
+
+    /// The radio's receive time of `packet` (see `PacketTime.heardAt`).
+    private func heardAt(_ packet: Meshtastic_MeshPacket) -> Date {
+        PacketTime.heardAt(rxTime: packet.rxTime, now: Date())
+    }
+
+    /// Moves `lastHeard`/`lastSeen` forward to `heardAt`; an older backlog packet
+    /// never pulls a fresher contact back.
+    private func markHeard(_ node: NodeInfo, at heardAt: Date) {
+        let heard = Int32(clamping: Int(heardAt.timeIntervalSince1970))
+        guard heard > node.lastHeard else { return }
+        node.lastHeard = heard
+        node.lastSeen = formatTime(heardAt)
     }
 
     // MARK: - Text Message
@@ -1615,7 +1634,7 @@ final class MeshtasticProtocolService {
             altitude: alt,
             groundSpeed: pos.groundSpeed,
             groundTrack: pos.groundTrack,
-            timestamp: Date()
+            timestamp: heardAt(packet)
         )
 
         // Location logging
@@ -2275,7 +2294,7 @@ final class MeshtasticProtocolService {
             lockedTo: protobuf.lockedTo,
             sourceNodeId: packet.from,
             channelIndex: packet.channel,
-            receivedAt: Date()
+            receivedAt: heardAt(packet)
         )
 
         if waypoint.isExpired {
@@ -2543,23 +2562,24 @@ final class MeshtasticProtocolService {
         let traceHops = hops.enumerated().map { (i, hop) in
             (nodeId: hop.nodeId, snrTowards: hop.snr, snrBack: nil as Float?)
         }
+        let heardTime = heardAt(packet)
         telemetryDatabase.insertTracerouteHops(
             requestId: data.requestID != 0 ? data.requestID : packet.id,
             sourceNodeId: myNodeId,
             destNodeId: packet.from,
-            hops: traceHops
+            hops: traceHops,
+            timestamp: heardTime
         )
 
         // RF-link evidence: adjacent nodes of a traceroute path heard each other.
         if myNodeId != 0 {
-            let now = Date()
             for link in Self.tracerouteLinks(source: myNodeId, destination: packet.from, route: route) {
                 telemetryDatabase.upsertRfLink(
                     observer: link.observer,
                     neighbor: link.neighbor,
                     snr: link.snr,
                     source: .traceroute,
-                    timestamp: now
+                    timestamp: heardTime
                 )
             }
         }
@@ -3570,14 +3590,14 @@ final class MeshtasticProtocolService {
         }
         guard info.nodeID != 0 else { return }
 
-        let now = Date()
+        let heardTime = heardAt(packet)
         for neighbor in info.neighbors where neighbor.nodeID != 0 {
             telemetryDatabase.upsertRfLink(
                 observer: info.nodeID,
                 neighbor: neighbor.nodeID,
                 snr: neighbor.snr,
                 source: .neighborInfo,
-                timestamp: now
+                timestamp: heardTime
             )
         }
 
@@ -3696,14 +3716,13 @@ final class MeshtasticProtocolService {
         let node = nodeForTelemetry(senderID: packet.from)
         defer { coreDataStore?.upsertNode(node) }
 
-        // Always update lastSeen/lastHeard
-        node.lastSeen = formatTime()
-        node.lastHeard = Int32(Date().timeIntervalSince1970)
+        // Covers senders created just now by `nodeForTelemetry` too.
+        let timestamp = heardAt(packet)
+        markHeard(node, at: timestamp)
 
         // Node position for day/night classification
         let lat = node.latitude ?? 0
         let lon = node.longitude ?? 0
-        let timestamp = Date()
 
         // Parse the Telemetry envelope (contains a variant oneof)
         guard let telemetry = try? Meshtastic_Telemetry(serializedBytes: data.payload) else {
@@ -4038,10 +4057,11 @@ final class MeshtasticProtocolService {
         let ble = UInt32(clamping: parseVarintField(data.payload, fieldNumber: 2) ?? 0)
         let uptimeSeconds = UInt32(clamping: parseVarintField(data.payload, fieldNumber: 3) ?? 0)
         node.paxMetrics = NodePaxMetrics(wifi: wifi, ble: ble, uptimeSeconds: uptimeSeconds)
-        node.lastSeen = formatTime()
-        node.lastHeard = Int32(Date().timeIntervalSince1970)
+        let timestamp = heardAt(packet)
+        markHeard(node, at: timestamp)
         telemetryDatabase.insertPaxTelemetry(
             nodeId: packet.from,
+            timestamp: timestamp,
             sample: PaxTelemetrySample(
                 wifiCount: Double(wifi),
                 bleCount: Double(ble),
@@ -5024,10 +5044,10 @@ final class MeshtasticProtocolService {
         coreDataStore?.upsertMessage(msg, isDirect: false, partnerNodeId: nil)
     }
 
-    private func formatTime() -> String {
+    private func formatTime(_ date: Date = Date()) -> String {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss"
-        return f.string(from: Date())
+        return f.string(from: date)
     }
 
     private func formatTimestamp(_ ts: Int) -> String {

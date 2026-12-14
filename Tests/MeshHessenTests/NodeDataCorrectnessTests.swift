@@ -314,4 +314,73 @@ struct NodeDataCorrectnessTests {
         let object = try #require(try storedNode(6, in: controller))
         #expect(object.value(forKey: "batteryLevel") as? Int64 == 87)
     }
+
+    // MARK: - Step 4: rx_time stamping
+
+    @Test("heardAt trusts a plausible rx_time and falls back to now otherwise")
+    func heardAtPlausibility() {
+        let now = Self.now
+        #expect(PacketTime.heardAt(rxTime: 0, now: now) == now)
+        #expect(PacketTime.heardAt(rxTime: 3_600, now: now) == now)
+        let hourAgo = UInt32(now.timeIntervalSince1970 - 3_600)
+        #expect(PacketTime.heardAt(rxTime: hourAgo, now: now) == Date(timeIntervalSince1970: TimeInterval(hourAgo)))
+        let inTenMinutes = UInt32(now.timeIntervalSince1970 + 600)
+        #expect(PacketTime.heardAt(rxTime: inTenMinutes, now: now) == now)
+        let inFourMinutes = UInt32(now.timeIntervalSince1970 + 240)
+        #expect(PacketTime.heardAt(rxTime: inFourMinutes, now: now) == Date(timeIntervalSince1970: TimeInterval(inFourMinutes)))
+        #expect(MessageNotificationService.messageDate(rxTime: inTenMinutes, now: now) == now)
+    }
+
+    @Test("An older RF-link observation keeps last_seen and the SNR of the newer one")
+    func rfLinkIsForwardOnly() async throws {
+        let (database, directory) = makeTelemetryDatabase()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        database.upsertRfLink(observer: 1, neighbor: 2, snr: 7.5, source: .rx, timestamp: Self.now)
+        database.upsertRfLink(observer: 1, neighbor: 2, snr: 2, source: .rx, timestamp: Self.now.addingTimeInterval(-3_600))
+
+        let partner = try #require(await database.rfNeighbors(of: 1).first)
+        #expect(partner.lastSeen == Self.now)
+        #expect(partner.snrIn == 7.5)
+    }
+
+    @Test("Two packets in the same second both count")
+    func packetCountSameSecond() {
+        let (database, directory) = makeTelemetryDatabase()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let second = Date(timeIntervalSince1970: (Self.now.timeIntervalSince1970 - 120).rounded(.down))
+
+        for packetId in [UInt32(1), 2] {
+            database.insertPacketRx(
+                nodeId: 7, packetId: packetId, timestamp: second, snr: 4, rssi: -90, hopCount: 2, wantAck: false
+            )
+        }
+        database.waitForPendingWrites()
+
+        let points = database.getTimeSeries(nodeIds: [7], metric: .packetCount, days: 1)
+        #expect(points.reduce(0) { $0 + $1.value } == 2)
+    }
+
+    @Test("A replayed backlog packet stamps lastHeard with its rx_time and never moves it back")
+    func lastHeardFollowsRxTimeForwardOnly() throws {
+        let harness = makeHarness()
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+        let senderID: UInt32 = 0x42
+        harness.state.upsertNode(NodeInfo(id: senderID, nodeId: "!00000042", shortName: "AL", longName: "Alice"))
+        let node = try #require(harness.state.node(forId: senderID))
+
+        let twoHoursAgo = UInt32(Date().timeIntervalSince1970 - 7_200)
+        try ingest(positionData(), from: senderID, packetID: 1, hopStart: 3, hopLimit: 3,
+                   rxTime: twoHoursAgo, through: harness.service)
+        #expect(node.lastHeard == Int32(twoHoursAgo))
+        #expect(node.lastDirectHeard == Int32(twoHoursAgo))
+
+        let oneHourAgo = UInt32(Date().timeIntervalSince1970 - 3_600)
+        try ingest(positionData(), from: senderID, packetID: 2, hopStart: 3, hopLimit: 3,
+                   rxTime: oneHourAgo, through: harness.service)
+        try ingest(positionData(), from: senderID, packetID: 3, hopStart: 3, hopLimit: 3,
+                   rxTime: twoHoursAgo, through: harness.service)
+        #expect(node.lastHeard == Int32(oneHourAgo))
+        #expect(node.lastDirectHeard == Int32(oneHourAgo))
+    }
 }

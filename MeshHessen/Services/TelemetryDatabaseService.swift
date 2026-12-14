@@ -1117,9 +1117,10 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         requestId: UInt32,
         sourceNodeId: UInt32,
         destNodeId: UInt32,
-        hops: [(nodeId: UInt32, snrTowards: Float?, snrBack: Float?)]
+        hops: [(nodeId: UInt32, snrTowards: Float?, snrBack: Float?)],
+        timestamp: Date? = nil
     ) {
-        let timestamp = clock().timeIntervalSince1970
+        let timestamp = (timestamp ?? clock()).timeIntervalSince1970
         let sendableHops = hops.map {
             (nodeId: $0.nodeId, towards: $0.snrTowards.map(Double.init), back: $0.snrBack.map(Double.init))
         }
@@ -1319,6 +1320,8 @@ final class TelemetryDatabaseService: @unchecked Sendable {
 
     /// Records that `observer` heard `neighbor` directly over RF. One row per
     /// (observer, neighbor, source); repeats refresh `last_seen` and the SNR.
+    /// Links are stamped with the heard time: an older backlog observation never
+    /// moves `last_seen` back or replaces the SNR of a newer one.
     /// SNR 0 means "not measured" (proto default / rx_snr of a non-RF reception):
     /// the link is kept, the value is not and never overwrites a real one.
     /// Traceroute and NeighborInfo measurements are also appended to `rf_link_obs`;
@@ -1345,7 +1348,9 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                     INSERT INTO rf_links (observer, neighbor, snr, source, last_seen)
                     VALUES (?, ?, ?, ?, ?)
                     ON CONFLICT (observer, neighbor, source)
-                    DO UPDATE SET snr = COALESCE(excluded.snr, snr), last_seen = excluded.last_seen
+                    DO UPDATE SET
+                        snr = CASE WHEN excluded.last_seen >= last_seen THEN COALESCE(excluded.snr, snr) ELSE snr END,
+                        last_seen = MAX(last_seen, excluded.last_seen)
                     """,
                     bindings: [
                         .integer(Int64(observer)), .integer(Int64(neighbor)),
@@ -2461,12 +2466,14 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         }
 
         // Packet count is a derived series but persisted as a unit sample for fast grouping.
+        // Packets stamped with the same whole-second rx_time add up instead of replacing.
         if variant == "packet" {
             let inserted = run(
                 """
-                INSERT OR REPLACE INTO telemetry_samples
+                INSERT INTO telemetry_samples
                     (node_id, timestamp, variant, metric, value, is_day)
                 VALUES (?, ?, 'packet', 'packet_count', 1, ?)
+                ON CONFLICT (node_id, timestamp, variant, metric) DO UPDATE SET value = value + 1
                 """,
                 bindings: [.integer(Int64(nodeId)), .double(timestamp), .integer(Int64(isDay))],
                 on: db
