@@ -103,6 +103,9 @@ final class AppState {
     var mapFocusNodeId: UInt32?
     /// One-shot request from another view to toggle a node's position track.
     var mapPathToggleNodeId: UInt32?
+    /// The map is in its own window right now (in memory only). While true the Map tab shows a
+    /// placeholder instead of a `MapView`, so there is never more than one live map.
+    var mapDetached = false
 
     // MARK: - DM Window Target
     /// Set before opening the DM window to auto-select a conversation.

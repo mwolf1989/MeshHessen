@@ -26096,6 +26096,36 @@
           }
         }
       }
+    },
+    "Open Map in Its Own Window" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karte in eigenem Fenster öffnen"
+          }
+        }
+      }
+    },
+    "The map is in its own window." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Karte ist in einem eigenen Fenster."
+          }
+        }
+      }
+    },
+    "Bring back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurückholen"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
