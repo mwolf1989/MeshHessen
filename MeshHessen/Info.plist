@@ -39,6 +39,10 @@
     <string>public.app-category.utilities</string>
     <key>LSMinimumSystemVersion</key>
     <string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_meshtastic._tcp</string>
+    </array>
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>MeshHessen uses Bluetooth to connect to nearby Meshtastic nodes.</string>
     <key>NSHumanReadableCopyright</key>

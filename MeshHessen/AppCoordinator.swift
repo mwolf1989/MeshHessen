@@ -70,6 +70,8 @@ final class AppCoordinator {
     private var expectingDisconnect: Bool = false
     private var expectedDisconnectTimeoutTask: Task<Void, Never>?
     private var pendingLocalNodeDatabaseReset: Bool = false
+    /// Set by the first `autoConnectIfEnabled()` call of this app run.
+    private var autoConnectAttempted = false
 
     /// True while the firmware assistant drives the device (OTA request, loader, bootloader drive).
     /// Suppresses auto-reconnect and the link watchdog; cleared by `endFirmwareUpdate()` or
@@ -308,7 +310,9 @@ final class AppCoordinator {
 
     // MARK: - Connect
 
-    func connect(type: ConnectionType, parameters: ConnectionParameters) async {
+    /// - Parameter statusMessage: shown in the toolbar while the transport connects
+    ///   (e.g. "Connecting automatically to …").
+    func connect(type: ConnectionType, parameters: ConnectionParameters, statusMessage: String? = nil) async {
         // Cancel any pending reconnect before starting a fresh connection
         cancelReconnect()
         clearExpectedSettingsWriteDisconnect()
@@ -322,7 +326,119 @@ final class AppCoordinator {
         lastConnectionType = type
         lastConnectionParameters = parameters
 
-        await performConnect(type: type, parameters: parameters, isReconnect: false)
+        await performConnect(type: type, parameters: parameters, isReconnect: false, statusMessage: statusMessage)
+    }
+
+    // MARK: - Auto-connect at launch
+
+    /// What to connect to at launch, or nil when the setting is off or the last device is not
+    /// usable: serial needs its port present, Bluetooth a stored peripheral identifier, TCP the last
+    /// used address (not a favourite).
+    nonisolated static func autoConnectTarget(
+        settings: SettingsService,
+        availablePorts: [String]
+    ) -> (ConnectionType, ConnectionParameters)? {
+        guard settings.autoConnectOnStart else { return nil }
+        switch settings.lastConnectionType {
+        case .serial:
+            let port = settings.lastComPort
+            guard !port.isEmpty, availablePorts.contains(port) else { return nil }
+            return (.serial, .serial(portName: port))
+        case .bluetooth:
+            let identifier = settings.lastBluetoothDeviceIdentifier
+            guard UUID(uuidString: identifier) != nil else { return nil }
+            return (.bluetooth, .bluetooth(deviceAddress: identifier, deviceName: settings.lastBluetoothDeviceName))
+        case .tcp:
+            let host = settings.lastTcpHost.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard settings.hasStoredTcpHost, !host.isEmpty else { return nil }
+            return (.tcp, .tcp(hostname: host, port: settings.lastTcpPort))
+        }
+    }
+
+    /// Connects to the last used device once per app run when "Connect at launch" is on
+    /// (Windows #99). Called from the main window's `.task`; a second window does not repeat it.
+    func autoConnectIfEnabled() async {
+        guard !autoConnectAttempted else { return }
+        autoConnectAttempted = true
+        let settings = SettingsService.shared
+        guard settings.autoConnectOnStart else { return }
+        guard isIdleForAutoConnect else {
+            AppLogger.shared.log("[AutoConnect] already connected or connecting — skipped")
+            return
+        }
+
+        refreshSerialPorts()
+        guard let resolved = Self.autoConnectTarget(settings: settings, availablePorts: availableSerialPorts) else {
+            switch settings.lastConnectionType {
+            case .serial: AppLogger.shared.log("[AutoConnect] last serial port not present — not connecting")
+            case .bluetooth: AppLogger.shared.log("[AutoConnect] no Bluetooth device stored — not connecting")
+            case .tcp: AppLogger.shared.log("[AutoConnect] no TCP host stored — not connecting")
+            }
+            return
+        }
+
+        let (type, parameters) = resolved
+        var connectParameters = parameters
+        let target: String
+        switch parameters {
+        case .serial(let portName, _):
+            target = portName
+        case .tcp(let hostname, let port):
+            target = TcpEndpoint(host: hostname, port: port).address
+        case .bluetooth(let address, let storedName):
+            let label = storedName.isEmpty ? address : storedName
+            appState.protocolStatusMessage = String(localized: "Connecting automatically to \(label)…")
+            guard let device = await findBluetoothDeviceForAutoConnect(address) else {
+                if isIdleForAutoConnect { appState.protocolStatusMessage = nil }
+                return
+            }
+            connectParameters = .bluetooth(deviceAddress: address, deviceName: device.name)
+            target = device.name
+        }
+
+        guard isIdleForAutoConnect else { return }  // the user was faster
+        AppLogger.shared.log("[AutoConnect] connecting to \(target) (\(type.rawValue))")
+        await connect(
+            type: type,
+            parameters: connectParameters,
+            statusMessage: String(localized: "Connecting automatically to \(target)…")
+        )
+    }
+
+    private var isIdleForAutoConnect: Bool {
+        guard activeConnection == nil else { return false }
+        switch appState.connectionState {
+        case .disconnected, .error: return true
+        case .connecting, .connected, .reconnecting: return false
+        }
+    }
+
+    /// Waits for Bluetooth to power on (a scan before that silently finds nothing), then scans up
+    /// to 8 s for the stored peripheral — the plain connect path would scan 20 s and end in an error.
+    private func findBluetoothDeviceForAutoConnect(_ address: String) async -> DiscoveredBLEDevice? {
+        guard let identifier = UUID(uuidString: address) else { return nil }
+        guard await bleService.waitUntilPoweredOn(timeout: .seconds(5)) else {
+            AppLogger.shared.log("[AutoConnect] Bluetooth is not powered on — not connecting")
+            return nil
+        }
+        guard isIdleForAutoConnect else { return nil }
+        startBLEScanning()
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(8)
+        var found: DiscoveredBLEDevice?
+        while clock.now < deadline, isIdleForAutoConnect {
+            if let device = discoveredBLEDevices.first(where: { $0.id == identifier }) {
+                found = device
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        guard isIdleForAutoConnect else { return nil }  // the user took over; leave the scan alone
+        stopBLEScanning()
+        if found == nil {
+            AppLogger.shared.log("[AutoConnect] last Bluetooth device not found — not connecting")
+        }
+        return found
     }
 
     // MARK: - Disconnect
@@ -818,6 +934,24 @@ final class AppCoordinator {
         await protocol_.cleanupDuplicateChannels()
     }
 
+    // MARK: - Connection header
+
+    /// Transport of the current link (nil while there is none).
+    var activeTransport: ConnectionType? { activeConnection?.type }
+
+    /// Counters of the current Bluetooth link, for the header's link details.
+    func bleLinkSnapshot() -> BleLinkStats.Snapshot {
+        bleService.linkStats.snapshot()
+    }
+
+    /// Signal strength of the live Bluetooth link (refreshed every 10 s), nil until read.
+    var bleLiveRssiDbm: Int? { bleService.liveRssiDbm }
+
+    /// Switches the node-log mirror of a live Bluetooth link on or off; a new link reads the setting.
+    func setBleNodeLog(enabled: Bool) {
+        bleService.setNodeLog(enabled: enabled)
+    }
+
     // MARK: - Serial ports
 
     func refreshSerialPorts() {
@@ -1109,13 +1243,18 @@ final class AppCoordinator {
     // MARK: - Internal: Connection with reconnect support
 
     /// Performs the actual connection attempt. Shared by initial connect and reconnect.
-    private func performConnect(type: ConnectionType, parameters: ConnectionParameters, isReconnect: Bool) async {
+    private func performConnect(
+        type: ConnectionType,
+        parameters: ConnectionParameters,
+        isReconnect: Bool,
+        statusMessage: String? = nil
+    ) async {
         connectionSession &+= 1
         if !isReconnect {
             appState.connectionState = .connecting
         }
         appState.protocolReady = false
-        appState.protocolStatusMessage = nil
+        appState.protocolStatusMessage = statusMessage
 
         let service: any ConnectionService
         switch type {
@@ -1165,6 +1304,9 @@ final class AppCoordinator {
             cancelReconnect()
             cancelProtocolInitialization()
             AppLogger.shared.log("[Coordinator] Connected via \(type.rawValue)", debug: true)
+            if !isReconnect, case .tcp(let host, let port) = parameters {
+                SettingsService.shared.rememberTcpHost(host, port: port)
+            }
 
             protocolInitializationTask = Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -1178,6 +1320,9 @@ final class AppCoordinator {
 
                 self.appState.protocolReady = ready
                 if ready { self.flushPendingFavorites() }
+                if case .tcp(let host, let port) = parameters, let own = self.appState.myNodeInfo {
+                    SettingsService.shared.noteTcpNodeName(own.longName, host: host, port: port)
+                }
                 self.appState.protocolStatusMessage = ready
                     ? nil
                     : (self.appState.protocolStatusMessage ?? String(localized: "Connected, still syncing mesh data…"))

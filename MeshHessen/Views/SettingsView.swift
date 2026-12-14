@@ -248,6 +248,8 @@ private struct ConnectionSettingsPane: View {
     var body: some View {
         Form {
             Section("Last Used Connection") {
+                Toggle("Connect to the last used device at launch", isOn: $settings.autoConnectOnStart)
+
                 Picker("Transport", selection: $settings.lastConnectionType) {
                     ForEach(ConnectionType.allCases) { type in
                         Text(type.localizedName).tag(type)
@@ -259,13 +261,14 @@ private struct ConnectionSettingsPane: View {
                         .textFieldStyle(.roundedBorder)
                 }
 
-                LabeledContent("TCP host") {
+                LabeledContent("TCP hosts") {
                     HStack {
-                        TextField("192.168.1.1", text: $settings.lastTcpHost)
-                            .textFieldStyle(.roundedBorder)
-                        TextField("Port", value: $settings.lastTcpPort, format: .number)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 80)
+                        Text("\(settings.tcpFavoriteHosts.count) favourites, \(settings.tcpRecentHosts.count) recent")
+                            .foregroundStyle(.secondary)
+                        Button("Clear recent hosts") {
+                            settings.tcpRecentHosts = []
+                        }
+                        .disabled(settings.tcpRecentHosts.isEmpty)
                     }
                 }
 
@@ -804,6 +807,7 @@ private struct NotificationSettingsPane: View {
 
 private struct DebugSettingsPane: View {
     @Bindable var settings: SettingsService
+    @Environment(AppCoordinator.self) private var coordinator
 
     var body: some View {
         Form {
@@ -814,6 +818,16 @@ private struct DebugSettingsPane: View {
                 Toggle("Debug Bluetooth", isOn: $settings.debugBluetooth)
             }
             .help("Enables verbose logging in the Debug tab")
+
+            Section("Node Log") {
+                Toggle("Read node log over Bluetooth", isOn: $settings.bleNodeLogEnabled)
+                Text("The node must have 'Debug log over API' enabled in its Security settings. Every line costs Bluetooth airtime.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onChange(of: settings.bleNodeLogEnabled) { _, enabled in
+            coordinator.setBleNodeLog(enabled: enabled)
         }
         .formStyle(.grouped)
         .padding()

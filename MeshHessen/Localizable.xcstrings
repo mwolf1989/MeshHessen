@@ -26364,6 +26364,426 @@
           }
         }
       }
+    },
+    "Favourite…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorit…"
+          }
+        }
+      }
+    },
+    "Name this address and keep it as a favourite" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Adresse benennen und als Favorit behalten"
+          }
+        }
+      }
+    },
+    "Search Network" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netzwerk durchsuchen"
+          }
+        }
+      }
+    },
+    "Search the local network for Meshtastic nodes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im lokalen Netzwerk nach Meshtastic-Nodes suchen"
+          }
+        }
+      }
+    },
+    "No favourites, recent or found hosts yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Favoriten, zuletzt genutzten oder gefundenen Hosts"
+          }
+        }
+      }
+    },
+    "Favourites, recently used and found hosts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favoriten, zuletzt genutzte und gefundene Hosts"
+          }
+        }
+      }
+    },
+    "Enter a host and port first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte zuerst Host und Port eingeben."
+          }
+        }
+      }
+    },
+    "Saved %@ as a favourite." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ als Favorit gespeichert."
+          }
+        }
+      }
+    },
+    "Removed %@ from the favourites." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ aus den Favoriten entfernt."
+          }
+        }
+      }
+    },
+    "Searching the local network…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suche im lokalen Netzwerk…"
+          }
+        }
+      }
+    },
+    "No Meshtastic node answered." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Meshtastic-Node hat geantwortet."
+          }
+        }
+      }
+    },
+    "Found %lld nodes — pick one from the host list." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Nodes gefunden – wähle einen aus der Host-Liste."
+          }
+        }
+      }
+    },
+    "Edit Favourite" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorit bearbeiten"
+          }
+        }
+      }
+    },
+    "Add Favourite" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorit hinzufügen"
+          }
+        }
+      }
+    },
+    "Address" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse"
+          }
+        }
+      }
+    },
+    "Name (e.g. Roof node)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name (z. B. Dach-Node)"
+          }
+        }
+      }
+    },
+    "Rename" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umbenennen"
+          }
+        }
+      }
+    },
+    "TCP hosts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TCP-Hosts"
+          }
+        }
+      }
+    },
+    "%lld favourites, %lld recent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Favoriten, %lld zuletzt genutzt"
+          }
+        }
+      }
+    },
+    "Clear recent hosts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuletzt genutzte Hosts löschen"
+          }
+        }
+      }
+    },
+    "Connect to the last used device at launch" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Start mit dem zuletzt genutzten Gerät verbinden"
+          }
+        }
+      }
+    },
+    "Connecting automatically to %@…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinde automatisch mit %@…"
+          }
+        }
+      }
+    },
+    "Connected node: external power" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbundener Node: externe Stromversorgung"
+          }
+        }
+      }
+    },
+    "Connected node: battery %lld %%" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbundener Node: Akku %lld %%"
+          }
+        }
+      }
+    },
+    "Voltage: %@ V" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spannung: %@ V"
+          }
+        }
+      }
+    },
+    "good" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gut"
+          }
+        }
+      }
+    },
+    "fair" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mittel"
+          }
+        }
+      }
+    },
+    "weak" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "schwach"
+          }
+        }
+      }
+    },
+    "Bluetooth Link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth-Verbindung"
+          }
+        }
+      }
+    },
+    "Signal: %lld dBm — %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signal: %lld dBm – %@"
+          }
+        }
+      }
+    },
+    "Signal when connecting: %lld dBm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signal beim Verbinden: %lld dBm"
+          }
+        }
+      }
+    },
+    "Signal: unknown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signal: unbekannt"
+          }
+        }
+      }
+    },
+    "Connected for %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbunden seit %@"
+          }
+        }
+      }
+    },
+    "Reads: %lld (%@ empty, %lld with data, %lld failed)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lesevorgänge: %lld (%@ leer, %lld mit Daten, %lld fehlgeschlagen)"
+          }
+        }
+      }
+    },
+    "yes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ja"
+          }
+        }
+      }
+    },
+    "no" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nein"
+          }
+        }
+      }
+    },
+    "Notifications: %lld (subscribed: %@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benachrichtigungen: %lld (abonniert: %@)"
+          }
+        }
+      }
+    },
+    "Drains: %lld notify / %lld write / %lld poll (every %@ s) / %lld initial" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrufe: %lld Benachrichtigung / %lld Schreiben / %lld Abfrage (alle %@ s) / %lld initial"
+          }
+        }
+      }
+    },
+    "Writes: %lld (%lld failed)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreibvorgänge: %lld (%lld fehlgeschlagen)"
+          }
+        }
+      }
+    },
+    "Node Log" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node-Log"
+          }
+        }
+      }
+    },
+    "Read node log over Bluetooth" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node-Log über Bluetooth lesen"
+          }
+        }
+      }
+    },
+    "The node must have 'Debug log over API' enabled in its Security settings. Every line costs Bluetooth airtime." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Am Node muss in den Sicherheitseinstellungen „Debug-Log über API“ aktiviert sein. Jede Zeile kostet Bluetooth-Sendezeit."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
