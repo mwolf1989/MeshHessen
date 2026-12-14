@@ -210,6 +210,42 @@ enum RequestEchoClassifier {
         guard packet.hopStart != 0, packet.hopLimit <= packet.hopStart else { return nil }
         return Int(packet.hopStart - packet.hopLimit)
     }
+
+    /// How old a request may be and still pulse the indicator, open the popover and post a
+    /// notification (Windows 1.7.4). Older ones — the radio's backlog — are only journaled.
+    static let freshRequestWindow: TimeInterval = 180
+
+    nonisolated static func isFreshRequest(_ timestamp: Date, now: Date) -> Bool {
+        now.timeIntervalSince(timestamp) <= freshRequestWindow
+    }
+}
+
+// MARK: - Handshake backlog
+
+/// Requests classified while the handshake runs. Own position and channels are still
+/// pending then, so the reply expectation is computed when the buffer is flushed.
+struct RequestEchoBacklog: Equatable, Sendable {
+    static let capacity = 200
+
+    private(set) var events: [RequestEchoEvent] = []
+
+    /// Appends in arrival order; beyond `capacity` the oldest entries are dropped.
+    mutating func append(_ event: RequestEchoEvent) {
+        events.append(event)
+        if events.count > Self.capacity {
+            events.removeFirst(events.count - Self.capacity)
+        }
+    }
+
+    /// Returns the buffered events in arrival order and empties the buffer.
+    mutating func drain() -> [RequestEchoEvent] {
+        defer { events.removeAll() }
+        return events
+    }
+
+    mutating func removeAll() {
+        events.removeAll()
+    }
 }
 
 // MARK: - Expectation

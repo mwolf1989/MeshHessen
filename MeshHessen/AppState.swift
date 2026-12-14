@@ -89,12 +89,20 @@ final class AppState {
     // MARK: - Funk-Echo
     /// Requests from other stations since the journal was last opened.
     var requestEchoUnread: Int = 0
-    /// Most recent request; views observe it to pulse the indicator.
+    /// Most recent fresh request; views observe it to pulse the indicator, show the popover,
+    /// post a notification and ping the radar. Backlog requests never set it.
     var lastRequestEcho: RequestEchoEvent?
+    /// Bumped for every journaled request (fresh or backlog); the journal reloads on it.
+    var requestEchoJournalRevision: Int = 0
 
-    func registerRequestEcho(_ event: RequestEchoEvent) {
+    /// `announce` = fresh request (see `RequestEchoClassifier.isFreshRequest`); a backlog
+    /// request only counts as unread and refreshes the journal.
+    func registerRequestEcho(_ event: RequestEchoEvent, announce: Bool) {
         requestEchoUnread += 1
-        lastRequestEcho = event
+        requestEchoJournalRevision &+= 1
+        if announce {
+            lastRequestEcho = event
+        }
     }
 
     // MARK: - Map

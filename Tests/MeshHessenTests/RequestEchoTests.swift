@@ -188,6 +188,83 @@ struct RequestEchoClassifierTests {
     }
 }
 
+@Suite("RequestEcho backlog")
+@MainActor
+struct RequestEchoBacklogTests {
+    @Test("A request counts as fresh for three minutes")
+    func freshness() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(RequestEchoClassifier.isFreshRequest(now, now: now))
+        #expect(RequestEchoClassifier.isFreshRequest(now.addingTimeInterval(-179), now: now))
+        #expect(RequestEchoClassifier.isFreshRequest(now.addingTimeInterval(-180), now: now))
+        #expect(!RequestEchoClassifier.isFreshRequest(now.addingTimeInterval(-181), now: now))
+    }
+
+    @Test("Classification keeps the passed time")
+    func classifyKeepsTimestamp() {
+        let heard = Date(timeIntervalSince1970: 1_700_000_000)
+        let event = RequestEchoClassifier.classify(
+            myNodeId: me,
+            packet: packet(from: 0x111, to: me, port: .positionApp, wantResponse: true),
+            timestamp: heard
+        )
+        #expect(event?.timestamp == heard)
+    }
+
+    @Test("The radio's receive time stamps a backlog request")
+    func rxTimeStamp() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var pkt = packet(from: 0x111, to: me, port: .positionApp, wantResponse: true)
+        pkt.rxTime = 1_800_000_000 - 600
+        let event = RequestEchoClassifier.classify(
+            myNodeId: me,
+            packet: pkt,
+            timestamp: PacketTime.heardAt(rxTime: pkt.rxTime, now: now)
+        )
+        #expect(event?.timestamp == now.addingTimeInterval(-600))
+        #expect(!RequestEchoClassifier.isFreshRequest(event!.timestamp, now: now))
+    }
+
+    @Test("Handshake requests are buffered and drained in arrival order")
+    func bufferOrder() {
+        var backlog = RequestEchoBacklog()
+        let events = (1...3).map {
+            RequestEchoEvent(fromId: UInt32($0), type: .position, timestamp: Date(), hops: 0, viaMqtt: false)
+        }
+        events.forEach { backlog.append($0) }
+        #expect(backlog.drain().map(\.fromId) == [1, 2, 3])
+        #expect(backlog.events.isEmpty)
+        #expect(backlog.drain().isEmpty)
+    }
+
+    @Test("The buffer keeps the newest 200 requests")
+    func bufferCap() {
+        var backlog = RequestEchoBacklog()
+        for id in 1...205 {
+            backlog.append(RequestEchoEvent(fromId: UInt32(id), type: .nodeInfo, timestamp: Date(), hops: nil, viaMqtt: false))
+        }
+        #expect(backlog.events.count == RequestEchoBacklog.capacity)
+        #expect(backlog.events.first?.fromId == 6)
+        #expect(backlog.events.last?.fromId == 205)
+    }
+
+    @Test("A backlog request is journaled but not announced")
+    func registerAnnounce() {
+        let state = AppState()
+        let old = RequestEchoEvent(fromId: 0x111, type: .position, timestamp: Date(), hops: 1, viaMqtt: false)
+        state.registerRequestEcho(old, announce: false)
+        #expect(state.requestEchoUnread == 1)
+        #expect(state.requestEchoJournalRevision == 1)
+        #expect(state.lastRequestEcho == nil)
+
+        let fresh = RequestEchoEvent(fromId: 0x222, type: .nodeInfo, timestamp: Date(), hops: 0, viaMqtt: false)
+        state.registerRequestEcho(fresh, announce: true)
+        #expect(state.requestEchoUnread == 2)
+        #expect(state.requestEchoJournalRevision == 2)
+        #expect(state.lastRequestEcho == fresh)
+    }
+}
+
 @Suite("RequestEcho expectation")
 struct RequestEchoExpectationTests {
     @Test("Expectation is derived from local state", arguments: [

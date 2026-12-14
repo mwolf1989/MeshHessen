@@ -37,7 +37,7 @@ struct RequestEchoView: View {
         .frame(minWidth: 520, minHeight: 420)
         .navigationTitle(String(localized: "📡 Who's pinging us?"))
         .task(id: reloadKey) { await reload() }
-        .onChange(of: appState.lastRequestEcho) { _, _ in
+        .onChange(of: appState.requestEchoJournalRevision) { _, _ in
             appState.requestEchoUnread = 0
             scheduleReload()
         }

@@ -144,6 +144,8 @@ final class MeshtasticProtocolService {
 
     private var myNodeId: UInt32 = 0
     private var isInitializing = false
+    /// Funk-Echo requests heard during the handshake, journaled when it ends.
+    private var pendingRequestEchoes = RequestEchoBacklog()
     private var isDisconnecting = false
     /// `ToRadio.disconnect` already sent in this session (reset by `initialize()`).
     private var sessionCloseSent = false
@@ -356,6 +358,7 @@ final class MeshtasticProtocolService {
         isDisconnecting = false
         sessionCloseSent = false
         isInitializing = true
+        pendingRequestEchoes.removeAll()
         configComplete = false
         sessionPasskey = Data()
         localSessionPasskeyDate = nil
@@ -463,6 +466,7 @@ final class MeshtasticProtocolService {
 
         // 9. Finish init; data continues to stream in live
         isInitializing = false
+        flushPendingRequestEchoes()
         finishIdentityHandshake()
         Task { await self.backfillStoredPositions() }
         Task { await self.backfillStoredNodeStatuses() }
@@ -2637,16 +2641,36 @@ final class MeshtasticProtocolService {
 
     // MARK: - Funk-Echo
 
-    /// Records a request another station sent to us (journal + indicator). The connect
-    /// backlog is skipped, otherwise every reconnect would flood the journal.
+    /// Records a request another station sent to us (journal + indicator), stamped with the
+    /// time our radio heard it. During the handshake (which spans channel loading, where the
+    /// radio replays its queued backlog) requests are buffered and journaled once the
+    /// handshake ends; only requests from the last three minutes are announced.
     /// The traceroute/telemetry handlers keep their own `isIncomingRequest` guard, so
     /// requests are never stored as results even while this feature is off.
     private func recordRequestEcho(_ packet: Meshtastic_MeshPacket) {
-        guard !isInitializing,
-              SettingsService.shared.funkEchoEnabled,
-              let event = RequestEchoClassifier.classify(myNodeId: myNodeId, packet: packet)
+        guard SettingsService.shared.funkEchoEnabled,
+              let event = RequestEchoClassifier.classify(
+                  myNodeId: myNodeId,
+                  packet: packet,
+                  timestamp: PacketTime.heardAt(rxTime: packet.rxTime, now: Date())
+              )
         else { return }
 
+        if isInitializing {
+            pendingRequestEchoes.append(event)
+        } else {
+            commitRequestEcho(event)
+        }
+    }
+
+    /// Journals the requests buffered during the handshake, oldest first.
+    private func flushPendingRequestEchoes() {
+        for event in pendingRequestEchoes.drain() {
+            commitRequestEcho(event)
+        }
+    }
+
+    private func commitRequestEcho(_ event: RequestEchoEvent) {
         let expected = RequestEchoExpectation.compute(
             type: event.type,
             detail: event.detail,
@@ -2654,11 +2678,12 @@ final class MeshtasticProtocolService {
             channelPrecisionBits: requestChannelPrecision(event.channel)
         )
         telemetryDatabase.upsertRequestEcho(event, expected: expected)
-        appState?.registerRequestEcho(event)
+        let announce = RequestEchoClassifier.isFreshRequest(event.timestamp, now: Date())
+        appState?.registerRequestEcho(event, announce: announce)
         AppLogger.shared.log(
             "[FunkEcho] \(event.type.rawValue)\(event.detail.map { "/\($0)" } ?? "") request from "
                 + "\(String(format: "!%08x", event.fromId)) (hops=\(event.hops.map(String.init) ?? "?"), "
-                + "mqtt=\(event.viaMqtt))",
+                + "mqtt=\(event.viaMqtt)\(announce ? "" : ", backlog"))",
             debug: true
         )
     }
@@ -5408,6 +5433,7 @@ final class MeshtasticProtocolService {
 
     func disconnect() {
         isDisconnecting = true
+        pendingRequestEchoes.removeAll()
         rawChannels.removeAll()
         rawOwner = nil
         ownSecurityPublicKey = nil
