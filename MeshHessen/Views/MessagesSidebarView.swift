@@ -8,18 +8,21 @@ struct MessagesSidebarView: View {
     @State private var settings = SettingsService.shared
     @SceneStorage("messagesSidebarSelection") private var storedSelection = MessagesSidebarSelection.allChannels.storageValue
     @State private var selection: MessagesSidebarSelection?
+    @State private var pendingChatDeletion: UInt32?
 
     private var showsDirectMessages: Bool { settings.dmStyleIsInline }
 
+    /// Conversations without the hidden ones.
     private var conversations: [DirectMessageConversation] {
-        MessagesSidebarModel.sortedConversations(
-            Array(appState.dmConversations.values),
+        let hidden = settings.hiddenDirectMessagePartners
+        return MessagesSidebarModel.sortedConversations(
+            appState.dmConversations.values.filter { hidden[$0.id] == nil },
             name: { $0.displayName(in: appState) }
         )
     }
 
     var body: some View {
-        if appState.channels.isEmpty && (!showsDirectMessages || appState.dmConversations.isEmpty) {
+        if appState.channels.isEmpty && (!showsDirectMessages || conversations.isEmpty) {
             emptyState
         } else {
             HSplitView {
@@ -40,6 +43,8 @@ struct MessagesSidebarView: View {
             .onChange(of: selection) { _, newValue in apply(newValue) }
             .onChange(of: appState.channels) { _, _ in revalidateSelection() }
             .onChange(of: settings.dmStyle) { _, _ in revalidateSelection() }
+            .onChange(of: settings.hiddenDirectMessagePartners) { _, _ in revalidateSelection() }
+            .onChange(of: appState.dmConversations.count) { _, _ in revalidateSelection() }
             .onChange(of: selectedConversation?.messages.count) { _, _ in
                 // The store marks incoming DMs unread; keep the open conversation read.
                 markSelectedConversationRead()
@@ -78,11 +83,26 @@ struct MessagesSidebarView: View {
                             count: appState.dmUnreadBadgeCount(for: conversation.id)
                         ))
                         .tag(MessagesSidebarSelection.directMessage(conversation.id))
+                        .contextMenu {
+                            DirectMessageChatMenu(
+                                onHide: { hideChat(conversation.id) },
+                                onDelete: { pendingChatDeletion = conversation.id }
+                            )
+                        }
                     }
                 }
             }
         }
         .listStyle(.sidebar)
+        .deleteChatConfirmation(partner: $pendingChatDeletion) { nodeId in
+            if selection == .directMessage(nodeId) { selection = .allChannels }
+            coordinator.deleteDirectMessageChat(nodeId)
+        }
+    }
+
+    private func hideChat(_ nodeId: UInt32) {
+        if selection == .directMessage(nodeId) { selection = .allChannels }
+        coordinator.hideDirectMessageChat(nodeId)
     }
 
     // MARK: - Detail
@@ -155,7 +175,9 @@ struct MessagesSidebarView: View {
         switch candidate {
         case .channel(let index) where appState.channels.contains(where: { $0.id == index }):
             return .channel(index)
-        case .directMessage(let nodeId) where showsDirectMessages && appState.dmConversations[nodeId] != nil:
+        case .directMessage(let nodeId) where showsDirectMessages
+            && appState.dmConversations[nodeId] != nil
+            && !settings.isDirectMessageChatHidden(nodeId):
             return .directMessage(nodeId)
         default:
             return .allChannels
@@ -199,6 +221,36 @@ private struct DirectMessageRow: View {
                 .lineLimit(1)
         } icon: {
             Image(systemName: "person.crop.circle")
+        }
+    }
+}
+
+/// "Hide Chat" / "Delete Chat…" for a DM row (Windows PR #110).
+struct DirectMessageChatMenu: View {
+    let onHide: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        Button("Hide Chat", systemImage: "eye.slash", action: onHide)
+        Button("Delete Chat…", systemImage: "trash", role: .destructive, action: onDelete)
+    }
+}
+
+extension View {
+    /// Confirmation for "Delete Chat…": shown while `partner` is set.
+    func deleteChatConfirmation(partner: Binding<UInt32?>, onDelete: @escaping (UInt32) -> Void) -> some View {
+        confirmationDialog(
+            "Delete this chat?",
+            isPresented: Binding(
+                get: { partner.wrappedValue != nil },
+                set: { if !$0 { partner.wrappedValue = nil } }
+            ),
+            presenting: partner.wrappedValue
+        ) { nodeId in
+            Button("Delete Chat", role: .destructive) { onDelete(nodeId) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Deletes the conversation on this Mac only. The node keeps its copy.")
         }
     }
 }

@@ -94,6 +94,8 @@ final class MeshtasticProtocolService {
     var nodeKeyService: NodeKeyService = .shared
     /// Per-conversation chat log files; tests inject one in a temporary directory.
     var messageLogger: MessageLogger = .shared
+    /// Holds the hidden-chat gate (`hiddenDirectMessagePartners`); tests inject a separate suite.
+    var chatSettings: SettingsService = .shared
     var onFromRadioPayloadReceived: ((Data) -> Void)?
     /// A stamped copy (`localEcho`) of each text or reaction we sent, after it reached
     /// the radio. The Virtual Node replays it to its clients: the firmware only echoes a
@@ -1209,6 +1211,15 @@ final class MeshtasticProtocolService {
         let text = parsed.text
         let hasAlertBell = parsed.hasAlertBell
 
+        // Hidden or deleted chat: a DM heard before the hide is dropped before anything
+        // stores, logs or announces it (Windows 2757–2770).
+        let isIncomingDM = packet.to == myNodeId && myNodeId != 0 && packet.from != myNodeId
+        var isFreshDM = false
+        if isIncomingDM {
+            guard let fresh = passHiddenChatGate(for: packet) else { return }
+            isFreshDM = fresh
+        }
+
         // The radio's receive time: backlog replayed after a reconnect keeps its real time.
         let messageDate = MessageNotificationService.messageDate(rxTime: packet.rxTime, now: Date())
         let from = nodeDisplayName(packet.from)
@@ -1262,6 +1273,7 @@ final class MeshtasticProtocolService {
             // Direct message
             appState?.addOrUpdateDM(msg, myNodeId: myNodeId)
             let partnerNodeId = packet.from == myNodeId ? packet.to : packet.from
+            if isFreshDM { appState?.markFreshDirectMessage(msg.id, partner: partnerNodeId) }
             coreDataStore?.upsertMessage(msg, isDirect: true, partnerNodeId: partnerNodeId, partnerName: nodeDisplayName(partnerNodeId))
             messageLogger.logDirectMessage(msg, partnerName: from,
                 partnerNodeId: packet.from == myNodeId ? packet.to : packet.from)
@@ -1306,6 +1318,37 @@ final class MeshtasticProtocolService {
                 mentionsMe: !isOwn && Mention.mentions(text, nodeId: myNodeId),
                 mentionName: mentionNameResolver
             )
+        }
+    }
+
+    /// Applies `HiddenChatPolicy` to an incoming DM. Returns nil when the message must be
+    /// dropped, otherwise whether it gets the green "fresh" ring: it brought the chat back,
+    /// or follows one that did and the chat has not been looked at yet.
+    private func passHiddenChatGate(for packet: Meshtastic_MeshPacket) -> Bool? {
+        let partner = packet.from
+        let hiddenAt = chatSettings.hiddenDirectMessagePartners[partner]
+        let alreadyStored = hiddenAt != nil && packet.id != 0
+            && (coreDataStore?.messageExists(
+                packetId: packet.id,
+                senderId: partner,
+                context: .directMessage(partnerNodeId: partner)
+            ) ?? false)
+        switch HiddenChatPolicy.decide(hiddenAt: hiddenAt, rxTime: packet.rxTime, alreadyStored: alreadyStored, now: Date()) {
+        case .show:
+            return appState?.hasFreshDirectMessages(for: partner) ?? false
+        case .unhide:
+            chatSettings.unhideDirectMessageChat(partner)
+            AppLogger.shared.log(
+                String(format: "[MSG] DM from !%08x id %08x brings the hidden chat back", partner, packet.id),
+                debug: SettingsService.shared.debugMessages
+            )
+            return true
+        case .drop:
+            AppLogger.shared.log(
+                String(format: "[MSG] dropped: DM from !%08x id %08x predates hiding the chat", partner, packet.id),
+                debug: SettingsService.shared.debugMessages
+            )
+            return nil
         }
     }
 
@@ -1389,6 +1432,9 @@ final class MeshtasticProtocolService {
                 partnerName: nodeDisplayName(packet.to)
             )
         case .directMessageToUs(let showPlaceholder):
+            // Hidden chat: decided before buffering, so a later decrypt cannot bring back
+            // a message the gate dropped (its stand-in rx_time would be the receive time).
+            guard let isFresh = passHiddenChatGate(for: packet) else { return }
             // Keep the ciphertext: it is decrypted once the sender's key arrives.
             message.cipher = ciphertext
             pendingPki.add(PendingPkiEntry(
@@ -1409,6 +1455,7 @@ final class MeshtasticProtocolService {
                 return
             }
             appState?.addOrUpdateDM(message, myNodeId: myNodeId, partnerNodeId: packet.from)
+            if isFresh { appState?.markFreshDirectMessage(message.id, partner: packet.from) }
             coreDataStore?.upsertMessage(
                 message,
                 isDirect: true,

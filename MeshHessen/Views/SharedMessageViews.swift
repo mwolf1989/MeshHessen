@@ -357,6 +357,8 @@ struct MessageBubbleView: View {
     var showColorDot: Bool = false
     var showMqttIndicator: Bool = false
     var replyTarget: MessageItem?
+    /// Green ring: the message brought a hidden chat back, or a quote jump landed here.
+    var isHighlighted: Bool = false
     var onReply: (() -> Void)?
     var onReaction: ((String) -> Void)?
     var onRetry: (() -> Void)?
@@ -480,6 +482,13 @@ struct MessageBubbleView: View {
                     : (isMine ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.12))
             )
             .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay {
+                if isHighlighted {
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(Color.green, lineWidth: 2)
+                }
+            }
+            .animation(.easeOut(duration: 0.3), value: isHighlighted)
             .contextMenu { messageContextMenu }
             .popover(isPresented: $showEmojiPicker) {
                 EmojiPickerView { emoji in

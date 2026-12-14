@@ -69,6 +69,23 @@ final class AppState {
     /// Only meaningful while `hasUnread` is true; reset when it turns true again.
     var dmUnreadCounts: [UInt32: Int] = [:]
 
+    /// Messages that brought a hidden chat back, per partner. They get a green ring until
+    /// the conversation has been open for a few seconds; while a partner has any, its
+    /// newer messages join them (Windows `_dmNewSince` / `HighlightFresh`).
+    var freshDirectMessageIds: [UInt32: Set<UUID>] = [:]
+
+    func markFreshDirectMessage(_ messageId: UUID, partner: UInt32) {
+        freshDirectMessageIds[partner, default: []].insert(messageId)
+    }
+
+    func hasFreshDirectMessages(for partner: UInt32) -> Bool {
+        !(freshDirectMessageIds[partner]?.isEmpty ?? true)
+    }
+
+    func isFreshDirectMessage(_ messageId: UUID, partner: UInt32) -> Bool {
+        freshDirectMessageIds[partner]?.contains(messageId) ?? false
+    }
+
     /// Unread count for the sidebar badge: nil when read, 0 when unread but the
     /// count is unknown (e.g. restored from storage).
     func dmUnreadBadgeCount(for nodeId: UInt32) -> Int? {
@@ -740,6 +757,9 @@ final class AppState {
                 dmConversations[new] = conversation
             }
             if let unread { dmUnreadCounts[new, default: 0] += unread }
+            if let fresh = freshDirectMessageIds.removeValue(forKey: old) {
+                freshDirectMessageIds[new, default: []].formUnion(fresh)
+            }
         }
 
         if activeInlineDMNodeId == old {

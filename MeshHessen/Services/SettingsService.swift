@@ -946,6 +946,48 @@ final class SettingsService {
 
     var dmStyleIsInline: Bool { dmStyle == Self.dmStyleInline }
 
+    private static let hiddenDirectMessagesKey = "hiddenDirectMessagePartners"
+
+    /// DM partners whose chat the user hid or deleted, with the time of the hide
+    /// (stored as hex node id → unix time, Windows `HiddenDm_<hex>`). A message the
+    /// radio heard later brings the chat back (`HiddenChatPolicy`).
+    var hiddenDirectMessagePartners: [UInt32: Date] {
+        get {
+            access(keyPath: \.hiddenDirectMessagePartners)
+            let stored = defaults.dictionary(forKey: Self.hiddenDirectMessagesKey) ?? [:]
+            var result: [UInt32: Date] = [:]
+            for (key, value) in stored {
+                guard let nodeId = UInt32(key, radix: 16), let seconds = value as? Double else { continue }
+                result[nodeId] = Date(timeIntervalSince1970: seconds)
+            }
+            return result
+        }
+        set {
+            withMutation(keyPath: \.hiddenDirectMessagePartners) {
+                let stored = Dictionary(uniqueKeysWithValues: newValue.map {
+                    (String(format: "%08x", $0.key), $0.value.timeIntervalSince1970)
+                })
+                defaults.set(stored, forKey: Self.hiddenDirectMessagesKey)
+            }
+        }
+    }
+
+    func isDirectMessageChatHidden(_ nodeId: UInt32) -> Bool {
+        hiddenDirectMessagePartners[nodeId] != nil
+    }
+
+    func hideDirectMessageChat(_ nodeId: UInt32, at date: Date = Date()) {
+        hiddenDirectMessagePartners[nodeId] = date
+    }
+
+    /// Returns true when the chat was hidden.
+    @discardableResult
+    func unhideDirectMessageChat(_ nodeId: UInt32) -> Bool {
+        guard hiddenDirectMessagePartners[nodeId] != nil else { return false }
+        hiddenDirectMessagePartners[nodeId] = nil
+        return true
+    }
+
     static let maxRecentReactions = 24
 
     /// Emoji used for reactions, most recent first (at most `maxRecentReactions`).
@@ -1126,7 +1168,7 @@ final class SettingsService {
 
     // MARK: - Node renumbering (plan 037)
 
-    /// Moves colour, note and station name of a renumbered node to its new number.
+    /// Moves colour, note, station name and a hidden-chat gate of a renumbered node to its new number.
     /// A value the new number already has stays; the old entries are removed.
     /// Returns true when anything was stored under the old number.
     @discardableResult
@@ -1142,6 +1184,12 @@ final class SettingsService {
                 defaults.set(value, forKey: newKey)
             }
             defaults.removeObject(forKey: oldKey)
+        }
+        var hidden = hiddenDirectMessagePartners
+        if let hiddenAt = hidden.removeValue(forKey: old) {
+            moved = true
+            if hidden[new] == nil { hidden[new] = hiddenAt }
+            hiddenDirectMessagePartners = hidden
         }
         return moved
     }

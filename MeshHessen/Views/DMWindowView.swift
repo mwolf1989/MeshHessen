@@ -6,10 +6,14 @@ struct DMWindowView: View {
     @Environment(AppCoordinator.self) private var coordinator
     @State private var selectedNodeId: UInt32?
     @State private var messageText = ""
+    @State private var settings = SettingsService.shared
+    @State private var pendingChatDeletion: UInt32?
     @FocusState private var inputFocused: Bool
 
+    /// Conversations without the hidden ones.
     private var conversations: [DirectMessageConversation] {
-        Array(appState.dmConversations.values).sorted {
+        let hidden = settings.hiddenDirectMessagePartners
+        return appState.dmConversations.values.filter { hidden[$0.id] == nil }.sorted {
             $0.displayName(in: appState) < $1.displayName(in: appState)
         }
     }
@@ -40,12 +44,26 @@ struct DMWindowView: View {
                         Spacer()
                     }
                     .tag(conv.id)
+                    .contextMenu {
+                        DirectMessageChatMenu(
+                            onHide: {
+                                if selectedNodeId == conv.id { selectedNodeId = nil }
+                                coordinator.hideDirectMessageChat(conv.id)
+                            },
+                            onDelete: { pendingChatDeletion = conv.id }
+                        )
+                    }
                 }
             }
             .listStyle(.sidebar)
+            .deleteChatConfirmation(partner: $pendingChatDeletion) { nodeId in
+                if selectedNodeId == nodeId { selectedNodeId = nil }
+                coordinator.deleteDirectMessageChat(nodeId)
+            }
             .navigationTitle("Direct Messages")
         } detail: {
             if let nodeId = selectedNodeId,
+               !settings.isDirectMessageChatHidden(nodeId),
                let conv = appState.dmConversations[nodeId] {
                 DMConversationView(conversation: conv, coordinator: coordinator)
                     .id(conv.id)
@@ -158,6 +176,7 @@ struct DMConversationView: View {
                                 message: msg,
                                 isMine: msg.fromId == appState.myNodeInfo?.nodeId,
                                 replyTarget: replyTarget(for: msg),
+                                isHighlighted: appState.isFreshDirectMessage(msg.id, partner: conversation.id),
                                 onReply: msg.routablePacketId == nil ? nil : {
                                     beginReply(to: msg)
                                 },
@@ -248,6 +267,13 @@ struct DMConversationView: View {
             .padding(10)
         }
         .navigationTitle("DM: \(partnerName)")
+        .task(id: appState.hasFreshDirectMessages(for: conversation.id)) {
+            // Messages that brought a hidden chat back keep their ring for 6 s once shown.
+            guard appState.hasFreshDirectMessages(for: conversation.id) else { return }
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            appState.freshDirectMessageIds[conversation.id] = nil
+        }
         .onAppear {
             conversation.hasUnread = false
             coordinator.coreDataStore.setConversationUnread(partnerNodeId: conversation.id, hasUnread: false)
