@@ -192,3 +192,79 @@ struct ScopeProjectionTests {
     }
 }
 
+@Suite("Scope phosphor mapping")
+struct ScopePhosphorTests {
+    private static let size = 100
+
+    /// RGBA image of `background` with every tenth row in `line` (10 % of the pixels).
+    private func striped(background: UInt8, line: UInt8) -> [UInt8] {
+        var pixels = [UInt8](repeating: 0, count: Self.size * Self.size * 4)
+        for y in 0..<Self.size {
+            let value = y % 10 == 0 ? line : background
+            for x in 0..<Self.size {
+                let i = (y * Self.size + x) * 4
+                pixels[i] = value; pixels[i + 1] = value; pixels[i + 2] = value; pixels[i + 3] = 255
+            }
+        }
+        return pixels
+    }
+
+    private func map(_ pixels: [UInt8], brightness: Int = 100) -> [UInt8] {
+        ScopePhosphor.map(
+            rgba: pixels, width: Self.size, height: Self.size,
+            centerX: 50, centerY: 50, radius: 45, brightnessPercent: brightness
+        )
+    }
+
+    /// RGBA of the pixel at (x, y).
+    private func pixel(_ pixels: [UInt8], _ x: Int, _ y: Int) -> [UInt8] {
+        let i = (y * Self.size + x) * 4
+        return Array(pixels[i..<(i + 4)])
+    }
+
+    private func rgba(_ level: Int, brightness: Double = 1) -> [UInt8] {
+        let colour = ScopePhosphor.ramp[level]
+        return [
+            UInt8(Double(colour.r) * brightness), UInt8(Double(colour.g) * brightness),
+            UInt8(Double(colour.b) * brightness), 255,
+        ]
+    }
+
+    // Samples stay inside 0.8 r (36 px) so the vignette does not change the level.
+
+    @Test("A light map is inverted: lines glow, land goes dark")
+    func lightMapInverted() {
+        let mapped = map(striped(background: 255, line: 0))
+        #expect(pixel(mapped, 50, 50) == rgba(5))   // row 50 is a line
+        #expect(pixel(mapped, 50, 55) == rgba(0))
+    }
+
+    @Test("A dark map keeps its polarity")
+    func darkMapKeepsPolarity() {
+        let mapped = map(striped(background: 0, line: 255))
+        #expect(pixel(mapped, 50, 50) == rgba(5))
+        #expect(pixel(mapped, 50, 55) == rgba(0))
+    }
+
+    @Test("Pixels outside the circle are transparent")
+    func outsideTransparent() {
+        let mapped = map(striped(background: 255, line: 0))
+        #expect(pixel(mapped, 0, 0) == [0, 0, 0, 0])
+        #expect(pixel(mapped, 99, 50) == [0, 0, 0, 0])
+        #expect(pixel(mapped, 50, 50)[3] == 255)
+    }
+
+    @Test("Brightness 50 halves the top ramp colour")
+    func brightnessHalves() {
+        let mapped = map(striped(background: 255, line: 0), brightness: 50)
+        #expect(pixel(mapped, 50, 50) == rgba(5, brightness: 0.5))
+        #expect(pixel(mapped, 50, 50) == [0x25, 0x74, 0x54, 255])
+    }
+
+    @Test("The vignette dims the rim")
+    func vignette() {
+        let mapped = map(striped(background: 255, line: 0))
+        // Row 10 is a line; (50, 10) lies 40 px out, beyond 0.8 r.
+        #expect(pixel(mapped, 50, 10)[1] < rgba(5)[1])
+    }
+}
