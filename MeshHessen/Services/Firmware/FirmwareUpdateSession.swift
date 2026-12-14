@@ -906,7 +906,7 @@ final class FirmwareUpdateSession {
             case .bleDfu:
                 try await runBleDfu(artifact: artifact)
                 outcome = .success(String(localized: "Firmware transferred over Bluetooth DFU. The device restarts with the new firmware."))
-                showsBluetoothPairingHint = connectionTarget?.type == .bluetooth
+                showsBluetoothPairingHint = true
             }
             append(String(localized: "Done."))
         } catch is CancellationError {
