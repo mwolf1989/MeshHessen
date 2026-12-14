@@ -505,7 +505,11 @@ final class MeshCoreDataStore {
                 let duplicate = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
                 duplicate.fetchLimit = 1
                 duplicate.predicate = NSPredicate(format: "persistenceKey == %@ AND SELF != %@", newKey, message)
-                if (try? context.fetch(duplicate).first) != nil {
+                if let kept = try? context.fetch(duplicate).first {
+                    // Packet markers only ever turn on: the kept copy inherits them.
+                    for marker in ["isSigned", "isAutomated"] where message.value(forKey: marker) as? Bool == true {
+                        kept.setValue(true, forKey: marker)
+                    }
                     context.delete(message)
                     changed += 1
                     continue
@@ -904,6 +908,13 @@ final class MeshCoreDataStore {
             // nil means unknown: never erase a flag captured earlier.
             if let isPki = message.isPki {
                 messageObject.setValue(isPki, forKey: "isPki")
+            }
+            // Markers only ever turn on: an unmarked copy never clears them.
+            if message.isSigned {
+                messageObject.setValue(true, forKey: "isSigned")
+            }
+            if message.isAutomated {
+                messageObject.setValue(true, forKey: "isAutomated")
             }
 
             let persistedReactions = Self.decodeReactions(messageObject.value(forKey: "reactionsData") as? Data)
@@ -1347,7 +1358,9 @@ final class MeshCoreDataStore {
             receivedRssi: receivedRssi,
             reactionsByEmoji: Self.decodeReactions(object.value(forKey: "reactionsData") as? Data),
             cipher: object.value(forKey: "cipher") as? Data,
-            isPki: (object.value(forKey: "isPki") as? NSNumber)?.boolValue
+            isPki: (object.value(forKey: "isPki") as? NSNumber)?.boolValue,
+            isSigned: object.value(forKey: "isSigned") as? Bool ?? false,
+            isAutomated: object.value(forKey: "isAutomated") as? Bool ?? false
         )
         let isDirect = object.value(forKey: "isDirect") as? Bool ?? false
         return isDirect ? message : message.normalizingUnknownChannel()

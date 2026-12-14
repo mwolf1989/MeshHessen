@@ -95,6 +95,10 @@ final class MeshtasticProtocolService {
     /// Per-conversation chat log files; tests inject one in a temporary directory.
     var messageLogger: MessageLogger = .shared
     var onFromRadioPayloadReceived: ((Data) -> Void)?
+    /// A stamped copy (`localEcho`) of each text or reaction we sent, after it reached
+    /// the radio. The Virtual Node replays it to its clients: the firmware only echoes a
+    /// client's packet to other phones when it is addressed to the node itself.
+    var onLocalPacketSent: ((Meshtastic_MeshPacket) -> Void)?
     var onMqttProxyMessageReceived: ((Meshtastic_MqttClientProxyMessage) -> Void)?
     var onMqttConfigurationReceived: ((Meshtastic_ModuleConfig.MQTTConfig) -> Void)?
     /// Called once per silence period when the link watchdog declares the device link dead.
@@ -122,6 +126,9 @@ final class MeshtasticProtocolService {
     /// consume them without performing I/O themselves.
     private(set) var waypoints: [UInt32: MeshWaypoint] = [:]
     private(set) var directNeighborContacts: [DirectNeighborContact] = []
+
+    /// Text packets already delivered in this session, by sender and packet id.
+    @ObservationIgnored private var seenTexts = SeenTextKeys()
 
     var currentNodeId: UInt32 { myNodeId }
 
@@ -853,6 +860,8 @@ final class MeshtasticProtocolService {
         if packet.from != 0 && packet.from != myNodeId, let senderNode = appState?.node(forId: packet.from) {
             senderNode.hopsAway = hopCount
             senderNode.viaMqtt = packet.viaMqtt
+            // Verified by the radio (firmware 2.8); a signer stays one.
+            if packet.xeddsaSigned { senderNode.signsPackets = true }
             markHeard(senderNode, at: heardAt)
             noteLinkEvidence(senderNode, heardOnRadio: heardOnRadio, viaMqtt: packet.viaMqtt,
                              hopCount: hopCount, at: heardAt)
@@ -1012,11 +1021,77 @@ final class MeshtasticProtocolService {
         case .tracerouteApp:     handleTraceroutePacket(data: data, packet: packet)
         case .neighborinfoApp:   handleNeighborInfoPacket(data: data, packet: packet)
         case .nodeStatusApp:     handleNodeStatusPacket(data: data, packet: packet)
+        case .storeForwardApp:   handleStoreForwardPacket(data: data, packet: packet)
         default:
             if SettingsService.shared.debugDevice {
                 AppLogger.shared.log("[Protocol] Unhandled portnum \(data.portnum) from \(String(format: "!%08x", packet.from))", debug: true)
             }
         }
+    }
+
+    // MARK: - Store & Forward
+
+    /// Store & Forward history: a router replays stored texts as STORE_FORWARD_APP packets
+    /// (ROUTER_TEXT_DIRECT / ROUTER_TEXT_BROADCAST) under a fresh header id; the message's
+    /// own id travels in `original_id` (firmware 2.8.3). Replays are shown as the text
+    /// messages they are; heartbeat, stats and history summaries only go to the log.
+    private func handleStoreForwardPacket(data: Meshtastic_Data, packet: Meshtastic_MeshPacket) {
+        let storeForward: Meshtastic_StoreAndForward
+        do {
+            storeForward = try Meshtastic_StoreAndForward(serializedBytes: data.payload)
+        } catch {
+            AppLogger.shared.log(String(format: "[S&F] Undecodable packet from !%08x: ", packet.from) + "\(error)")
+            return
+        }
+        guard let replay = Self.replayedText(packet: packet, data: data, storeForward: storeForward) else {
+            AppLogger.shared.log(
+                String(format: "[S&F] %@ from !%08x", "\(storeForward.rr)", packet.from),
+                debug: SettingsService.shared.debugDevice
+            )
+            return
+        }
+        AppLogger.shared.log(
+            String(format: "[S&F] Replayed text of !%08x, id %08x (header id %08x)", replay.from, replay.id, packet.id),
+            debug: SettingsService.shared.debugMessages
+        )
+        handleTextMessage(data: replay.decoded, packet: replay, isStoreForwardReplay: true)
+    }
+
+    /// The text packet a replayed history entry was: a broadcast replay gets its broadcast
+    /// address back (the router addresses the replay to us), and the id becomes
+    /// `original_id` when the router sends one. `nil` for every other Store & Forward
+    /// message. Windows `ToReplayedText`.
+    nonisolated static func replayedText(
+        packet: Meshtastic_MeshPacket,
+        data: Meshtastic_Data,
+        storeForward: Meshtastic_StoreAndForward
+    ) -> Meshtastic_MeshPacket? {
+        guard case .text(let text)? = storeForward.variant else { return nil }
+        let isBroadcast = storeForward.rr == .routerTextBroadcast
+        guard isBroadcast || storeForward.rr == .routerTextDirect else { return nil }
+
+        var decoded = data
+        decoded.portnum = .textMessageApp
+        decoded.payload = text
+        var replay = packet
+        replay.decoded = decoded
+        if isBroadcast { replay.to = 0xFFFF_FFFF }
+        if storeForward.originalID != 0 { replay.id = storeForward.originalID }
+        return replay
+    }
+
+    /// Whether the message history already holds this text, in the conversation
+    /// `handleTextMessage` would file it under.
+    private func isTextAlreadyStored(_ packet: Meshtastic_MeshPacket) -> Bool {
+        guard let coreDataStore, packet.id != 0 else { return false }
+        let isBroadcast = packet.to == 0xFFFF_FFFF || packet.to == 0
+        let storageContext: MessageStorageContext
+        if !isBroadcast, packet.to == myNodeId || packet.from == myNodeId {
+            storageContext = .directMessage(partnerNodeId: packet.from == myNodeId ? packet.to : packet.from)
+        } else {
+            storageContext = .channel(resolvedChannelIndex(for: packet.channel))
+        }
+        return coreDataStore.messageExists(packetId: packet.id, senderId: packet.from, context: storageContext)
     }
 
     /// Channels of the local node whose keys the client can use for channel crypto.
@@ -1093,9 +1168,33 @@ final class MeshtasticProtocolService {
 
     // MARK: - Text Message
 
-    private func handleTextMessage(data: Meshtastic_Data, packet: Meshtastic_MeshPacket) {
+    private func handleTextMessage(
+        data: Meshtastic_Data,
+        packet: Meshtastic_MeshPacket,
+        isStoreForwardReplay: Bool = false
+    ) {
         // Ignored node: text and reactions are dropped alike.
         if isFromIgnoredNode(packet.from) { return }
+
+        // Once per session: a Store & Forward replay repeats a message we may have heard
+        // live, and a packet can arrive over RF and through the MQTT proxy. Checked before
+        // logging, the bell, the chat log and notifications (Windows `NoteTextFirstSeen`).
+        let replayNote = isStoreForwardReplay ? " (Store & Forward replay)" : ""
+        guard seenTexts.noteFirstSeen(from: packet.from, id: packet.id) else {
+            AppLogger.shared.log(
+                String(format: "[MSG] dropped: !%08x id %08x was already delivered", packet.from, packet.id) + replayNote,
+                debug: SettingsService.shared.debugMessages
+            )
+            return
+        }
+        // A replay of a message stored in an earlier session.
+        if isStoreForwardReplay, isTextAlreadyStored(packet) {
+            AppLogger.shared.log(
+                String(format: "[MSG] dropped: !%08x id %08x is already in the history", packet.from, packet.id) + replayNote,
+                debug: SettingsService.shared.debugMessages
+            )
+            return
+        }
 
         // Check for emoji reaction (Data.emoji field is non-zero and replyId is set)
         if data.emoji != 0, data.replyID != 0 {
@@ -1146,7 +1245,10 @@ final class MeshtasticProtocolService {
             receivedSnr: packet.viaMqtt || packet.rxSnr == 0 ? nil : packet.rxSnr,
             receivedRssi: packet.viaMqtt || packet.rxRssi == 0 ? nil : Int(packet.rxRssi),
             // A decoded echo of our own DM leaves the send-time guess alone (nil does not merge).
-            isPki: isDirectMessage && packet.from != myNodeId ? packet.pkiEncrypted : nil
+            isPki: isDirectMessage && packet.from != myNodeId ? packet.pkiEncrypted : nil,
+            // The radio checked the XEdDSA signature against the sender's key (firmware 2.8).
+            isSigned: packet.xeddsaSigned,
+            isAutomated: Self.isAutomated(data)
         )
 
         if SettingsService.shared.debugMessages {
@@ -1201,6 +1303,14 @@ final class MeshtasticProtocolService {
                 isInitializing: isInitializing
             )
         }
+    }
+
+    /// `Data.bitfield` bit 2 (`is_automation`): the sending client says a bot or script
+    /// wrote this, not a person. Self-reported, so advisory only; the Mac never sets it.
+    nonisolated static let dataBitfieldAutomation: UInt32 = 1 << 2
+
+    nonisolated static func isAutomated(_ data: Meshtastic_Data) -> Bool {
+        data.hasBitfield && data.bitfield & dataBitfieldAutomation != 0
     }
 
     /// Chat text of a text-message payload with the alert bell (BEL 0x07) stripped.
@@ -1601,7 +1711,9 @@ final class MeshtasticProtocolService {
         let data = Self.makeEmojiReactionData(emoji: emoji, replyID: toPacketId)
 
         packet.decoded = data
-        await sendToRadio(packet: packet)
+        if await sendToRadio(packet: packet) {
+            raiseLocalPacketSent(packet)
+        }
 
         // Apply reaction locally
         let context: MessageStorageContext = (toNodeId == 0xFFFFFFFF || toNodeId == 0)
@@ -2021,6 +2133,7 @@ final class MeshtasticProtocolService {
         node.isIgnored = info.isIgnored
         node.isKeyManuallyVerified = info.isKeyManuallyVerified
         node.isOwnNode = info.num == myNodeId
+        node.signsPackets = info.hasXeddsaSigned_p
         if FirmwareCapabilities.supportsV28(appState?.myNodeInfo?.firmwareVersion) {
             node.heardOnCurrentLora = info.heardOnCurrentLora
         }
@@ -4706,7 +4819,9 @@ final class MeshtasticProtocolService {
             await ensureLocalContactForDM(toNodeId)
         }
         let sent = await sendToRadio(packet: packet)
-        if !sent {
+        if sent {
+            raiseLocalPacketSent(packet)
+        } else {
             let failState: MessageDeliveryState = .failed(String(localized: "Not connected"))
             let storageContext: MessageStorageContext = isBroadcast
                 ? .channel(channelIndex)
@@ -4718,6 +4833,33 @@ final class MeshtasticProtocolService {
                 storageContext: storageContext
             )
         }
+    }
+
+    // MARK: - Local echo
+
+    /// The copy of a sent packet that phone apps get to see; the original is left alone.
+    /// `from` = our node (Android files packets from its own node as sent messages),
+    /// `rx_time` = now, `pki_encrypted` so a PKI DM lands in the phone's end-to-end
+    /// conversation. The id stays, so the phone can match the routing ACKs.
+    /// Windows `LocalEcho`.
+    nonisolated static func localEcho(
+        of sent: Meshtastic_MeshPacket,
+        myNodeId: UInt32,
+        pki: Bool,
+        now: Date
+    ) -> Meshtastic_MeshPacket {
+        var echo = sent
+        echo.from = myNodeId
+        echo.rxTime = UInt32(clamping: Int(now.timeIntervalSince1970))
+        echo.pkiEncrypted = pki
+        return echo
+    }
+
+    private func raiseLocalPacketSent(_ sent: Meshtastic_MeshPacket) {
+        guard let onLocalPacketSent else { return }
+        let isDirect = sent.to != 0 && sent.to != 0xFFFF_FFFF
+        let pki = isDirect && hasPeerPublicKey(sent.to)
+        onLocalPacketSent(Self.localEcho(of: sent, myNodeId: myNodeId, pki: pki, now: Date()))
     }
 
     // MARK: - DM contact push
@@ -6145,4 +6287,35 @@ final class MeshtasticProtocolService {
 extension Notification.Name {
     static let alertBellTriggered = Notification.Name("MeshHessen.alertBellTriggered")
     static let incomingDirectMessage = Notification.Name("MeshHessen.incomingDirectMessage")
+}
+
+// MARK: - Seen text packets
+
+/// Text packets already delivered, keyed by `(from << 32) | id`, forgetting the oldest
+/// beyond `capacity` (Windows `NoteTextFirstSeen`). Packet id 0 means "no id" and is
+/// never deduplicated.
+struct SeenTextKeys {
+    static let defaultCapacity = 2048
+
+    let capacity: Int
+    private var keys = Set<UInt64>()
+    private var order: [UInt64] = []
+
+    init(capacity: Int = SeenTextKeys.defaultCapacity) {
+        self.capacity = max(1, capacity)
+    }
+
+    var count: Int { keys.count }
+
+    /// True the first time `(from, id)` is seen.
+    mutating func noteFirstSeen(from: UInt32, id: UInt32) -> Bool {
+        guard id != 0 else { return true }
+        let key = UInt64(from) << 32 | UInt64(id)
+        guard keys.insert(key).inserted else { return false }
+        order.append(key)
+        if order.count > capacity {
+            keys.remove(order.removeFirst())
+        }
+        return true
+    }
 }

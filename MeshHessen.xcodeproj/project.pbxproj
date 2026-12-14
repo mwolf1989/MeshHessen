@@ -30,6 +30,7 @@
 				Proto/meshtastic/mesh.proto,
 				Proto/meshtastic/module_config.proto,
 				Proto/meshtastic/portnums.proto,
+				Proto/meshtastic/storeforward.proto,
 				Proto/meshtastic/telemetry.proto,
 				Proto/meshtastic/xmodem.proto,
 				Proto/README.md,

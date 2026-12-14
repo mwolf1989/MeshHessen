@@ -542,6 +542,11 @@ private struct NodeTileView: View {
                         statusIcon("lock.shield.fill", color: .green, help: "PKI public key")
                     }
                 }
+                if node.signsPackets {
+                    Text(verbatim: "🔏")
+                        .font(.caption)
+                        .help("Signs its packets")
+                }
                 if node.isInfrastructure {
                     statusIcon("server.rack", color: .purple, help: "Infrastructure node")
                 }

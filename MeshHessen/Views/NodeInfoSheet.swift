@@ -243,6 +243,12 @@ struct NodeInfoSheet: View {
                         }
                     }
                 }
+                if node.signsPackets {
+                    GridRow {
+                        Text("Signature").foregroundStyle(.secondary)
+                        Text("🔏 signs its packets")
+                    }
+                }
             }
 
             if hasExtendedTelemetry {

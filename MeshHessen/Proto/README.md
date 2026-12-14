@@ -7,6 +7,8 @@ submodule).
 
 Only the files the Swift code needs are copied, plus whatever they import
 (currently `field_metadata.proto`, which `atak`, `config`, `mesh` and `module_config` import).
+`storeforward.proto` is copied for Store & Forward replays (`StoreAndForward.original_id`).
+A new file also needs an entry in the `membershipExceptions` of `MeshHessen.xcodeproj/project.pbxproj`.
 
 ## Local patch
 

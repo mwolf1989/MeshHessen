@@ -301,6 +301,12 @@ struct MessageBubbleView: View {
     private static let channelKeyHelp = Text(
         "Encrypted with the channel key – the sending node had no public key for the peer; anyone holding this channel can read it"
     )
+    private static let automatedHelp = Text(
+        "Sent automatically – the sender's program states that a bot or script wrote this message, not a person. The statement comes from the sender itself and cannot be verified."
+    )
+    private static let signedHelp = Text(
+        "Signed – your radio verified the signature (XEdDSA) against the sender's public key. The message comes from the node that holds this key."
+    )
 
     var body: some View {
         VStack(alignment: isMine ? .trailing : .leading, spacing: 2) {
@@ -324,6 +330,16 @@ struct MessageBubbleView: View {
                         .help("Via MQTT")
                 }
                 Spacer(minLength: 0)
+                if message.isAutomated {
+                    Text(verbatim: "🤖")
+                        .font(.caption2)
+                        .help(Self.automatedHelp)
+                }
+                if message.isSigned {
+                    Text(verbatim: "🔏")
+                        .font(.caption2)
+                        .help(Self.signedHelp)
+                }
                 if message.isDirect, let isPki = message.isPki {
                     Text(verbatim: isPki ? "🔒" : "🔓")
                         .font(.caption2)
