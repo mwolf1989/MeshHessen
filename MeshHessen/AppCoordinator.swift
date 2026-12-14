@@ -537,6 +537,8 @@ final class AppCoordinator {
     /// switches to the Messages tab and selects the conversation in its sidebar;
     /// window style: opens the DM window on that conversation.
     func openDirectMessage(nodeId: UInt32, openWindow: OpenWindowAction) {
+        // Opening a chat on purpose shows it again (Windows `UnhideDmSidebar`).
+        SettingsService.shared.unhideDirectMessageChat(nodeId)
         appState.ensureDMConversation(for: nodeId)
         if SettingsService.shared.dmStyleIsInline {
             appState.selectedTab = .messages
@@ -544,6 +546,35 @@ final class AppCoordinator {
         } else {
             appState.dmTargetNodeId = nodeId
             openWindow(id: "dm")
+        }
+    }
+
+    /// Opens the channel or conversation holding a quoted message and asks its list to
+    /// scroll there. A request no list picks up expires after a few seconds.
+    func showQuotedMessage(_ target: QuoteJump.Target, openWindow: OpenWindowAction) {
+        let messageId: UUID
+        switch target {
+        case .sameList:
+            return
+        case .channel(let index, let id):
+            messageId = id
+            appState.messageJumpRequest = id
+            appState.selectedTab = .messages
+            appState.selectedChannelIndex = index
+            appState.messagesSidebarRequest = .channel(index)
+        case .allChannels(let id):
+            messageId = id
+            appState.messageJumpRequest = id
+            appState.selectedTab = .messages
+            appState.messagesSidebarRequest = .allChannels
+        case .directMessage(let partner, let id):
+            messageId = id
+            appState.messageJumpRequest = id
+            openDirectMessage(nodeId: partner, openWindow: openWindow)
+        }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if self?.appState.messageJumpRequest == messageId { self?.appState.messageJumpRequest = nil }
         }
     }
 
@@ -1090,6 +1121,71 @@ final class AppCoordinator {
             "[History] Deleted \(deleted) direct messages for \(formattedNodeId) and \(deletedLogs) legacy log file(s)",
             debug: true
         )
+        return deleted
+    }
+
+    // MARK: - Hide / delete chat
+
+    /// Removes a DM chat from the lists only; its messages stay. A message the radio
+    /// hears after now brings it back.
+    func hideDirectMessageChat(_ nodeId: UInt32) {
+        Self.hideDirectMessageChat(nodeId, appState: appState, store: coreDataStore, settings: SettingsService.shared)
+        AppLogger.shared.log("[History] DM chat \(String(format: "!%08x", nodeId)) hidden", debug: true)
+    }
+
+    /// Testable core of `hideDirectMessageChat(_:)`. A hidden chat counts as read, so the
+    /// unread badge does not point at a conversation the lists no longer show.
+    static func hideDirectMessageChat(
+        _ nodeId: UInt32,
+        appState: AppState,
+        store: MeshCoreDataStore,
+        settings: SettingsService,
+        now: Date = Date()
+    ) {
+        settings.hideDirectMessageChat(nodeId, at: now)
+        if let conversation = appState.dmConversations[nodeId], conversation.hasUnread {
+            conversation.hasUnread = false
+            store.setConversationUnread(partnerNodeId: nodeId, hasUnread: false)
+        }
+        appState.dmUnreadCounts[nodeId] = nil
+        appState.freshDirectMessageIds[nodeId] = nil
+        if appState.activeInlineDMNodeId == nodeId { appState.activeInlineDMNodeId = nil }
+    }
+
+    /// Deletes a DM chat on this Mac (history, legacy logs, the conversation) and sets the
+    /// hide gate, so a reconnect replay of the old packets cannot recreate it. The node
+    /// keeps its own copy. Other conversations are left alone.
+    func deleteDirectMessageChat(_ nodeId: UInt32) {
+        let deleted = Self.deleteDirectMessageChat(
+            nodeId,
+            appState: appState,
+            store: coreDataStore,
+            settings: SettingsService.shared,
+            logger: MessageLogger.shared
+        )
+        AppLogger.shared.log(
+            "[History] DM chat \(String(format: "!%08x", nodeId)) deleted (\(deleted) messages)",
+            debug: true
+        )
+    }
+
+    /// Testable core of `deleteDirectMessageChat(_:)`; returns the number of stored messages deleted.
+    @discardableResult
+    static func deleteDirectMessageChat(
+        _ nodeId: UInt32,
+        appState: AppState,
+        store: MeshCoreDataStore,
+        settings: SettingsService,
+        logger: MessageLogger,
+        now: Date = Date()
+    ) -> Int {
+        let deleted = store.deleteConversationMessages(partnerNodeId: nodeId, scope: .all, relativeTo: now)
+        logger.deleteDirectMessages(partnerNodeId: nodeId)
+        appState.dmConversations[nodeId] = nil
+        appState.dmUnreadCounts[nodeId] = nil
+        appState.freshDirectMessageIds[nodeId] = nil
+        if appState.activeInlineDMNodeId == nodeId { appState.activeInlineDMNodeId = nil }
+        settings.hideDirectMessageChat(nodeId, at: now)
         return deleted
     }
 

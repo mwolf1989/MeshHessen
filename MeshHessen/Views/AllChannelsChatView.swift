@@ -15,6 +15,9 @@ struct AllChannelsChatView: View {
     @State private var searchText = ""
     @State private var searchResults: [MessageItem] = []
     @State private var isSearching = false
+    @State private var mentions = MentionAutocompleteModel()
+    @State private var quoteJump = QuoteJumpState()
+    @Environment(\.openWindow) private var openWindow
     @FocusState private var inputFocused: Bool
 
     private var normalizedSearchText: String {
@@ -62,6 +65,7 @@ struct AllChannelsChatView: View {
                                     showColorDot: true,
                                     showMqttIndicator: true,
                                     replyTarget: replyTarget(for: message),
+                                    isHighlighted: quoteJump.highlightedId == message.id,
                                     onReply: !message.hasKnownChannel
                                         || message.routablePacketId == nil ? nil : {
                                         sendChannelIndex = message.channelIndex
@@ -69,7 +73,10 @@ struct AllChannelsChatView: View {
                                         inputFocused = true
                                     },
                                     onReaction: reactionHandler(for: message),
-                                    onRetry: retryHandler(for: message)
+                                    onRetry: retryHandler(for: message),
+                                    onQuoteTap: message.replyToPacketId == nil ? nil : {
+                                        jumpToQuote(of: message, using: proxy)
+                                    }
                                 )
                             }
                             .id(message.id)
@@ -84,6 +91,12 @@ struct AllChannelsChatView: View {
                         withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
                     }
                 }
+                .onAppear { consumeJumpRequest(using: proxy) }
+                .onChange(of: appState.messageJumpRequest) { _, _ in consumeJumpRequest(using: proxy) }
+            }
+
+            if quoteJump.showsNotFound {
+                QuoteNotFoundNotice()
             }
 
             Divider()
@@ -98,6 +111,8 @@ struct AllChannelsChatView: View {
                 if showFormatToolbar {
                     MessageFormatToolbar(text: $messageText)
                 }
+
+                MentionSuggestionList(model: mentions, text: $messageText)
 
                 HStack(spacing: 8) {
                     Picker("Send on", selection: $sendChannelIndex) {
@@ -115,11 +130,14 @@ struct AllChannelsChatView: View {
                     }
 
                     MessageFormatToggleButton(isExpanded: $showFormatToolbar)
+                    CharacterPaletteButton(focus: $inputFocused)
 
                     TextField("Message…", text: $messageText, axis: .vertical)
                         .lineLimit(1...6)
                         .focused($inputFocused)
+                        .mentionAutocomplete(text: $messageText, model: mentions)
                         .onKeyPress(.return, phases: .down) { press in
+                            if mentions.acceptSelection(in: &messageText) { return .handled }
                             if press.modifiers.contains(.shift) {
                                 messageText += "\n"
                                 return .handled
@@ -247,6 +265,39 @@ struct AllChannelsChatView: View {
         return messages.first {
             $0.channelIndex == message.channelIndex && $0.packetId == packetID
         }
+    }
+
+    // MARK: - Jump to quote
+
+    private func jumpToQuote(of message: MessageItem, using proxy: ScrollViewProxy) {
+        guard let replyTo = message.replyToPacketId else { return }
+        let sameChannel = appState.allMessages.filter {
+            $0.hasKnownChannel == message.hasKnownChannel && $0.channelIndex == message.channelIndex
+        }
+        guard let target = QuoteJump.resolve(replyTo: replyTo, localMessages: sameChannel, appState: appState) else {
+            quoteJump.showNotFound()
+            return
+        }
+        switch target {
+        case .sameList(let id), .channel(_, let id), .allChannels(let id):
+            // Every channel message is in this feed.
+            reveal(id, using: proxy)
+        case .directMessage:
+            coordinator.showQuotedMessage(target, openWindow: openWindow)
+        }
+    }
+
+    private func consumeJumpRequest(using proxy: ScrollViewProxy) {
+        guard let id = appState.messageJumpRequest,
+              appState.allMessages.contains(where: { $0.id == id })
+        else { return }
+        appState.messageJumpRequest = nil
+        reveal(id, using: proxy)
+    }
+
+    private func reveal(_ id: UUID, using proxy: ScrollViewProxy) {
+        if isSearchActive { searchText = "" }
+        quoteJump.reveal(id, using: proxy)
     }
 
     private func reactionHandler(for message: MessageItem) -> ((String) -> Void)? {

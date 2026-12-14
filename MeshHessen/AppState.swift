@@ -69,6 +69,27 @@ final class AppState {
     /// Only meaningful while `hasUnread` is true; reset when it turns true again.
     var dmUnreadCounts: [UInt32: Int] = [:]
 
+    /// Messages that brought a hidden chat back, per partner. They get a green ring until
+    /// the conversation has been open for a few seconds; while a partner has any, its
+    /// newer messages join them (Windows `_dmNewSince` / `HighlightFresh`).
+    var freshDirectMessageIds: [UInt32: Set<UUID>] = [:]
+
+    func markFreshDirectMessage(_ messageId: UUID, partner: UInt32) {
+        freshDirectMessageIds[partner, default: []].insert(messageId)
+    }
+
+    func hasFreshDirectMessages(for partner: UInt32) -> Bool {
+        !(freshDirectMessageIds[partner]?.isEmpty ?? true)
+    }
+
+    func isFreshDirectMessage(_ messageId: UUID, partner: UInt32) -> Bool {
+        freshDirectMessageIds[partner]?.contains(messageId) ?? false
+    }
+
+    /// One-shot request to scroll to and highlight a message (jump to a quoted message in
+    /// another list); consumed by the chat view whose list holds it.
+    var messageJumpRequest: UUID?
+
     /// Unread count for the sidebar badge: nil when read, 0 when unread but the
     /// count is unknown (e.g. restored from storage).
     func dmUnreadBadgeCount(for nodeId: UInt32) -> Int? {
@@ -490,6 +511,19 @@ final class AppState {
 
     func node(forId id: UInt32) -> NodeInfo? { nodes[id] }
 
+    /// Name an @mention of `id` is shown with; nil for unknown nodes and placeholder
+    /// names, which keep the raw `@!xxxxxxxx` token (Windows `ResolveNodeName`).
+    func mentionName(for id: UInt32) -> String? {
+        if let name = nodes[id]?.name, !NodeInfo.isPlaceholderName(name, for: id) {
+            return name
+        }
+        if let myNode = myNodeInfo, myNode.nodeId == id {
+            let name = NodeInfo.resolvedName(id: id, shortName: myNode.shortName, longName: myNode.longName)
+            return NodeInfo.isPlaceholderName(name, for: id) ? nil : name
+        }
+        return nil
+    }
+
     /// Merges `info` into the known node with the same id, or inserts it.
     ///
     /// Partial updates (e.g. a NodeInfo broadcast, which never carries a
@@ -765,6 +799,9 @@ final class AppState {
                 dmConversations[new] = conversation
             }
             if let unread { dmUnreadCounts[new, default: 0] += unread }
+            if let fresh = freshDirectMessageIds.removeValue(forKey: old) {
+                freshDirectMessageIds[new, default: []].formUnion(fresh)
+            }
         }
 
         if activeInlineDMNodeId == old {

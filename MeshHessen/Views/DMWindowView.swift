@@ -6,10 +6,14 @@ struct DMWindowView: View {
     @Environment(AppCoordinator.self) private var coordinator
     @State private var selectedNodeId: UInt32?
     @State private var messageText = ""
+    @State private var settings = SettingsService.shared
+    @State private var pendingChatDeletion: UInt32?
     @FocusState private var inputFocused: Bool
 
+    /// Conversations without the hidden ones.
     private var conversations: [DirectMessageConversation] {
-        Array(appState.dmConversations.values).sorted {
+        let hidden = settings.hiddenDirectMessagePartners
+        return appState.dmConversations.values.filter { hidden[$0.id] == nil }.sorted {
             $0.displayName(in: appState) < $1.displayName(in: appState)
         }
     }
@@ -40,12 +44,26 @@ struct DMWindowView: View {
                         Spacer()
                     }
                     .tag(conv.id)
+                    .contextMenu {
+                        DirectMessageChatMenu(
+                            onHide: {
+                                if selectedNodeId == conv.id { selectedNodeId = nil }
+                                coordinator.hideDirectMessageChat(conv.id)
+                            },
+                            onDelete: { pendingChatDeletion = conv.id }
+                        )
+                    }
                 }
             }
             .listStyle(.sidebar)
+            .deleteChatConfirmation(partner: $pendingChatDeletion) { nodeId in
+                if selectedNodeId == nodeId { selectedNodeId = nil }
+                coordinator.deleteDirectMessageChat(nodeId)
+            }
             .navigationTitle("Direct Messages")
         } detail: {
             if let nodeId = selectedNodeId,
+               !settings.isDirectMessageChatHidden(nodeId),
                let conv = appState.dmConversations[nodeId] {
                 DMConversationView(conversation: conv, coordinator: coordinator)
                     .id(conv.id)
@@ -97,6 +115,9 @@ struct DMConversationView: View {
     @State private var showSOSConfirmation = false
     @State private var kioskState = KioskState.shared
     @State private var replyingTo: MessageItem?
+    @State private var mentions = MentionAutocompleteModel()
+    @State private var quoteJump = QuoteJumpState()
+    @Environment(\.openWindow) private var openWindow
     @FocusState private var inputFocused: Bool
 
     private var partnerName: String {
@@ -157,11 +178,16 @@ struct DMConversationView: View {
                                 message: msg,
                                 isMine: msg.fromId == appState.myNodeInfo?.nodeId,
                                 replyTarget: replyTarget(for: msg),
+                                isHighlighted: quoteJump.highlightedId == msg.id
+                                    || appState.isFreshDirectMessage(msg.id, partner: conversation.id),
                                 onReply: msg.routablePacketId == nil ? nil : {
                                     beginReply(to: msg)
                                 },
                                 onReaction: reactionHandler(for: msg),
-                                onRetry: retryHandler(for: msg)
+                                onRetry: retryHandler(for: msg),
+                                onQuoteTap: msg.replyToPacketId == nil ? nil : {
+                                    jumpToQuote(of: msg, using: proxy)
+                                }
                             )
                             .id(msg.id)
                         }
@@ -176,6 +202,12 @@ struct DMConversationView: View {
                         withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
                     }
                 }
+                .onAppear { consumeJumpRequest(using: proxy) }
+                .onChange(of: appState.messageJumpRequest) { _, _ in consumeJumpRequest(using: proxy) }
+            }
+
+            if quoteJump.showsNotFound {
+                QuoteNotFoundNotice()
             }
 
             Divider()
@@ -191,6 +223,8 @@ struct DMConversationView: View {
                 if showFormatToolbar {
                     MessageFormatToolbar(text: $messageText)
                 }
+
+                MentionSuggestionList(model: mentions, text: $messageText)
 
                 HStack(spacing: 8) {
                     if !kioskState.isFeatureLocked(.sos) {
@@ -211,13 +245,16 @@ struct DMConversationView: View {
                     }
 
                     MessageFormatToggleButton(isExpanded: $showFormatToolbar)
+                    CharacterPaletteButton(focus: $inputFocused)
 
                     TextField("Message to \(partnerName)…", text: $messageText, axis: .vertical)
                         .textFieldStyle(.roundedBorder)
                         .lineLimit(1...6)
                         .frame(maxWidth: .infinity)
                         .focused($inputFocused)
+                        .mentionAutocomplete(text: $messageText, model: mentions)
                         .onKeyPress(.return, phases: .down) { press in
+                            if mentions.acceptSelection(in: &messageText) { return .handled }
                             if press.modifiers.contains(.shift) {
                                 messageText += "\n"
                                 return .handled
@@ -242,6 +279,13 @@ struct DMConversationView: View {
             .padding(10)
         }
         .navigationTitle("DM: \(partnerName)")
+        .task(id: appState.hasFreshDirectMessages(for: conversation.id)) {
+            // Messages that brought a hidden chat back keep their ring for 6 s once shown.
+            guard appState.hasFreshDirectMessages(for: conversation.id) else { return }
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            appState.freshDirectMessageIds[conversation.id] = nil
+        }
         .onAppear {
             conversation.hasUnread = false
             coordinator.coreDataStore.setConversationUnread(partnerNodeId: conversation.id, hasUnread: false)
@@ -346,6 +390,33 @@ struct DMConversationView: View {
     private func replyTarget(for message: MessageItem) -> MessageItem? {
         guard let targetPacketId = message.replyToPacketId else { return nil }
         return conversation.messages.first { $0.packetId == targetPacketId }
+    }
+
+    // MARK: - Jump to quote
+
+    private func jumpToQuote(of message: MessageItem, using proxy: ScrollViewProxy) {
+        guard let replyTo = message.replyToPacketId else { return }
+        guard let target = QuoteJump.resolve(
+            replyTo: replyTo,
+            localMessages: conversation.messages,
+            appState: appState
+        ) else {
+            quoteJump.showNotFound()
+            return
+        }
+        if case .sameList(let id) = target {
+            quoteJump.reveal(id, using: proxy)
+        } else {
+            coordinator.showQuotedMessage(target, openWindow: openWindow)
+        }
+    }
+
+    private func consumeJumpRequest(using proxy: ScrollViewProxy) {
+        guard let id = appState.messageJumpRequest,
+              conversation.messages.contains(where: { $0.id == id })
+        else { return }
+        appState.messageJumpRequest = nil
+        quoteJump.reveal(id, using: proxy)
     }
 
     private func reactionHandler(for message: MessageItem) -> ((String) -> Void)? {

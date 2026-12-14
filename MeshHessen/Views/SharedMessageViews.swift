@@ -148,29 +148,102 @@ private struct AckProofBadge: View {
     }
 }
 
-/// Emoji picker popover — 4×8 grid of 32 emojis
+/// Reaction picker popover: recent reactions, the 32 quick reactions and an "Other…"
+/// field that takes any single emoji (the Character Viewer can fill it).
 struct EmojiPickerView: View {
     let onSelect: (String) -> Void
 
+    @State private var settings = SettingsService.shared
+    @State private var otherEmoji = ""
+    @FocusState private var otherFocused: Bool
+
+    private static let gridColumns = Array(repeating: GridItem(.fixed(28), spacing: 4), count: EmojiReaction.columns)
+
+    private var trimmedOther: String {
+        otherEmoji.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var body: some View {
-        VStack(spacing: 4) {
-            ForEach(0..<EmojiReaction.rows, id: \.self) { row in
-                HStack(spacing: 4) {
-                    ForEach(0..<EmojiReaction.columns, id: \.self) { col in
-                        let idx = row * EmojiReaction.columns + col
-                        if idx < EmojiReaction.allEmojis.count {
-                            let emoji = EmojiReaction.allEmojis[idx]
-                            Button(emoji) { onSelect(emoji) }
-                                .buttonStyle(.plain)
-                                .font(.title3)
-                                .frame(width: 28, height: 28)
-                                .contentShape(Rectangle())
-                        }
-                    }
+        VStack(alignment: .leading, spacing: 8) {
+            if !settings.recentReactionEmojis.isEmpty {
+                section("Recent", emojis: settings.recentReactionEmojis)
+            }
+            section("Quick reactions", emojis: EmojiReaction.allEmojis)
+
+            HStack(spacing: 6) {
+                TextField("Other…", text: $otherEmoji)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 90)
+                    .focused($otherFocused)
+                    .onSubmit(submitOther)
+                Button {
+                    otherFocused = true
+                    CharacterPalette.open()
+                } label: {
+                    Image(systemName: "face.smiling")
                 }
+                .buttonStyle(.borderless)
+                .help("Emoji & Symbols (⌃⌘Space)")
+                .accessibilityLabel("Emoji & Symbols")
+                Button("React", action: submitOther)
+                    .disabled(!EmojiReaction.isSingleEmoji(trimmedOther))
             }
         }
         .padding(8)
+    }
+
+    private func section(_ title: LocalizedStringKey, emojis: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            LazyVGrid(columns: Self.gridColumns, alignment: .leading, spacing: 4) {
+                ForEach(emojis, id: \.self) { emoji in
+                    Button(emoji) { onSelect(emoji) }
+                        .buttonStyle(.plain)
+                        .font(.title3)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+            }
+        }
+    }
+
+    private func submitOther() {
+        let emoji = trimmedOther
+        guard EmojiReaction.isSingleEmoji(emoji) else { return }
+        otherEmoji = ""
+        onSelect(emoji)
+    }
+}
+
+/// The system Character Viewer: the full emoji catalogue with search, recents and
+/// favourites; it inserts into the focused text field at the caret.
+enum CharacterPalette {
+    /// Opens the viewer on the next run-loop turn, after a focus change has landed.
+    @MainActor
+    static func open() {
+        Task { @MainActor in
+            await Task.yield()
+            NSApp.orderFrontCharacterPalette(nil)
+        }
+    }
+}
+
+/// 😀 button in the composer row: focuses the input and opens the Character Viewer.
+struct CharacterPaletteButton: View {
+    var focus: FocusState<Bool>.Binding
+
+    var body: some View {
+        Button {
+            focus.wrappedValue = true
+            CharacterPalette.open()
+        } label: {
+            Text(verbatim: "😀")
+        }
+        .buttonStyle(.borderless)
+        .help("Emoji & Symbols (⌃⌘Space)")
+        .accessibilityLabel("Emoji & Symbols")
     }
 }
 
@@ -244,11 +317,127 @@ struct ReplyComposerBanner: View {
     }
 }
 
-/// A quoted message preview displayed inside a reply bubble.
+// MARK: - Jump to quote
+
+/// Where the message a reply quotes lives (Windows `ReplyQuote_Click`).
+enum QuoteJump {
+    enum Target: Equatable {
+        /// In the list the reply is shown in.
+        case sameList(UUID)
+        case channel(Int, UUID)
+        /// A channel message whose channel is unknown: only the "All Channels" feed shows it.
+        case allChannels(UUID)
+        case directMessage(UInt32, UUID)
+    }
+
+    /// Looks in `localMessages` first, then in every channel and conversation; nil when the
+    /// quoted message is not loaded.
+    @MainActor
+    static func resolve(replyTo packetId: UInt32, localMessages: [MessageItem], appState: AppState) -> Target? {
+        guard packetId != 0 else { return nil }
+        if let local = localMessages.first(where: { $0.packetId == packetId }) {
+            return .sameList(local.id)
+        }
+        if let channelMessage = appState.allMessages.first(where: { $0.packetId == packetId }) {
+            return channelMessage.hasKnownChannel
+                ? .channel(channelMessage.channelIndex, channelMessage.id)
+                : .allChannels(channelMessage.id)
+        }
+        for conversation in appState.dmConversations.values.sorted(by: { $0.id < $1.id }) {
+            if let message = conversation.messages.first(where: { $0.packetId == packetId }) {
+                return .directMessage(conversation.id, message.id)
+            }
+        }
+        return nil
+    }
+
+    /// How long a jumped-to message keeps its ring.
+    static let highlightDuration: Duration = .seconds(2)
+    /// How long the "not loaded" caption stays.
+    static let notFoundDuration: Duration = .seconds(4)
+}
+
+/// Per-list state of quote jumps: the message ringed after a jump and the "not loaded" caption.
+@MainActor
+@Observable
+final class QuoteJumpState {
+    private(set) var highlightedId: UUID?
+    private(set) var showsNotFound = false
+    @ObservationIgnored private var highlightTask: Task<Void, Never>?
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
+
+    /// Scrolls `id` to the middle of the list (after the list had a turn to update, e.g.
+    /// when a search was just cleared) and rings it for `QuoteJump.highlightDuration`.
+    func reveal(_ id: UUID, using proxy: ScrollViewProxy) {
+        highlightTask?.cancel()
+        highlightTask = Task { @MainActor [weak self] in
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled else { return }
+            withAnimation { proxy.scrollTo(id, anchor: .center) }
+            self?.highlightedId = id
+            try? await Task.sleep(for: QuoteJump.highlightDuration)
+            guard !Task.isCancelled else { return }
+            self?.highlightedId = nil
+        }
+    }
+
+    func showNotFound() {
+        noticeTask?.cancel()
+        withAnimation { showsNotFound = true }
+        noticeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: QuoteJump.notFoundDuration)
+            guard !Task.isCancelled else { return }
+            withAnimation { self?.showsNotFound = false }
+        }
+    }
+}
+
+/// Caption under a message list after a quote jump found nothing.
+struct QuoteNotFoundNotice: View {
+    var body: some View {
+        Text("The quoted message is not loaded. Load older messages and try again.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+            .transition(.opacity)
+    }
+}
+
+/// A quoted message preview displayed inside a reply bubble; tapping it jumps to the original.
 private struct ReplyContextView: View {
     let target: MessageItem?
+    var onTap: (() -> Void)?
+    @State private var isHovering = false
 
     var body: some View {
+        if let onTap {
+            content
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onTap)
+                .onHover { inside in
+                    if inside, !isHovering {
+                        NSCursor.pointingHand.push()
+                    } else if !inside, isHovering {
+                        NSCursor.pop()
+                    }
+                    isHovering = inside
+                }
+                .onDisappear {
+                    // A tap that navigates away ends the hover without an exit event.
+                    if isHovering { NSCursor.pop() }
+                    isHovering = false
+                }
+                .help("Jump to the quoted message")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(named: Text("Jump to the quoted message"), onTap)
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         HStack(alignment: .top, spacing: 6) {
             Rectangle()
                 .fill(Color.accentColor.opacity(0.7))
@@ -284,9 +473,13 @@ struct MessageBubbleView: View {
     var showColorDot: Bool = false
     var showMqttIndicator: Bool = false
     var replyTarget: MessageItem?
+    /// Green ring: the message brought a hidden chat back, or a quote jump landed here.
+    var isHighlighted: Bool = false
     var onReply: (() -> Void)?
     var onReaction: ((String) -> Void)?
     var onRetry: (() -> Void)?
+    /// Tap on the quoted message: jump to the original.
+    var onQuoteTap: (() -> Void)?
 
     @State private var pendingURL: URL?
     @State private var showLinkConfirmation = false
@@ -330,6 +523,13 @@ struct MessageBubbleView: View {
                         .help("Via MQTT")
                 }
                 Spacer(minLength: 0)
+                if mentionsMe {
+                    Image(systemName: "at")
+                        .font(.caption2.bold())
+                        .foregroundStyle(Color.accentColor)
+                        .help("Mentions you")
+                        .accessibilityLabel("Mentions you")
+                }
                 if message.isAutomated {
                     Text(verbatim: "🤖")
                         .font(.caption2)
@@ -353,7 +553,7 @@ struct MessageBubbleView: View {
             // Reply context and message body share one bubble.
             VStack(alignment: .leading, spacing: 5) {
                 if message.replyToPacketId != nil {
-                    ReplyContextView(target: replyTarget)
+                    ReplyContextView(target: replyTarget, onTap: onQuoteTap)
                 }
 
                 HStack(spacing: 4) {
@@ -385,9 +585,10 @@ struct MessageBubbleView: View {
                             .accessibilityLabel("Request key and decrypt")
                         }
                     } else {
-                        Text(MessageFormatting.attributed(visibleMessageText))
+                        Text(renderedMessageText)
                             .textSelection(.enabled)
                             .contextMenu { messageContextMenu }
+                            .help(mentionHelp)
                     }
                 }
             }
@@ -399,11 +600,18 @@ struct MessageBubbleView: View {
                     : (isMine ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.12))
             )
             .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay {
+                if isHighlighted {
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(Color.green, lineWidth: 2)
+                }
+            }
+            .animation(.easeOut(duration: 0.3), value: isHighlighted)
             .contextMenu { messageContextMenu }
             .popover(isPresented: $showEmojiPicker) {
                 EmojiPickerView { emoji in
                     showEmojiPicker = false
-                    onReaction?(emoji)
+                    react(emoji)
                 }
             }
 
@@ -440,6 +648,10 @@ struct MessageBubbleView: View {
         }
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
         .environment(\.openURL, OpenURLAction { url in
+            if let nodeId = Mention.nodeId(fromLink: url) {
+                if let node = appState.node(forId: nodeId) { showNodeInfo = node }
+                return .handled
+            }
             pendingURL = url
             showLinkConfirmation = true
             return .handled
@@ -499,7 +711,7 @@ struct MessageBubbleView: View {
                     Divider()
                 }
                 ForEach(["👍", "❤️", "😂", "👎"], id: \.self) { emoji in
-                    Button(emoji) { onReaction(emoji) }
+                    Button(emoji) { react(emoji) }
                 }
                 Divider()
                 Button("More Reactions…") { showEmojiPicker = true }
@@ -584,6 +796,40 @@ struct MessageBubbleView: View {
                 }
             }
         }
+    }
+
+    private var myNodeId: UInt32 { appState.myNodeInfo?.nodeId ?? 0 }
+
+    /// Every reaction goes through here so it lands in the recent reactions.
+    private func react(_ emoji: String) {
+        SettingsService.shared.noteRecentReaction(emoji)
+        onReaction?(emoji)
+    }
+
+    private var mentionsMe: Bool {
+        !isMine && !message.isEncrypted && Mention.mentions(message.message, nodeId: myNodeId)
+    }
+
+    /// Message body with formatting; @mention tokens become "@Name". The node lookup
+    /// only happens for texts that contain a token.
+    private var renderedMessageText: AttributedString {
+        let text = visibleMessageText
+        guard text.contains("@!") else { return MessageFormatting.attributed(text) }
+        return MessageFormatting.attributed(text, mentionName: appState.mentionName(for:), myNodeId: myNodeId)
+    }
+
+    /// Tooltip naming each mentioned node with its id: SwiftUI `Text` has no per-run tooltip.
+    private var mentionHelp: Text {
+        let tokens = Mention.tokens(in: visibleMessageText)
+        guard !tokens.isEmpty else { return Text(verbatim: "") }
+        var seen = Set<UInt32>()
+        let entries = tokens.compactMap { token -> String? in
+            guard seen.insert(token.nodeId).inserted else { return nil }
+            let id = String(format: "!%08x", token.nodeId)
+            guard let name = appState.mentionName(for: token.nodeId) else { return id }
+            return "@\(name) (\(id))"
+        }
+        return Text("Mentions: \(entries.joined(separator: ", "))")
     }
 
     private var senderNode: NodeInfo? {

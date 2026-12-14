@@ -450,6 +450,18 @@ enum EmojiReaction {
 
     static let columns = 8
     static let rows = 4
+
+    /// True when `text` is exactly one emoji: one grapheme with an emoji-presentation
+    /// scalar, or an emoji scalar followed by the emoji selector U+FE0F or joined by
+    /// U+200D. Plain digits, `#`, `*` and © count as text.
+    static func isSingleEmoji(_ text: String) -> Bool {
+        guard text.count == 1, let character = text.first else { return false }
+        let scalars = character.unicodeScalars
+        if scalars.contains(where: { $0.properties.isEmojiPresentation }) { return true }
+        let hasEmoji = scalars.contains { $0.properties.isEmoji }
+        let hasEmojiForm = scalars.contains { $0.value == 0xFE0F || $0.value == 0x200D }
+        return hasEmoji && hasEmojiForm
+    }
 }
 
 // MARK: - Alert Bell
