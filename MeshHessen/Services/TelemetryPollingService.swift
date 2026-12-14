@@ -148,6 +148,26 @@ final class TelemetryPollingService {
         save()
     }
 
+    /// A polled node moved to a new number (plan 037): the plan follows it. An entry
+    /// the new number already has for the same type wins. Returns true when the plan changed.
+    @discardableResult
+    func remapNode(from old: UInt32, to new: UInt32) -> Bool {
+        guard old != 0, new != 0, old != new, plan.entries.contains(where: { $0.nodeId == old }) else {
+            return false
+        }
+        var entries: [TelemetryPollEntry] = []
+        for var entry in plan.entries {
+            if entry.nodeId == old {
+                guard !plan.entries.contains(where: { $0.nodeId == new && $0.type == entry.type }) else { continue }
+                entry.nodeId = new
+            }
+            entries.append(entry)
+        }
+        plan.entries = entries
+        save()
+        return true
+    }
+
     // MARK: - Scheduling
 
     /// Starts the 60-second loop. Call when the radio link is ready.

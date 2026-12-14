@@ -21,6 +21,9 @@ final class MeshCoreDataStore {
     private let isMessageHistoryEnabled: () -> Bool
     private let nodeDatabaseMutationLock = NSLock()
     private var nodeDatabaseGeneration: UInt64 = 0
+    /// Node numbers whose node moved (plan 037). A node write queued before the move
+    /// must not recreate the old row afterwards. Guarded by `nodeDatabaseMutationLock`.
+    private var retiredNodeNumbers: Set<UInt32> = []
 
     /// Maximum number of messages to keep per channel / conversation.
     /// Older messages are trimmed during retention passes.
@@ -373,6 +376,182 @@ final class MeshCoreDataStore {
         return resetCount
     }
 
+    // MARK: - Node renumbering (plan 037)
+
+    /// Replaces the retired numbers (loaded from telemetry.db for each session).
+    func setRetiredNodeNumbers(_ numbers: Set<UInt32>) {
+        nodeDatabaseMutationLock.withLock { retiredNodeNumbers = numbers }
+    }
+
+    /// A retired number is used by another node again: its rows may be written.
+    func unretireNodeNumber(_ nodeNum: UInt32) {
+        nodeDatabaseMutationLock.withLock { _ = retiredNodeNumbers.remove(nodeNum) }
+    }
+
+    /// Re-files a node that moved to a new number: its node row (merged into an existing
+    /// row of the new number: empty names, colour, note and position filled, pin kept),
+    /// its messages (`fromId`, `toId`, `partnerNodeId` and the derived `persistenceKey`)
+    /// and its conversation (merged into an existing one). Synchronous, so a move found
+    /// during the handshake is filed before the history is hydrated. Returns the rows changed.
+    @discardableResult
+    func remapNode(from old: UInt32, to new: UInt32) -> Int {
+        guard old != 0, new != 0, old != new else { return 0 }
+        let context = persistenceController.newBackgroundContext()
+        var changed = 0
+
+        nodeDatabaseMutationLock.lock()
+        retiredNodeNumbers.insert(old)
+        retiredNodeNumbers.remove(new)
+        defer { nodeDatabaseMutationLock.unlock() }
+
+        context.performAndWait {
+            changed += self.remapNodeRow(from: old, to: new, in: context)
+            changed += self.remapMessages(from: old, to: new, in: context)
+            changed += self.remapConversation(from: old, to: new, in: context)
+            self.save(context: context, label: "remap-node")
+        }
+        persistenceController.container.viewContext.performAndWait {
+            persistenceController.container.viewContext.refreshAllObjects()
+        }
+        return changed
+    }
+
+    /// `packet:<fromId>:<packetId>:<context>` with the node's old number replaced in the
+    /// sender and in a DM context (`dm:<partner>`); local keys are unchanged.
+    static func remappedPersistenceKey(_ key: String, from old: UInt32, to new: UInt32) -> String {
+        guard key.hasPrefix("packet:") else { return key }
+        var parts = key.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count >= 5 else { return key }
+        if parts[1] == String(old) { parts[1] = String(new) }
+        if parts[3] == "dm", parts[4] == String(old) { parts[4] = String(new) }
+        return parts.joined(separator: ":")
+    }
+
+    private func fetchFirst(
+        _ entity: String,
+        _ format: String,
+        _ value: UInt32,
+        in context: NSManagedObjectContext
+    ) -> NSManagedObject? {
+        let request = NSFetchRequest<NSManagedObject>(entityName: entity)
+        request.fetchLimit = 1
+        request.predicate = NSPredicate(format: format, Int64(value))
+        return try? context.fetch(request).first
+    }
+
+    private func remapNodeRow(from old: UInt32, to new: UInt32, in context: NSManagedObjectContext) -> Int {
+        guard let oldNode = fetchFirst("MHNodeEntity", "nodeNum == %lld", old, in: context) else { return 0 }
+        func string(_ object: NSManagedObject, _ key: String) -> String {
+            object.value(forKey: key) as? String ?? ""
+        }
+
+        guard let newNode = fetchFirst("MHNodeEntity", "nodeNum == %lld", new, in: context) else {
+            oldNode.setValue(Int64(new), forKey: "nodeNum")
+            oldNode.setValue(String(format: "!%08x", new), forKey: "nodeId")
+            if NodeInfo.isPlaceholderName(string(oldNode, "displayName"), for: old) {
+                oldNode.setValue(
+                    NodeInfo.resolvedName(
+                        id: new,
+                        shortName: string(oldNode, "shortName"),
+                        longName: string(oldNode, "longName")
+                    ),
+                    forKey: "displayName"
+                )
+            }
+            return 1
+        }
+
+        // Both numbers have a row: fold into the new one what only the old one knows.
+        let oldName = string(oldNode, "displayName")
+        if NodeInfo.isPlaceholderName(string(newNode, "displayName"), for: new),
+           !NodeInfo.isPlaceholderName(oldName, for: old) {
+            newNode.setValue(string(oldNode, "shortName"), forKey: "shortName")
+            newNode.setValue(string(oldNode, "longName"), forKey: "longName")
+            newNode.setValue(oldName, forKey: "displayName")
+        }
+        for key in ["colorHex", "note"] where string(newNode, key).isEmpty && !string(oldNode, key).isEmpty {
+            newNode.setValue(string(oldNode, key), forKey: key)
+        }
+        if newNode.value(forKey: "latitude") == nil || newNode.value(forKey: "longitude") == nil,
+           oldNode.value(forKey: "latitude") != nil, oldNode.value(forKey: "longitude") != nil {
+            for key in ["latitude", "longitude", "altitude"] {
+                newNode.setValue(oldNode.value(forKey: key), forKey: key)
+            }
+        }
+        if oldNode.value(forKey: "isPinned") as? Bool == true {
+            newNode.setValue(true, forKey: "isPinned")
+        }
+        context.delete(oldNode)
+        return 1
+    }
+
+    private func remapMessages(from old: UInt32, to new: UInt32, in context: NSManagedObjectContext) -> Int {
+        let request = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
+        request.predicate = NSPredicate(
+            format: "fromId == %lld OR toId == %lld OR partnerNodeId == %lld",
+            Int64(old), Int64(old), Int64(old)
+        )
+        guard let messages = try? context.fetch(request) else { return 0 }
+        var changed = 0
+        for message in messages {
+            for key in ["fromId", "toId", "partnerNodeId"]
+            where (message.value(forKey: key) as? Int64) == Int64(old) {
+                message.setValue(Int64(new), forKey: key)
+            }
+            let oldKey = message.value(forKey: "persistenceKey") as? String ?? ""
+            let newKey = Self.remappedPersistenceKey(oldKey, from: old, to: new)
+            if newKey != oldKey {
+                // The same message already filed under the new number: keep that copy.
+                let duplicate = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
+                duplicate.fetchLimit = 1
+                duplicate.predicate = NSPredicate(format: "persistenceKey == %@ AND SELF != %@", newKey, message)
+                if (try? context.fetch(duplicate).first) != nil {
+                    context.delete(message)
+                    changed += 1
+                    continue
+                }
+                message.setValue(newKey, forKey: "persistenceKey")
+            }
+            changed += 1
+        }
+        return changed
+    }
+
+    private func remapConversation(from old: UInt32, to new: UInt32, in context: NSManagedObjectContext) -> Int {
+        guard let oldConversation = fetchFirst(
+            "MHConversationEntity", "partnerNodeId == %lld", old, in: context
+        ) else { return 0 }
+
+        guard let newConversation = fetchFirst(
+            "MHConversationEntity", "partnerNodeId == %lld", new, in: context
+        ) else {
+            oldConversation.setValue(Int64(new), forKey: "partnerNodeId")
+            let name = oldConversation.value(forKey: "nodeName") as? String ?? ""
+            if NodeInfo.isPlaceholderName(name, for: old) {
+                oldConversation.setValue(NodeInfo.placeholderName(for: new), forKey: "nodeName")
+            }
+            return 1
+        }
+
+        let oldName = oldConversation.value(forKey: "nodeName") as? String ?? ""
+        if NodeInfo.isPlaceholderName(newConversation.value(forKey: "nodeName") as? String ?? "", for: new),
+           !NodeInfo.isPlaceholderName(oldName, for: old) {
+            newConversation.setValue(oldName, forKey: "nodeName")
+        }
+        if (newConversation.value(forKey: "colorHex") as? String ?? "").isEmpty {
+            newConversation.setValue(oldConversation.value(forKey: "colorHex"), forKey: "colorHex")
+        }
+        if oldConversation.value(forKey: "hasUnread") as? Bool == true {
+            newConversation.setValue(true, forKey: "hasUnread")
+        }
+        if let oldDate = oldConversation.value(forKey: "updatedAt") as? Date,
+           oldDate > (newConversation.value(forKey: "updatedAt") as? Date ?? .distantPast) {
+            newConversation.setValue(oldDate, forKey: "updatedAt")
+        }
+        context.delete(oldConversation)
+        return 1
+    }
+
     // MARK: - Paged Message Fetch
 
     /// Cursor-based page of channel history. Results are returned oldest to
@@ -508,7 +687,8 @@ final class MeshCoreDataStore {
         context.perform {
             self.nodeDatabaseMutationLock.lock()
             defer { self.nodeDatabaseMutationLock.unlock() }
-            guard generation == self.nodeDatabaseGeneration else { return }
+            guard generation == self.nodeDatabaseGeneration,
+                  !self.retiredNodeNumbers.contains(node.id) else { return }
 
             let request = NSFetchRequest<NSManagedObject>(entityName: "MHNodeEntity")
             request.fetchLimit = 1

@@ -47,6 +47,23 @@ actor WaypointPersistenceService {
         try replace(with: waypoints)
     }
 
+    /// A node moved to a new number (plan 037): waypoints it sent or that are locked
+    /// to it follow. Returns the number of waypoints changed.
+    @discardableResult
+    func remapNode(from old: UInt32, to new: UInt32) throws -> Int {
+        guard old != 0, new != 0, old != new else { return 0 }
+        var waypoints = try loadAll(excludingExpired: false)
+        var changed = 0
+        for (id, var waypoint) in waypoints where waypoint.sourceNodeId == old || waypoint.lockedTo == old {
+            if waypoint.sourceNodeId == old { waypoint.sourceNodeId = new }
+            if waypoint.lockedTo == old { waypoint.lockedTo = new }
+            waypoints[id] = waypoint
+            changed += 1
+        }
+        if changed > 0 { try replace(with: waypoints) }
+        return changed
+    }
+
     func delete(id: UInt32) throws {
         var waypoints = try loadAll(excludingExpired: false)
         waypoints.removeValue(forKey: id)

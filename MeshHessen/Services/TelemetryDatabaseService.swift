@@ -391,6 +391,13 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                 timestamp REAL NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS node_renumber (
+                old_id INTEGER PRIMARY KEY,
+                new_id INTEGER NOT NULL,
+                key TEXT NOT NULL DEFAULT '',
+                timestamp REAL NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS request_echo (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 node_id INTEGER NOT NULL,
@@ -1398,6 +1405,172 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                 }
             )
             return result
+        }
+    }
+
+    // MARK: - Node Renumbering
+
+    /// A node number that moved (firmware 2.8: number = crc32(public key)). Its
+    /// history was re-filed under `newId`; `keyBase64` is the key the move was
+    /// recognised by ("" = our own device, followed without key proof).
+    struct NodeRenumber: Equatable, Sendable {
+        var oldId: UInt32
+        var newId: UInt32
+        var keyBase64: String
+        var timestamp: Date
+    }
+
+    /// `meta` key prefix: node number a device (by factory `device_id`, hex) had at the last connection.
+    private static let deviceNodeKeyPrefix = "device_node:"
+
+    /// History tables re-keyed with a plain `UPDATE … SET node_id`.
+    private static var plainNodeIdTables: [String] {
+        let special: Set<String> = ["telemetry_samples", "traceroute_hops", "rf_link_obs"]
+        return telemetryTableNames.filter { !special.contains($0) } + [requestEchoTableName]
+    }
+
+    /// Re-files everything stored under `old` under `new` and remembers the move, in
+    /// one transaction (waits for queued writes). History rows are re-keyed; the
+    /// per-node singletons (status, identity, RF links) keep whichever row is newer,
+    /// and a link a node would get to itself is dropped. Returns the rows changed.
+    @discardableResult
+    func migrateNodeId(old: UInt32, new: UInt32, keyBase64: String) -> Int {
+        guard old != 0, new != 0, old != new else { return 0 }
+        let now = clock().timeIntervalSince1970
+        return queue.sync { [weak self] () -> Int in
+            guard let self, let db = self.db else { return 0 }
+            var changed = 0
+            let ids: [SQLiteBinding] = [.integer(Int64(old)), .integer(Int64(new))]
+            let committed = self.inTransaction(on: db) {
+                // ?1 = old, ?2 = new
+                func exec(_ sql: String, count: Bool = true, extra: [SQLiteBinding] = []) -> Bool {
+                    guard self.run(sql, bindings: ids + extra, on: db) else { return false }
+                    if count { changed += Int(sqlite3_changes(db)) }
+                    return true
+                }
+                var ok = true
+                for table in Self.plainNodeIdTables {
+                    ok = ok && exec("UPDATE \(table) SET node_id = ?2 WHERE node_id = ?1")
+                }
+                // Unique (node_id, timestamp, variant, metric): a sample the new number
+                // already has for the same instant wins.
+                ok = ok && exec("UPDATE OR IGNORE telemetry_samples SET node_id = ?2 WHERE node_id = ?1")
+                ok = ok && exec("DELETE FROM telemetry_samples WHERE node_id = ?1", count: false)
+                for column in ["source_node_id", "dest_node_id", "node_id"] {
+                    ok = ok && exec("UPDATE traceroute_hops SET \(column) = ?2 WHERE \(column) = ?1")
+                }
+                for column in ["observer", "neighbor"] {
+                    ok = ok && exec("UPDATE rf_link_obs SET \(column) = ?2 WHERE \(column) = ?1")
+                }
+                // RF links (PK observer + neighbor + source): where the new number already
+                // has the link, the fresher row wins.
+                for (column, other) in [("observer", "neighbor"), ("neighbor", "observer")] {
+                    ok = ok && exec(
+                        """
+                        DELETE FROM rf_links WHERE \(column) = ?1 AND EXISTS (
+                            SELECT 1 FROM rf_links n WHERE n.\(column) = ?2 AND n.\(other) = rf_links.\(other)
+                              AND n.source = rf_links.source AND n.last_seen >= rf_links.last_seen)
+                        """,
+                        count: false
+                    )
+                    ok = ok && exec("UPDATE OR REPLACE rf_links SET \(column) = ?2 WHERE \(column) = ?1")
+                }
+                ok = ok && exec("DELETE FROM rf_links WHERE observer = neighbor", count: false)
+                ok = ok && exec("DELETE FROM rf_link_obs WHERE observer = neighbor", count: false)
+                // One row per node: keep the newer one.
+                for table in ["node_status", "node_identity"] {
+                    ok = ok && exec(
+                        """
+                        DELETE FROM \(table) WHERE node_id = ?2 AND EXISTS (
+                            SELECT 1 FROM \(table) o WHERE o.node_id = ?1 AND o.timestamp > \(table).timestamp)
+                        """,
+                        count: false
+                    )
+                    ok = ok && exec("UPDATE OR IGNORE \(table) SET node_id = ?2 WHERE node_id = ?1")
+                    ok = ok && exec("DELETE FROM \(table) WHERE node_id = ?1", count: false)
+                }
+                // A chain (A → B earlier, now B → C) keeps pointing at the newest number;
+                // the number a node moved TO is alive by definition.
+                ok = ok && exec("UPDATE node_renumber SET new_id = ?2 WHERE new_id = ?1", count: false)
+                ok = ok && exec(
+                    "INSERT OR REPLACE INTO node_renumber (old_id, new_id, key, timestamp) VALUES (?1, ?2, ?3, ?4)",
+                    count: false,
+                    extra: [.text(keyBase64), .double(now)]
+                )
+                ok = ok && exec("DELETE FROM node_renumber WHERE old_id = ?2", count: false)
+                return ok
+            }
+            guard committed else {
+                AppLogger.shared.log(
+                    "[TelemetryDB] Re-filing \(String(format: "!%08x", old)) → \(String(format: "!%08x", new)) failed; rolled back"
+                )
+                return 0
+            }
+            return changed
+        }
+    }
+
+    /// All retired node numbers (old → where they went).
+    func retiredNodes() -> [UInt32: NodeRenumber] {
+        queue.sync { [weak self] in
+            guard let self, let db = self.db else { return [:] }
+            var result: [UInt32: NodeRenumber] = [:]
+            self.forEachRow(
+                "SELECT old_id, new_id, key, timestamp FROM node_renumber",
+                on: db,
+                bind: { _ in },
+                row: { statement in
+                    let oldId = UInt32(truncatingIfNeeded: sqlite3_column_int64(statement, 0))
+                    result[oldId] = NodeRenumber(
+                        oldId: oldId,
+                        newId: UInt32(truncatingIfNeeded: sqlite3_column_int64(statement, 1)),
+                        keyBase64: sqlite3_column_text(statement, 2).map { String(cString: $0) } ?? "",
+                        timestamp: Date(timeIntervalSince1970: sqlite3_column_double(statement, 3))
+                    )
+                }
+            )
+            return result
+        }
+    }
+
+    /// A retired number is in use again by a different node — stop suppressing it.
+    func unretireNode(_ oldId: UInt32) {
+        enqueueWrite { service, db in
+            service.run(
+                "DELETE FROM node_renumber WHERE old_id = ?",
+                bindings: [.integer(Int64(oldId))],
+                on: db
+            )
+        }
+    }
+
+    /// Node number the device with this factory id (hex) had at the last connection;
+    /// 0 = never seen. Follows our OWN device across a new key.
+    func deviceNodeNum(_ deviceIdHex: String) -> UInt32 {
+        guard !deviceIdHex.isEmpty else { return 0 }
+        return queue.sync { [weak self] in
+            guard let self, let db = self.db else { return 0 }
+            var value: UInt32 = 0
+            self.forEachRow(
+                "SELECT value FROM meta WHERE key = ?",
+                on: db,
+                bind: { sqlite3_bind_text($0, 1, Self.deviceNodeKeyPrefix + deviceIdHex, -1, Self.transientDestructor) },
+                row: { statement in
+                    value = sqlite3_column_text(statement, 0).flatMap { UInt32(String(cString: $0)) } ?? 0
+                }
+            )
+            return value
+        }
+    }
+
+    func setDeviceNodeNum(_ deviceIdHex: String, _ nodeNum: UInt32) {
+        guard !deviceIdHex.isEmpty, nodeNum != 0 else { return }
+        enqueueWrite { service, db in
+            service.run(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+                bindings: [.text(Self.deviceNodeKeyPrefix + deviceIdHex), .text(String(nodeNum))],
+                on: db
+            )
         }
     }
 
