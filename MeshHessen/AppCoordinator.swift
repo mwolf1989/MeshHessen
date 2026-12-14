@@ -411,7 +411,7 @@ final class AppCoordinator {
         _ isFavorite: Bool,
         nodeId: UInt32,
         on target: AdminTarget
-    ) async throws -> Bool {
+    ) async throws -> AdminWriteOutcome {
         try await protocol_.setFavorite(
             isFavorite,
             nodeId: nodeId,
@@ -469,6 +469,11 @@ final class AppCoordinator {
             timeout: timeout,
             progress: progress
         )
+    }
+
+    /// What the target answered to the sections of the last remote save (nil after a local save).
+    var lastRemoteWriteReport: AdminWriteReport? {
+        protocol_.lastRemoteWriteReport
     }
 
     @discardableResult
@@ -533,7 +538,7 @@ final class AppCoordinator {
     }
 
     @discardableResult
-    func performAdminAction(_ action: AdminNodeAction, on target: AdminTarget) async throws -> Bool {
+    func performAdminAction(_ action: AdminNodeAction, on target: AdminTarget) async throws -> AdminWriteOutcome {
         let timeout = Duration.seconds(SettingsService.shared.remoteAdminTimeoutSeconds)
         let resetsLocalNodeDatabase = !target.isRemote && action.resetsNodeDatabase
         if !target.isRemote, action.expectsLocalDisconnect {
@@ -544,11 +549,11 @@ final class AppCoordinator {
         }
 
         do {
-            let sent = try await protocol_.performAdminAction(action, on: target, timeout: timeout)
+            let outcome = try await protocol_.performAdminAction(action, on: target, timeout: timeout)
             if resetsLocalNodeDatabase {
                 resetLocalNodeDatabaseMirror()
             }
-            return sent
+            return outcome
         } catch {
             if resetsLocalNodeDatabase {
                 clearExpectedSettingsWriteDisconnect()

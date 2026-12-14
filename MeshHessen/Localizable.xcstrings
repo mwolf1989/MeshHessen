@@ -24246,6 +24246,116 @@
           }
         }
       }
+    },
+    "The node refused parts of the configuration:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Node hat Teile der Konfiguration abgelehnt:"
+          }
+        }
+      }
+    },
+    "The remaining parts may have been applied – reload the values and check." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die übrigen Teile können übernommen worden sein – Werte neu laden und prüfen."
+          }
+        }
+      }
+    },
+    "Starting the change" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Beginn der Änderung"
+          }
+        }
+      }
+    },
+    "The commit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Übernehmen (Commit)"
+          }
+        }
+      }
+    },
+    "Remote favorite" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernter Favorit"
+          }
+        }
+      }
+    },
+    " (no acknowledgement for: %@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (keine Bestätigung für: %@)"
+          }
+        }
+      }
+    },
+    "%@ – acknowledged by the node" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ – vom Node bestätigt"
+          }
+        }
+      }
+    },
+    "%@ – no answer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ – keine Antwort"
+          }
+        }
+      }
+    },
+    "Note: firmware older than 2.8.3 also acknowledges changes it refuses (e.g. with an expired session key). When in doubt, reload the values." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinweis: Firmware vor 2.8.3 bestätigt auch Änderungen, die sie ablehnt (z. B. bei abgelaufenem Sitzungsschlüssel). Im Zweifel die Werte neu laden."
+          }
+        }
+      }
+    },
+    "Add remote favorite" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernten Favoriten hinzufügen"
+          }
+        }
+      }
+    },
+    "Remove remote favorite" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernten Favoriten entfernen"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

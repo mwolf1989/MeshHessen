@@ -208,6 +208,8 @@ private struct NodeAdministrationView: View {
                 Text(statusMessage)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .help(statusMessage)
             }
             Button(loadMode == .lazy ? "Reload Tab" : "Reload") {
                 Task {
@@ -779,7 +781,13 @@ private struct NodeAdministrationView: View {
             let diff = try await coordinator.saveCompleteConfiguration(draft, replacing: original, to: target)
             self.original = draft
             pendingDiff = nil
-            statusMessage = String(localized: "Saved and verified: \(diff.labels.joined(separator: ", "))")
+            var status = String(localized: "Saved and verified: \(diff.labels.joined(separator: ", "))")
+            if target.isRemote,
+               let unanswered = coordinator.lastRemoteWriteReport?.unanswered,
+               !unanswered.isEmpty {
+                status += String(localized: " (no acknowledgement for: \(unanswered.joined(separator: ", ")))")
+            }
+            statusMessage = status
         } catch is CancellationError {
             statusMessage = nil
         } catch {
@@ -833,10 +841,29 @@ private struct NodeAdministrationView: View {
     private func run(_ action: AdminNodeAction, named name: String) async {
         statusMessage = String(localized: "Sending \(name)…")
         do {
-            _ = try await coordinator.performAdminAction(action, on: target)
-            statusMessage = String(localized: "\(name) sent")
+            let outcome = try await coordinator.performAdminAction(action, on: target)
+            statusMessage = target.isRemote
+                ? remoteOutcomeStatus(outcome, named: name)
+                : String(localized: "\(name) sent")
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Status line for a confirmed remote write. Firmware before 2.8.3 also
+    /// acknowledges writes it refuses, so its ACK gets the Windows legacy note.
+    private func remoteOutcomeStatus(_ outcome: AdminWriteOutcome, named name: String) -> String {
+        switch outcome {
+        case .acknowledged:
+            let status = String(localized: "\(name) – acknowledged by the node")
+            guard !FirmwareCapabilities.atLeast(targetFirmwareVersion, 2, 8, 3) else { return status }
+            return status + " " + String(
+                localized: "Note: firmware older than 2.8.3 also acknowledges changes it refuses (e.g. with an expired session key). When in doubt, reload the values."
+            )
+        case .unanswered:
+            return String(localized: "\(name) – no answer")
+        case .rejected(let error):
+            return String(localized: "The node refused: \(error.describe)")
         }
     }
 
@@ -848,14 +875,17 @@ private struct NodeAdministrationView: View {
             : String(localized: "Removing remote favorite…")
         defer { isSaving = false }
         do {
-            let sent = try await coordinator.setFavorite(
+            let outcome = try await coordinator.setFavorite(
                 isFavorite,
                 nodeId: nodeID,
                 on: target
             )
-            statusMessage = sent
-                ? String(localized: "Remote favorite command sent")
-                : String(localized: "Remote favorite command could not be sent")
+            let name = isFavorite
+                ? String(localized: "Add remote favorite")
+                : String(localized: "Remove remote favorite")
+            statusMessage = target.isRemote
+                ? remoteOutcomeStatus(outcome, named: name)
+                : String(localized: "Remote favorite command sent")
         } catch {
             errorMessage = error.localizedDescription
         }

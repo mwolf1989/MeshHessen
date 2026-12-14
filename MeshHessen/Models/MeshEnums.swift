@@ -181,6 +181,13 @@ enum AdminWriteOutcome: Equatable, Sendable {
     case unanswered
 }
 
+/// The target's answers to the sections of one remote save.
+struct AdminWriteReport {
+    var acknowledged: [String] = []
+    var rejected: [(section: String, error: RoutingError)] = []
+    var unanswered: [String] = []
+}
+
 // MARK: - Device Roles
 
 /// Meshtastic device role — determines routing and power behavior.
