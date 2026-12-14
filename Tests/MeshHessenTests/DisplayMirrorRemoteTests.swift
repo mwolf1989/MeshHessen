@@ -203,3 +203,87 @@ struct DisplayMirrorInputMappingTests {
         #expect(DisplayMirrorInput.toPanel(x: 10, y: 10, renderWidth: 0, renderHeight: 0, panelWidth: 128, panelHeight: 64) == nil)
     }
 }
+
+// MARK: - Model outcome
+
+@MainActor
+@Suite("Display mirror remote – outcome in the model")
+struct DisplayMirrorModelOutcomeTests {
+    private static func monoFrame() -> Meshtastic_DisplayFrame {
+        var chunk = Meshtastic_DisplayFrame()
+        chunk.format = .monoVlsb
+        chunk.width = 8
+        chunk.height = 8
+        chunk.frameID = 1
+        chunk.totalSize = 8
+        chunk.data = Data(count: 8)
+        return chunk
+    }
+
+    private static let busy = String(localized: "All mirror slots of the device are taken – another app is mirroring already.")
+    private static let noAnswer = String(localized: "No answer to the mirror request. The device needs firmware 2.8.3 or newer and a local connection (USB, Bluetooth or TCP); a locked device does not answer at all.")
+
+    @Test("Every slot taken shows the busy text and disarms the stream")
+    func busySlots() {
+        let model = DisplayMirrorModel()
+        model.mirrorStarted = true
+        model.applyMirrorStart(.rejected(.noResponse))
+        #expect(model.problem == String(localized: "The device refused mirroring: \(Self.busy)"))
+        #expect(model.mirrorStarted == false)
+    }
+
+    @Test("Another refusal names the routing error in plain language")
+    func otherRefusal() {
+        let model = DisplayMirrorModel()
+        model.apply(.rejected(.notAuthorized), quietOnTimeout: true)
+        let text = String(localized: "The device refused mirroring: \(RoutingError.notAuthorized.describe)")
+        #expect(model.problem == text)
+        #expect(model.problem?.contains("NOT_AUTHORIZED") == true)
+    }
+
+    @Test("Silence shows the no-answer text only before the first frame and when not quiet")
+    func timeout() {
+        let quiet = DisplayMirrorModel()
+        quiet.apply(.unanswered, quietOnTimeout: true)
+        #expect(quiet.problem == nil)
+
+        let model = DisplayMirrorModel()
+        model.mirrorStarted = true
+        model.applyMirrorStart(.unanswered)
+        #expect(model.problem == Self.noAnswer)
+        #expect(model.mirrorStarted)                 // old firmware may still stream
+
+        let streaming = DisplayMirrorModel()
+        streaming.ingest(frame: Self.monoFrame())
+        streaming.apply(.unanswered, quietOnTimeout: false)
+        #expect(streaming.problem == nil)
+    }
+
+    @Test("An ACK changes nothing; not sent is its own text, not the firmware hint")
+    func ackAndNotSent() {
+        let model = DisplayMirrorModel()
+        model.apply(.acknowledged, quietOnTimeout: false)
+        #expect(model.problem == nil)
+        model.apply(nil, quietOnTimeout: true)
+        #expect(model.problem == String(localized: "The mirror request could not be sent to the device."))
+        #expect(model.problem != Self.noAnswer)
+    }
+
+    @Test("The first frame arms the stream and clears the problem; the format flag follows")
+    func frameArms() {
+        let model = DisplayMirrorModel()
+        model.applyMirrorStart(.rejected(.badRequest))
+        #expect(model.mirrorStarted == false)
+        #expect(model.problem != nil)
+
+        model.ingest(frame: Self.monoFrame())
+        #expect(model.mirrorStarted)
+        #expect(model.problem == nil)
+        #expect(model.lastFrameWasRGB565 == false)
+        #expect(model.pixelWidth == 8)
+
+        model.reset()
+        #expect(model.image == nil)
+        #expect(model.mirrorStarted == false)
+    }
+}

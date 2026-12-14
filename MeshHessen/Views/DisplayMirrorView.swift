@@ -4,17 +4,26 @@ import SwiftUI
 
 // MARK: - Model
 
-/// Reassembles display-mirror chunks and holds the latest rendered frame.
+/// Reassembles display-mirror chunks and holds the latest rendered frame, plus
+/// what the device answered to the mirror requests.
 @Observable
 @MainActor
 final class DisplayMirrorModel {
     private(set) var image: CGImage?
     private(set) var pixelWidth = 0
     private(set) var pixelHeight = 0
+    /// Only the colour UI (MUI) sends RGB565; it takes taps even without a touch panel.
+    private(set) var lastFrameWasRGB565 = false
+    /// What went wrong with a mirror request, in plain language; nil when nothing did.
+    private(set) var problem: String?
+    /// Mirroring may be switched on at the device, so closing the window must switch
+    /// it off again. A refusal clears it; any received frame sets it.
+    var mirrorStarted = false
     @ObservationIgnored private var assembler = DisplayMirrorAssembler()
 
     func ingest(frame: Meshtastic_DisplayFrame) {
         guard let rendered = assembler.ingest(frame: frame) else { return }
+        lastFrameWasRGB565 = assembler.lastFrameWasRGB565
         show(rendered)
     }
 
@@ -28,6 +37,44 @@ final class DisplayMirrorModel {
         image = nil
         pixelWidth = 0
         pixelHeight = 0
+        lastFrameWasRGB565 = false
+        problem = nil
+        mirrorStarted = false
+    }
+
+    /// The device's answer to `set_display_mirror(true)`: a refusal means the stream
+    /// is not armed; silence is reported while no frame has arrived (firmware before
+    /// 2.8.3 never answers but may still stream).
+    func applyMirrorStart(_ outcome: AdminWriteOutcome?) {
+        if case .rejected? = outcome {
+            mirrorStarted = false
+        }
+        apply(outcome, quietOnTimeout: false)
+    }
+
+    /// Shows what the device answered to a mirror request (Windows `ShowOutcome`).
+    /// nil means the request could not be sent at all.
+    func apply(_ outcome: AdminWriteOutcome?, quietOnTimeout: Bool) {
+        switch outcome {
+        case .acknowledged?:
+            return
+        case .rejected(let error)?:
+            // NO_RESPONSE here means "every mirror slot is taken", not the generic wording.
+            let reason = error == .noResponse
+                ? String(localized: "All mirror slots of the device are taken – another app is mirroring already.")
+                : error.describe
+            problem = String(localized: "The device refused mirroring: \(reason)")
+        case .unanswered?:
+            guard !quietOnTimeout, image == nil else { return }
+            problem = String(localized: "No answer to the mirror request. The device needs firmware 2.8.3 or newer and a local connection (USB, Bluetooth or TCP); a locked device does not answer at all.")
+        case nil:
+            problem = String(localized: "The mirror request could not be sent to the device.")
+        }
+    }
+
+    /// Drops a problem shown next to a running mirror (the remote toggle resets the hint).
+    func clearProblem() {
+        problem = nil
     }
 
     private func show(_ rendered: DisplayMirrorImage) {
@@ -35,9 +82,13 @@ final class DisplayMirrorModel {
             AppLogger.shared.log("[DisplayMirror] Could not create an image for \(rendered.width)x\(rendered.height)")
             return
         }
+        if image == nil {
+            problem = nil
+        }
         image = cgImage
         pixelWidth = rendered.width
         pixelHeight = rendered.height
+        mirrorStarted = true // frames prove the stream is armed, whatever the answer said
     }
 
     /// Wraps the 32-bit RGBA buffer in a `CGImage` without copying pixel by pixel.
