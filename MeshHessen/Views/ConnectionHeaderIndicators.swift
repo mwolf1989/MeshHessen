@@ -67,14 +67,14 @@ struct ConnectionHeaderIndicators: View {
             .help(BleLinkStatsText.text(snapshot, liveRssiDbm: liveRssi))
         }
         .popover(isPresented: $showBleStats, arrowEdge: .bottom) {
-            BleLinkStatsPopover()
+            BleLinkStatsPopover(coordinator: coordinator)
         }
     }
 }
 
 /// The Bluetooth link counters as text, refreshed every 2 s, with a Copy button.
 private struct BleLinkStatsPopover: View {
-    @Environment(AppCoordinator.self) private var coordinator
+    let coordinator: AppCoordinator
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 2)) { _ in

@@ -344,7 +344,7 @@ final class AppCoordinator {
             return (.bluetooth, .bluetooth(deviceAddress: identifier, deviceName: settings.lastBluetoothDeviceName))
         case .tcp:
             let host = settings.lastTcpHost.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !host.isEmpty else { return nil }
+            guard settings.hasStoredTcpHost, !host.isEmpty else { return nil }
             return (.tcp, .tcp(hostname: host, port: settings.lastTcpPort))
         }
     }

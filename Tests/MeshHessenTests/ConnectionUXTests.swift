@@ -243,6 +243,16 @@ struct ConnectionUXTests {
         }
     }
 
+    @Test("TCP auto-connect does not dial the placeholder host when none was ever stored")
+    func autoConnectTcpFreshInstall() throws {
+        try withSuite("AutoTcpFresh") { defaults in
+            let settings = autoConnectSettings(defaults)
+            settings.lastConnectionType = .tcp
+            #expect(!settings.hasStoredTcpHost)
+            #expect(AppCoordinator.autoConnectTarget(settings: settings, availablePorts: []) == nil)
+        }
+    }
+
     // MARK: - Header battery and Bluetooth signal
 
     @Test("Battery header text: plug, percent, voltage only, nothing")

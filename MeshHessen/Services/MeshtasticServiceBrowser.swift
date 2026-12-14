@@ -125,7 +125,13 @@ private final class BonjourResolver: NSObject, NetServiceDelegate {
     }
 
     func resolve(timeout: TimeInterval) async -> Target? {
-        await withCheckedContinuation { cont in
+        // Our own deadline: a resolve that reports no usable host or port must not hang the search.
+        let deadline = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(timeout + 1))
+            self?.finish(nil)
+        }
+        defer { deadline.cancel() }
+        return await withCheckedContinuation { cont in
             continuation = cont
             service.delegate = self
             service.resolve(withTimeout: timeout)

@@ -248,6 +248,12 @@ final class SettingsService {
         }
     }
 
+    /// False until a TCP host was stored; `lastTcpHost` then only returns its placeholder default.
+    var hasStoredTcpHost: Bool {
+        access(keyPath: \.lastTcpHost)
+        return defaults.string(forKey: "lastTcpHost") != nil
+    }
+
     var lastTcpPort: Int {
         get {
             access(keyPath: \.lastTcpPort)
