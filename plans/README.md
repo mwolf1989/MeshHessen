@@ -43,6 +43,60 @@ Generated on 2026-11-12 by a feature-gap audit of the Windows client against thi
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (one-line reason) | REJECTED (one-line rationale). Dependencies in parentheses are soft.
 
+## Second audit — Windows 1.7.3.2 → 1.7.4 (2026-12-14)
+
+- **Mac baseline**: `main` @ `6a75d35` (release 1.2.1; `swift test` → 793 tests in 102 suites pass).
+- **Windows reference**: `/Volumes/Dock/code/Private/mesh/mh_windowsclient`, branch `master` @ `bd288d2` (= v1.7.4; `firmware_update` was merged into `master` upstream). Audited: changelog sections **1.7.3.2 → 1.7.4** and the C# behind them. Its `protobufs/` submodule (pin `baf8ce9`) is not checked out locally.
+- Method: three read-only agents checked ~54 Windows items against the Mac code (5 present, the rest partial or missing); six writers then verified each item again while writing the plans. The central Mac defects (unknown hops count as direct, empty names overwrite known ones, no `ToRadio.disconnect`, 1 s admin wait treated as success, relay handling in `handleRoutingPacket`) were re-read in the code by the coordinator.
+
+| Plan | Title | Prio | Effort | Risk | Depends on | Status |
+|------|-------|------|--------|------|------------|--------|
+| [030](030-protobuf-v2.8.4-nightly.md) | Protobufs to the 2.8.4 nightly (`baf8ce9`) | P1 | S | LOW–MED | — | TODO |
+| [031](031-node-data-correctness.md) | Unknown hops ≠ direct, names never blanked, battery 🔌, rx_time stamping | P1 | M | MED | — | TODO |
+| [032](032-session-hygiene.md) | ToRadio.disconnect, BLE read pump, config-only reconnect + backoff, log header | P1 | L | MED | — | TODO |
+| [033](033-remote-admin-confirmed-writes.md) | Remote admin confirmed writes, plain-language routing errors, refused requests | P1 | M | MED | — | TODO |
+| [034](034-dm-delivery-and-privacy.md) | `add_contact` before DMs, "forwarded" state + transport, 228/223-byte budget | P1 | M | MED | (033) | TODO |
+| [035](035-message-timestamps-and-history.md) | Message time from rx_time, history with context, 🔒/🔓 | P2 | M | LOW–MED | (031, 034) | TODO |
+| [036](036-device-notifications-ui.md) | Device notifications (ClientNotification) in the UI, 49 localized types | P2 | M | LOW | 030 | TODO |
+| [037](037-node-identity-and-number-migration.md) | Node identity store, history follows a renumbered node (CRC32) | P2 | L | MED–HIGH | 031, (036, 038) | TODO |
+| [038](038-node-management.md) | Remove from NodeDB, ignore node, key verification 🔐 | P2 | L | MED | (030, 036, 037, 040) | TODO |
+| [039](039-packet-markers-store-forward-vn-echo.md) | 🔏 signed, 🤖 bot, Store & Forward replay, Virtual Node echo | P2 | M–L | LOW–MED | (035) | TODO |
+| [040](040-link-classification-and-node-list.md) | Link class (direct/RF/MQTT-only, 48 h), node list role column, sort groups, persisted filters | P2 | L | MED | 031, (037, 038, 041) | TODO |
+| [041](041-traceroute-neighbours-and-location.md) | Traceroute return path, neighbour-info request, all-RF-links layer, bearing, own location from node | P3 | L | LOW | — | TODO |
+| [042](042-chat-ux.md) | @-mentions, emoji picker, hide/delete chat, jump to quote | P3 | L | LOW–MED | (035, 038) | TODO |
+| [043](043-connection-ux.md) | TCP favourites/recents/Bonjour, auto-connect, toolbar battery + BLE signal, LOGRADIO | P3 | M | LOW–MED | 032, (031) | TODO |
+| [044](044-display-mirror-remote-control.md) | Display mirror toolbar button, confirmed requests, remote control | P3 | M | LOW–MED | (033) | TODO |
+| [045](045-firmware-assistant-2.8.4.md) | Firmware assistant: nRF52 bootloader version, ESP32 BLE OTA from USB/TCP | P2 | M–L | **HIGH** | 030 | TODO |
+| [046](046-funk-echo-lagebild.md) | Funk-Echo "Lagebild" scope, backlog requests with real time | P3 | L | LOW–MED | (031) | TODO |
+| [047](047-polish.md) | Signature-policy texts, air-quality map layers, detachable map window, deprecated presets | P3 | S–M | LOW | (030, 046) | TODO |
+
+### Suggested waves (second audit)
+
+1. **P1 bugs and the proto gate**: 030, 031, 032, 033 — then 034 (after 033: both rewrite `handleRoutingPacket`).
+2. **Firmware 2.8.3/2.8.4 and data**: 036 (after 030), 035 → 039, 037 (after 031), 038, 040 (after 031).
+3. **UX**: 041, 042, 043 (after 032), 044, 046, 047.
+4. **Flashing**: 045 alone, with the hardware checklist inside the plan.
+
+### Cross-plan notes (second audit)
+
+- **Shared helpers**: 031 creates `PacketTime.heardAt(rxTime:now:)` in `MeshHessen/Models/PacketTime.swift`; 035 and 046 reuse it and create it with exactly that name and rule if 031 has not landed. 033 creates `RoutingError.explanation` / `wireName` / `describe` / `from(code:)`; 034 reuses them. 032 creates `BleLinkStats`, which 043 needs.
+- **One notice surface**: 033 adds a minimal `AppState.transientNotice`, 036 adds `DeviceNoticeCenter` (`deviceNotices.show(…)`, `interceptor` for 038). Whichever lands second folds the other into `deviceNotices`; running 036 before 033 avoids the throwaway.
+- **Admin outcome type**: 033 and 044 both need an ack / refused / timed-out outcome for admin requests — the second one reuses the first's type.
+- **Core Data**: only 035 and 039 add a model version (both on the message entity); the one merged second renumbers to current + 1. 031, 037, 038 and 040 need none (037's identity store is a `node_identity` table in telemetry.db).
+- **Protos**: 030 adds no new proto file; 039 copies `storeforward.proto` into `Proto/` (needs a `membershipExceptions` entry in `project.pbxproj`).
+- **Merge hotspots**: `MeshtasticProtocolService.swift` (nearly all), `handleRoutingPacket` (033, 034), `MainView.swift` (033, 036, 043, 044), node context menus (038, 040, 041), map neighbour lines (040, 041), `Localizable.xcstrings` (all — append conflicts as before).
+- **Open decision before 032 runs**: Windows stops auto-reconnect after 15 attempts (~7 min); the Mac retries forever today. 032 adopts the Windows limit — confirm or drop that part.
+
+### Findings considered and not planned (second audit)
+
+- **MeshStick / meshtasticd assistant** (Win 1.7.3.4): sets up a Windows service and CH341 driver — Windows-only.
+- **BLE connection interval, gentle Bluetooth mode, pairing removal, adapter display** (Win 1.7.3.2–1.7.3.5): no CoreBluetooth equivalent.
+- **Window-owner/minimise fixes, dark-mode fixes in WPF windows, emoji colour rendering via Emoji.Wpf**: WPF-specific.
+- **Virtual Node port reset (#95)**, **user-info request with own User and last good channel (#81)**, **reaction hover tooltip (#101)**: already correct on the Mac.
+- **Superseded packet ids after resend**: the Mac's resend creates a new bubble with a new id — nothing to port. **Auto-loading older messages on scroll**: the Mac's explicit "load older" button cannot run away the way Windows did.
+- **Day/night from the connected node's position** (#107 part): the Mac's day flag uses the sender's position — not applicable.
+- **Follow-up without a plan**: remote favourites with `add_contact` sequencing (Win 1.7.3.7 "Remote-Favoriten wie Android") — can reuse 034's contact push once 033 and 034 have landed.
+
 ## Execution log
 
 2026-11-12 — plans 001, 002, 003, 006, 007 executed by Opus 5.5 executors in isolated worktrees and reviewed (done criteria re-run, diffs and tests read). The five branches were then merged into `main` (merge commits `b6bdf50` … `874ba8f`) without conflicts; the combined result builds (`swift build`, `xcodebuild` Debug) and `swift test` passes with 301 tests in 44 suites. Nothing was verified on hardware or in the running app.
