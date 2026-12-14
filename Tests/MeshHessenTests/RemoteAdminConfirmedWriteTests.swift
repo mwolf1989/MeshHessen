@@ -425,7 +425,11 @@ struct RefusedRequestTests {
         #expect(notices.current?.id == newer.id)
 
         notices.show(severity: .warning, title: "short", text: "", duration: .milliseconds(50))
-        try await Task.sleep(for: .milliseconds(300))
+        // Poll instead of one fixed sleep: under a full parallel run the main actor can be busy.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while notices.current != nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         #expect(notices.current == nil)
     }
 }
