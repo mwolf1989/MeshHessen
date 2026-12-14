@@ -44,3 +44,56 @@ enum NodeLinkClass: Equatable, Sendable {
         return .unknown
     }
 }
+
+/// What telemetry.db remembers about how one node reached us (Windows
+/// `TelemetryDatabaseService.LinkEvidence`), restored on connect.
+struct NodeLinkEvidence: Equatable, Sendable {
+    var lastRfAt: Date?
+    var lastRfHops: Int?
+    var lastDirectAt: Date?
+    var directSnr: Float?
+    var directRssi: Int32?
+    var lastMqttAt: Date?
+    var heardUsAt: Date?
+    var heardUsSnr: Float?
+
+    /// Merges the evidence into `node`, only forward: live packets since the load
+    /// win (Windows `ApplyLinkEvidence`). A "hears us" report only counts for a node
+    /// that classifies as RF or direct after the other evidence is applied — a
+    /// NeighborInfo listing us may itself have arrived via MQTT.
+    func apply(to node: NodeInfo, now: Date) {
+        if let lastDirectAt {
+            let stamp = Int32(clamping: Int(lastDirectAt.timeIntervalSince1970))
+            if stamp > node.lastDirectHeard {
+                node.lastDirectHeard = stamp
+                if let directSnr {
+                    node.directSnr = directSnr
+                    if node.snrFloat == 0 {
+                        node.snrFloat = directSnr
+                        node.snr = String(format: "%.1f dB", directSnr)
+                    }
+                }
+                if let directRssi {
+                    node.directRssi = directRssi
+                    if node.rssiInt == 0 {
+                        node.rssiInt = directRssi
+                        node.rssi = "\(directRssi) dBm"
+                    }
+                }
+            }
+        }
+        if let lastRfAt, node.lastRfAt.map({ lastRfAt > $0 }) ?? true {
+            node.lastRfAt = lastRfAt
+            node.lastRfHops = lastRfHops
+        }
+        if let lastMqttAt, node.lastMqttAt.map({ lastMqttAt > $0 }) ?? true {
+            node.lastMqttAt = lastMqttAt
+        }
+        if let heardUsAt,
+           node.heardUsDirectAt.map({ heardUsAt > $0 }) ?? true,
+           [.rf, .direct].contains(NodeLinkClass.classify(node, now: now)) {
+            node.heardUsDirectAt = heardUsAt
+            if let heardUsSnr { node.heardUsSnr = heardUsSnr }
+        }
+    }
+}

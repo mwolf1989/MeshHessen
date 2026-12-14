@@ -29,6 +29,12 @@ final class AppState {
 
     private(set) var filteredNodes: [NodeInfo] = []
 
+    /// Called once for every node inserted by `upsertNode` (not for merges).
+    /// The coordinator uses it to apply the restored link memory to nodes that
+    /// appear later in the session.
+    @ObservationIgnored
+    var onNodeInserted: ((NodeInfo) -> Void)?
+
     private func recomputeFilteredNodes() {
         let sorted = nodes.values.sorted { $0.name.lowercased() < $1.name.lowercased() }
         guard !nodeFilter.isEmpty else { filteredNodes = sorted; return }
@@ -545,6 +551,7 @@ final class AppState {
                 info.longitude = nil
             }
             nodes[info.id] = info
+            onNodeInserted?(info)
         }
         // Recalculate distance if we have own position and node GPS
         recalculateDistance(for: info.id)

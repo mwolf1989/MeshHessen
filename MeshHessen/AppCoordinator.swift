@@ -80,6 +80,8 @@ final class AppCoordinator {
     private var nextReconnectNeedsFullDownload = false
     /// Unexpected Bluetooth drops inside `ReconnectBackoff.dropWindow` (lengthen the first wait).
     private var recentBleDrops: [Date] = []
+    /// Link memory restored on connect, kept for nodes inserted later in the session.
+    @ObservationIgnored private var linkEvidence: [UInt32: NodeLinkEvidence] = [:]
     private let coreDataMigrationVersionKey = "coreDataMigrationVersion"
     private let coreDataMigrationDateKey = "coreDataMigrationDate"
     private let currentCoreDataMigrationVersion = 2
@@ -100,6 +102,9 @@ final class AppCoordinator {
         let messageStore = coreDataStore
         appState.onMessageMutation = { message, context in
             messageStore.replaceReactions(for: message, context: context)
+        }
+        appState.onNodeInserted = { [weak self] node in
+            self?.applyLinkEvidence(to: node)
         }
 
         let virtualNodeService = self.virtualNodeService
@@ -294,6 +299,7 @@ final class AppCoordinator {
 
     func disconnect() async {
         AppLogger.shared.log("[Coordinator] User requested disconnect", debug: true)
+        dropLinkEvidence()
         userRequestedDisconnect = true
         cancelReconnect()
         clearExpectedSettingsWriteDisconnect()
@@ -1025,6 +1031,11 @@ final class AppCoordinator {
                 }
 
                 self.loadMessageHistory()
+                await self.reloadLinkEvidence()
+                guard let current = self.activeConnection,
+                      ObjectIdentifier(current) == serviceID,
+                      self.appState.connectionState.isConnected
+                else { return }
                 self.telemetryPolling.start { [weak self] type, nodeId in
                     // Background polling: a refusing or unreachable node must not raise a notice every cycle.
                     await self?.protocol_.requestNodeInfo(type, from: nodeId, reportRefusal: false) ?? false
@@ -1055,6 +1066,38 @@ final class AppCoordinator {
                 AppLogger.shared.log("[Coordinator] Connection error: \(error.localizedDescription)", debug: true)
             }
         }
+    }
+
+    // MARK: - Link memory
+
+    /// Loads what telemetry.db remembers about how each node reached us (48 h link
+    /// memory, see `NodeLinkClass`) for the current own node and merges it into every
+    /// known node, forward-only. Called after the message history on connect; call it
+    /// again after the own node number changed (renumber, plan 037). Nodes inserted
+    /// later in the session get the cached evidence through `AppState.onNodeInserted`.
+    func reloadLinkEvidence() async {
+        let myNodeId = appState.myNodeInfo?.nodeId ?? 0
+        let session = connectionSession
+        let evidence = await TelemetryDatabaseService.shared.linkEvidence(myNodeId: myNodeId)
+        // The link can drop or the own node change while the query runs.
+        guard connectionSession == session,
+              appState.connectionState.isConnected,
+              (appState.myNodeInfo?.nodeId ?? 0) == myNodeId
+        else { return }
+        linkEvidence = evidence
+        let now = Date()
+        for node in appState.nodes.values {
+            evidence[node.id]?.apply(to: node, now: now)
+        }
+        AppLogger.shared.log("[Links] link memory loaded for \(evidence.count) node(s)", debug: true)
+    }
+
+    private func applyLinkEvidence(to node: NodeInfo) {
+        linkEvidence[node.id]?.apply(to: node, now: Date())
+    }
+
+    private func dropLinkEvidence() {
+        linkEvidence.removeAll()
     }
 
     // MARK: - Reconnection logic
@@ -1101,6 +1144,7 @@ final class AppCoordinator {
     /// Called when the connection service reports an unexpected disconnect.
     private func handleUnexpectedDisconnect() {
         connectionSession &+= 1
+        dropLinkEvidence()
         telemetryPolling.stop()
         guard !userRequestedDisconnect else {
             appState.connectionState = .disconnected
@@ -1363,6 +1407,7 @@ final class AppCoordinator {
 
     /// Tears down the active connection without triggering reconnect.
     private func teardownActiveConnection() async {
+        dropLinkEvidence()
         let wasAutoReconnect = userRequestedDisconnect
         userRequestedDisconnect = true  // Suppress reconnect during teardown
         cancelProtocolInitialization()

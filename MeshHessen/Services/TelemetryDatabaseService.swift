@@ -1509,6 +1509,112 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         }
     }
 
+    /// What our own records say about how each node reached us — the basis of
+    /// `NodeLinkClass`, independent of the device NodeDB whose rows rotate out
+    /// (Windows `GetLinkEvidence`). Radio = a real RSSI and not MQTT; direct adds
+    /// `hop_count = 0`; MQTT = `via_mqtt = 1`; `rf_links` rows we observed are
+    /// direct evidence without a time limit, rows where we are the neighbour are
+    /// the observer's report of hearing us. SNR 0 means "not measured" (`nil`).
+    /// Rows written before plan 031 stored unknown hops as `hop_count = 0`; they
+    /// age out of the 48 h window on their own.
+    func linkEvidence(myNodeId: UInt32) async -> [UInt32: NodeLinkEvidence] {
+        await read(default: [:]) { service, db in
+            var result: [UInt32: NodeLinkEvidence] = [:]
+            let radio = "rx_rssi IS NOT NULL AND rx_rssi != 0 AND COALESCE(via_mqtt, 0) = 0"
+
+            func nodeId(_ statement: OpaquePointer, _ column: Int32) -> UInt32 {
+                UInt32(truncatingIfNeeded: sqlite3_column_int64(statement, column))
+            }
+            func date(_ statement: OpaquePointer, _ column: Int32) -> Date {
+                Date(timeIntervalSince1970: sqlite3_column_double(statement, column))
+            }
+            func snr(_ statement: OpaquePointer, _ column: Int32) -> Float? {
+                guard sqlite3_column_type(statement, column) != SQLITE_NULL else { return nil }
+                let value = Float(sqlite3_column_double(statement, column))
+                return value == 0 ? nil : value
+            }
+
+            // SQLite: the bare columns of a MAX() query come from the row holding the maximum.
+            service.forEachRow(
+                "SELECT node_id, MAX(timestamp), hop_count FROM packet_rx WHERE \(radio) GROUP BY node_id",
+                on: db,
+                bind: { _ in },
+                row: { statement in
+                    let id = nodeId(statement, 0)
+                    result[id, default: NodeLinkEvidence()].lastRfAt = date(statement, 1)
+                    result[id, default: NodeLinkEvidence()].lastRfHops =
+                        sqlite3_column_type(statement, 2) == SQLITE_NULL ? nil : Int(sqlite3_column_int64(statement, 2))
+                }
+            )
+            service.forEachRow(
+                """
+                SELECT node_id, MAX(timestamp), rx_snr, rx_rssi FROM packet_rx
+                WHERE \(radio) AND hop_count = 0 GROUP BY node_id
+                """,
+                on: db,
+                bind: { _ in },
+                row: { statement in
+                    let id = nodeId(statement, 0)
+                    var evidence = result[id] ?? NodeLinkEvidence()
+                    evidence.lastDirectAt = date(statement, 1)
+                    evidence.directSnr = snr(statement, 2)
+                    let rssi = Int32(clamping: sqlite3_column_int64(statement, 3))
+                    evidence.directRssi = rssi == 0 ? nil : rssi
+                    result[id] = evidence
+                }
+            )
+            service.forEachRow(
+                "SELECT node_id, MAX(timestamp) FROM packet_rx WHERE via_mqtt = 1 GROUP BY node_id",
+                on: db,
+                bind: { _ in },
+                row: { statement in
+                    result[nodeId(statement, 0), default: NodeLinkEvidence()].lastMqttAt = date(statement, 1)
+                }
+            )
+            guard myNodeId != 0 else { return result }
+
+            // One row per (observer, neighbor, source): the newest SNR is taken from
+            // the newest row that has one, an `rx` row without SNR keeps it.
+            service.forEachRow(
+                """
+                SELECT neighbor, MAX(last_seen),
+                    (SELECT snr FROM rf_links s WHERE s.observer = r.observer AND s.neighbor = r.neighbor
+                        AND s.snr IS NOT NULL ORDER BY s.last_seen DESC LIMIT 1)
+                FROM rf_links r WHERE observer = ? GROUP BY neighbor
+                """,
+                on: db,
+                bind: { sqlite3_bind_int64($0, 1, Int64(myNodeId)) },
+                row: { statement in
+                    let id = nodeId(statement, 0)
+                    let at = date(statement, 1)
+                    var evidence = result[id] ?? NodeLinkEvidence()
+                    if let known = evidence.lastDirectAt, known >= at { return }
+                    evidence.lastDirectAt = at
+                    evidence.directSnr = snr(statement, 2) ?? evidence.directSnr
+                    result[id] = evidence
+                }
+            )
+            service.forEachRow(
+                """
+                SELECT observer, MAX(last_seen),
+                    (SELECT snr FROM rf_links s WHERE s.observer = r.observer AND s.neighbor = r.neighbor
+                        AND s.snr IS NOT NULL ORDER BY s.last_seen DESC LIMIT 1)
+                FROM rf_links r WHERE neighbor = ? GROUP BY observer
+                """,
+                on: db,
+                bind: { sqlite3_bind_int64($0, 1, Int64(myNodeId)) },
+                row: { statement in
+                    let id = nodeId(statement, 0)
+                    var evidence = result[id] ?? NodeLinkEvidence()
+                    evidence.heardUsAt = date(statement, 1)
+                    evidence.heardUsSnr = snr(statement, 2)
+                    result[id] = evidence
+                }
+            )
+            return result
+        }
+    }
+
     /// Latest LocalStats noise floor (dBm) per node. 0 is the protobuf default for
     /// "not reported" and is skipped.
     func latestNoiseFloors() async -> [UInt32: Double] {
