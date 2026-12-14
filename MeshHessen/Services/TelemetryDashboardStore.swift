@@ -171,6 +171,28 @@ final class TelemetryDashboardStore {
         persist()
     }
 
+    /// A node moved to a new number (plan 037): every widget that shows it follows.
+    /// Returns true when a widget changed.
+    @discardableResult
+    func remapNode(from old: UInt32, to new: UInt32) -> Bool {
+        guard old != new else { return false }
+        var changed = false
+        for dashboardIndex in dashboards.indices {
+            for widgetIndex in dashboards[dashboardIndex].widgets.indices {
+                let ids = dashboards[dashboardIndex].widgets[widgetIndex].nodeIds
+                guard ids.contains(old) else { continue }
+                var remapped: [UInt32] = []
+                for id in ids.map({ $0 == old ? new : $0 }) where !remapped.contains(id) {
+                    remapped.append(id)
+                }
+                dashboards[dashboardIndex].widgets[widgetIndex].nodeIds = remapped
+                changed = true
+            }
+        }
+        if changed { persist() }
+        return changed
+    }
+
     func encodedState() throws -> Data {
         try encoder.encode(PersistedState(
             schemaVersion: Self.currentSchemaVersion,
@@ -399,6 +421,18 @@ final class TelemetryAlarmService {
             persistStates()
             NotificationCenter.default.post(name: .telemetryAlarmStateDidChange, object: self)
         }
+    }
+
+    /// Forgets the zone states of a node number that moved (plan 037); its rules start
+    /// again as ok under the new number. Returns the number of states dropped.
+    @discardableResult
+    func dropZoneStates(for nodeID: UInt32) -> Int {
+        let prefix = "\(nodeID):"
+        let stale = states.keys.filter { $0.hasPrefix(prefix) }
+        guard !stale.isEmpty else { return 0 }
+        for key in stale { states.removeValue(forKey: key) }
+        persistStates()
+        return stale.count
     }
 
     /// Active rules for a sample, each with the title of the first widget that defines it.

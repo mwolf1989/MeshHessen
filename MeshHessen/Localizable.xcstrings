@@ -25646,6 +25646,26 @@
           }
         }
       }
+    },
+    "Node renumbered" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Knotennummer geändert"
+          }
+        }
+      }
+    },
+    "%@ moved from %@ to %@ (firmware 2.8 key-based number). Its history moved along." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ist von %2$@ nach %3$@ umgezogen (Firmware 2.8: Nummer aus dem öffentlichen Schlüssel). Der Verlauf ist mitgezogen."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

@@ -60,6 +60,10 @@ final class AppCoordinator {
     /// across a link change (e.g. the link-stale teardown) can tell it is outdated.
     private var connectionSession: UInt64 = 0
 
+    /// New numbers of renumbered device favourites; `set_favorite` is sent once the link
+    /// is ready (a device write triggered by a passive packet must not run mid-handshake).
+    private var pendingFavoriteNodes: Set<UInt32> = []
+
     /// When true, the next disconnect is expected (e.g. firmware TCP reset after channel write)
     /// and should trigger an immediate reconnect without error UI.
     private var expectingDisconnect: Bool = false
@@ -137,6 +141,12 @@ final class AppCoordinator {
         }
         protocol_.onRequestRefused = { [weak self] destination, kind, error in
             self?.showRequestRefused(destination: destination, kind: kind, error: error)
+        }
+        protocol_.onNodeRenumbered = { [weak self] event in
+            self?.handleNodeRenumbered(event)
+        }
+        protocol_.onRetiredFavorite = { [weak self] nodeId in
+            self?.queueFavorite(nodeId)
         }
 
         Task { @MainActor [weak self] in
@@ -327,6 +337,7 @@ final class AppCoordinator {
         appState.protocolReady = false
         appState.protocolStatusMessage = nil
         appState.resetForDisconnect()
+        pendingFavoriteNodes.removeAll()
 
         lastConnectionType = nil
         lastConnectionParameters = nil
@@ -1040,6 +1051,7 @@ final class AppCoordinator {
                 else { return }
 
                 self.appState.protocolReady = ready
+                if ready { self.flushPendingFavorites() }
                 self.appState.protocolStatusMessage = ready
                     ? nil
                     : (self.appState.protocolStatusMessage ?? String(localized: "Connected, still syncing mesh data…"))
@@ -1128,6 +1140,62 @@ final class AppCoordinator {
     private func showRequestRefused(destination: UInt32, kind: String, error: RoutingError) {
         let name = appState.node(forId: destination)?.name ?? String(format: "!%08x", destination)
         deviceNotices.showRequestRefused(nodeName: name, kind: kind, error: error)
+    }
+
+    // MARK: - Node renumbering
+
+    /// A node moved to a new number (firmware 2.8). The protocol service already re-filed
+    /// telemetry.db, the key store, Core Data and the node list; this moves what the
+    /// coordinator side owns. Synchronous on purpose: a move recognised during the
+    /// handshake is filed before `loadMessageHistory` reads the DM logs.
+    private func handleNodeRenumbered(_ event: NodeRenumbered) {
+        let old = event.oldId, new = event.newId
+        let settings = SettingsService.shared
+        settings.moveNodeSettings(from: old, to: new)
+        if let node = appState.node(forId: new) {
+            let colorHex = settings.colorHex(for: new)
+            if !colorHex.isEmpty { node.colorHex = colorHex }
+            let note = settings.note(for: new)
+            if !note.isEmpty { node.note = note }
+        }
+        TelemetryDashboardStore.shared.remapNode(from: old, to: new)
+        TelemetryAlarmService.shared.dropZoneStates(for: old)
+        telemetryPolling.remapNode(from: old, to: new)
+        let logFiles = MessageLogger.shared.remapDirectMessageLogs(from: old, to: new)
+        Task {
+            do {
+                try await WaypointPersistenceService.shared.remapNode(from: old, to: new)
+            } catch {
+                AppLogger.shared.log("[Identity] waypoint re-filing \(old) → \(new) failed: \(error)")
+            }
+        }
+        if event.wasFavorite, !event.isOwnNode { queueFavorite(new) }
+        AppLogger.shared.log("[Identity] \(String(format: "!%08x", old)) → \(String(format: "!%08x", new)): settings, dashboards, polling, \(logFiles) DM log files re-filed")
+
+        deviceNotices.show(
+            severity: .info,
+            title: String(localized: "Node renumbered"),
+            text: String(localized: "\(event.name) moved from \(String(format: "!%08x", old)) to \(String(format: "!%08x", new)) (firmware 2.8 key-based number). Its history moved along.")
+        )
+    }
+
+    private func queueFavorite(_ nodeId: UInt32) {
+        pendingFavoriteNodes.insert(nodeId)
+        if appState.protocolReady { flushPendingFavorites() }
+    }
+
+    /// Re-marks renumbered favourites on the device, once the link is ready.
+    private func flushPendingFavorites() {
+        guard appState.protocolReady, !pendingFavoriteNodes.isEmpty else { return }
+        let nodes = pendingFavoriteNodes
+        pendingFavoriteNodes.removeAll()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            for nodeId in nodes.sorted() where self.appState.node(forId: nodeId)?.isFavorite != true {
+                let sent = await self.protocol_.setFavorite(true, nodeId: nodeId)
+                AppLogger.shared.log("[Identity] favourite moved to \(String(format: "!%08x", nodeId)): \(sent ? "sent" : "not sent")")
+            }
+        }
     }
 
     private func handleLinkStale() {

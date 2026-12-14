@@ -206,6 +206,55 @@ final class NodeKeyService: @unchecked Sendable {
         }
     }
 
+    // MARK: - Identity moves (firmware 2.8: node number = crc32(public key))
+
+    /// Other node numbers this exact public key is stored under — the trace a node
+    /// leaves when it reappears under a new number with its old key.
+    func nodeIds(withKey publicKey: Data, excluding nodeId: UInt32) -> [UInt32] {
+        guard !publicKey.isEmpty else { return [] }
+        let base64 = publicKey.base64EncodedString()
+        return lock.withLock {
+            entries.values
+                .filter { $0.nodeId != nodeId && $0.publicKeyBase64 == base64 }
+                .map(\.nodeId)
+                .sorted()
+        }
+    }
+
+    /// Moves the entry of a renumbered node: the key now belongs to `newNodeId`, the
+    /// old number is dropped. An entry the new number already has keeps its key; the
+    /// earliest "first seen" survives either way.
+    func rename(from oldNodeId: UInt32, to newNodeId: UInt32) {
+        guard oldNodeId != newNodeId else { return }
+        lock.withLock {
+            guard let old = entries.removeValue(forKey: oldNodeId) else { return }
+            if var current = entries[newNodeId] {
+                current.firstSeen = min(current.firstSeen, old.firstSeen)
+                entries[newNodeId] = current
+            } else {
+                entries[newNodeId] = NodeKeyEntry(
+                    nodeId: newNodeId,
+                    shortName: old.shortName,
+                    longName: old.longName,
+                    publicKeyBase64: old.publicKeyBase64,
+                    firstSeen: old.firstSeen,
+                    lastSeen: old.lastSeen
+                )
+            }
+            saveAllLocked()
+        }
+    }
+
+    /// Forgets a node number (its identity moved without the key coming along).
+    @discardableResult
+    func remove(_ nodeId: UInt32) -> Bool {
+        lock.withLock {
+            guard entries.removeValue(forKey: nodeId) != nil else { return false }
+            saveAllLocked()
+            return true
+        }
+    }
+
     private static func isBlank(_ value: String) -> Bool {
         value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }

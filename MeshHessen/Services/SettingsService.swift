@@ -1101,6 +1101,28 @@ final class SettingsService {
         }
     }
 
+    // MARK: - Node renumbering (plan 037)
+
+    /// Moves colour, note and station name of a renumbered node to its new number.
+    /// A value the new number already has stays; the old entries are removed.
+    /// Returns true when anything was stored under the old number.
+    @discardableResult
+    func moveNodeSettings(from old: UInt32, to new: UInt32) -> Bool {
+        guard old != new else { return false }
+        var moved = false
+        for prefix in ["nodeColor", "nodeNote", "nodeStationName"] {
+            let oldKey = nodeSettingKey(prefix: prefix, nodeId: old)
+            guard let value = defaults.string(forKey: oldKey) else { continue }
+            moved = true
+            let newKey = nodeSettingKey(prefix: prefix, nodeId: new)
+            if (defaults.string(forKey: newKey) ?? "").isEmpty, !value.isEmpty {
+                defaults.set(value, forKey: newKey)
+            }
+            defaults.removeObject(forKey: oldKey)
+        }
+        return moved
+    }
+
     // MARK: - Migration
 
     private static func migrateLegacySettings(in defaults: UserDefaults) {

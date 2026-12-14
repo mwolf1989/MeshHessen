@@ -639,6 +639,206 @@ final class AppState {
         for id in nodes.keys { recalculateDistance(for: id) }
     }
 
+    // MARK: - Node renumbering (plan 037)
+
+    /// A node moved to a new number (firmware 2.8: number = crc32(public key)). The
+    /// node, its messages, its conversation, unread count and selections follow; the
+    /// old number disappears. `NodeInfo.id` is immutable, so the node is rebuilt under
+    /// the new number, or folded into the node the new number already has.
+    func remapNode(from old: UInt32, to new: UInt32, name: String, isOwn: Bool) {
+        guard old != 0, new != 0, old != new else { return }
+
+        if let oldNode = nodes[old] {
+            var updated = nodes
+            updated.removeValue(forKey: old)
+            if let existing = updated[new] {
+                Self.carryOver(from: oldNode, into: existing)
+            } else {
+                updated[new] = Self.renumberedCopy(of: oldNode, to: new)
+            }
+            nodes = updated
+        }
+        if isOwn {
+            if myNodeInfo?.nodeId == old { myNodeInfo?.nodeId = new }
+            nodes[new]?.isOwnNode = true
+        }
+
+        let involves: (MessageItem) -> Bool = { $0.fromId == old || $0.toId == old }
+        let remapped: (MessageItem) -> MessageItem = { message in
+            var message = message
+            if message.fromId == old { message.fromId = new }
+            if message.toId == old { message.toId = new }
+            return message
+        }
+        if allMessages.contains(where: involves) {
+            allMessages = allMessages.map { involves($0) ? remapped($0) : $0 }
+        }
+        for (index, messages) in channelMessages where messages.contains(where: involves) {
+            channelMessages[index] = messages.map { involves($0) ? remapped($0) : $0 }
+        }
+        for conversation in dmConversations.values where conversation.messages.contains(where: involves) {
+            conversation.messages = conversation.messages.map { involves($0) ? remapped($0) : $0 }
+        }
+
+        if let oldConversation = dmConversations.removeValue(forKey: old) {
+            let unread = dmUnreadCounts.removeValue(forKey: old)
+            if let target = dmConversations[new] {
+                let context = MessageStorageContext.directMessage(partnerNodeId: new)
+                let known = Set(target.messages.map { $0.persistenceKey(in: context) })
+                let added = oldConversation.messages.filter { !known.contains($0.persistenceKey(in: context)) }
+                if !added.isEmpty {
+                    target.messages = (target.messages + added).sorted { $0.createdAt < $1.createdAt }
+                }
+                if oldConversation.hasUnread { target.hasUnread = true }
+                if NodeInfo.isPlaceholderName(target.nodeName, for: new),
+                   !NodeInfo.isPlaceholderName(oldConversation.nodeName, for: old) {
+                    target.nodeName = oldConversation.nodeName
+                }
+            } else {
+                let title: String
+                if !NodeInfo.isPlaceholderName(name, for: new) {
+                    title = name
+                } else if !NodeInfo.isPlaceholderName(oldConversation.nodeName, for: old) {
+                    title = oldConversation.nodeName
+                } else {
+                    title = NodeInfo.placeholderName(for: new)
+                }
+                let conversation = DirectMessageConversation(
+                    nodeId: new,
+                    nodeName: title,
+                    colorHex: oldConversation.colorHex
+                )
+                conversation.messages = oldConversation.messages
+                conversation.hasUnread = oldConversation.hasUnread
+                dmConversations[new] = conversation
+            }
+            if let unread { dmUnreadCounts[new, default: 0] += unread }
+        }
+
+        if activeInlineDMNodeId == old {
+            activeInlineDMNodeId = new
+            messagesSidebarRequest = .directMessage(new)
+        }
+        if messagesSidebarRequest == .directMessage(old) { messagesSidebarRequest = .directMessage(new) }
+        if dmTargetNodeId == old { dmTargetNodeId = new }
+        if mapFocusNodeId == old { mapFocusNodeId = new }
+
+        applyResolvedSenderName(for: new)
+        recalculateDistance(for: new)
+    }
+
+    /// The node rebuilt under its new number with everything it knows.
+    private static func renumberedCopy(of node: NodeInfo, to new: UInt32) -> NodeInfo {
+        let copy = NodeInfo(id: new, nodeId: String(format: "!%08x", new), shortName: node.shortName, longName: node.longName)
+        if !NodeInfo.isPlaceholderName(node.name, for: node.id) { copy.name = node.name }
+        copy.distance = node.distance
+        copy.snr = node.snr
+        copy.rssi = node.rssi
+        copy.lastSeen = node.lastSeen
+        copy.latitude = node.latitude
+        copy.longitude = node.longitude
+        copy.altitude = node.altitude
+        copy.groundSpeed = node.groundSpeed
+        copy.groundTrack = node.groundTrack
+        copy.colorHex = node.colorHex
+        copy.note = node.note
+        copy.isPinned = node.isPinned
+        // Device favourites are per number: the new one is not a favourite until the
+        // device says so (the coordinator re-sends set_favorite after the handshake).
+        copy.isFavorite = false
+        copy.isOwnNode = node.isOwnNode
+        copy.lastTracerouteHopCount = node.lastTracerouteHopCount
+        copy.status = node.status
+        copy.hardwareModel = node.hardwareModel
+        copy.firmwareVersion = node.firmwareVersion
+        copy.role = node.role
+        copy.isInfrastructure = node.isInfrastructure
+        copy.lastHeard = node.lastHeard
+        copy.snrFloat = node.snrFloat
+        copy.rssiInt = node.rssiInt
+        copy.batteryLevel = node.batteryLevel
+        copy.voltage = node.voltage
+        copy.channelUtilization = node.channelUtilization
+        copy.airUtilTx = node.airUtilTx
+        copy.distanceMeters = node.distanceMeters
+        copy.viaMqtt = node.viaMqtt
+        copy.publicKey = node.publicKey
+        copy.heardOnCurrentLora = node.heardOnCurrentLora
+        copy.hopsAway = node.hopsAway
+        copy.lastDirectHeard = node.lastDirectHeard
+        copy.directSnr = node.directSnr
+        copy.directRssi = node.directRssi
+        copy.temperature = node.temperature
+        copy.relativeHumidity = node.relativeHumidity
+        copy.barometricPressure = node.barometricPressure
+        copy.airQualityIndex = node.airQualityIndex
+        copy.pm25 = node.pm25
+        copy.pm10 = node.pm10
+        copy.powerMetrics = node.powerMetrics
+        copy.localStats = node.localStats
+        copy.hostMetrics = node.hostMetrics
+        copy.healthMetrics = node.healthMetrics
+        copy.trafficStats = node.trafficStats
+        copy.paxMetrics = node.paxMetrics
+        return copy
+    }
+
+    /// Both numbers are known at the moment of the move (the device streamed the old
+    /// row first): fold into the new node what only the old one knows (Windows
+    /// `CarryOverNodeState_NoLock`).
+    private static func carryOver(from old: NodeInfo, into target: NodeInfo) {
+        if NodeInfo.isPlaceholderName(target.name, for: target.id),
+           !NodeInfo.isPlaceholderName(old.name, for: old.id) {
+            target.shortName = old.shortName
+            target.longName = old.longName
+            target.name = old.name
+        }
+        if target.hardwareModel.isEmpty || target.hardwareModel == "Unknown" { target.hardwareModel = old.hardwareModel }
+        if target.role.isEmpty, !old.role.isEmpty {
+            target.role = old.role
+            target.isInfrastructure = old.isInfrastructure
+        }
+        if target.latitude == nil || target.longitude == nil, old.latitude != nil, old.longitude != nil {
+            target.latitude = old.latitude
+            target.longitude = old.longitude
+            target.altitude = old.altitude
+        }
+        if target.batteryLevel == 0 { target.batteryLevel = old.batteryLevel }
+        if target.voltage == 0 { target.voltage = old.voltage }
+        target.temperature = target.temperature ?? old.temperature
+        target.relativeHumidity = target.relativeHumidity ?? old.relativeHumidity
+        target.barometricPressure = target.barometricPressure ?? old.barometricPressure
+        target.airQualityIndex = target.airQualityIndex ?? old.airQualityIndex
+        target.pm25 = target.pm25 ?? old.pm25
+        target.pm10 = target.pm10 ?? old.pm10
+        target.localStats = target.localStats ?? old.localStats
+        target.hostMetrics = target.hostMetrics ?? old.hostMetrics
+        target.healthMetrics = target.healthMetrics ?? old.healthMetrics
+        target.trafficStats = target.trafficStats ?? old.trafficStats
+        target.paxMetrics = target.paxMetrics ?? old.paxMetrics
+        if target.powerMetrics.isEmpty { target.powerMetrics = old.powerMetrics }
+        if target.status.isEmpty { target.status = old.status }
+        if target.publicKey.isEmpty { target.publicKey = old.publicKey }
+        if target.colorHex.isEmpty { target.colorHex = old.colorHex }
+        if target.note.isEmpty { target.note = old.note }
+        if old.isPinned { target.isPinned = true }
+        target.hopsAway = target.hopsAway ?? old.hopsAway
+        // Our own link memory: whichever contact is more recent.
+        if old.lastDirectHeard > target.lastDirectHeard {
+            target.lastDirectHeard = old.lastDirectHeard
+            target.directSnr = old.directSnr
+            target.directRssi = old.directRssi
+        }
+        if old.lastHeard > target.lastHeard {
+            target.lastHeard = old.lastHeard
+            target.lastSeen = old.lastSeen
+            target.snr = old.snr
+            target.snrFloat = old.snrFloat
+            target.rssi = old.rssi
+            target.rssiInt = old.rssiInt
+        }
+    }
+
     // MARK: - Reset on disconnect
 
     /// Clears the client-side mirror of the radio's NodeDB while preserving

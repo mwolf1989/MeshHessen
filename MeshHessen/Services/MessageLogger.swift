@@ -78,6 +78,42 @@ final class MessageLogger {
         deleteLogFiles(withPrefix: "DM_\(String(format: "%08x", partnerNodeId))_")
     }
 
+    /// A DM partner moved to a new number (plan 037): its legacy logs are renamed
+    /// `DM_<old>_* → DM_<new>_*` so the log fallback cannot bring back a conversation
+    /// under the old number. A log the new number already has with the same name gets
+    /// the old lines appended. Runs on the logger queue after earlier appends.
+    @discardableResult
+    func remapDirectMessageLogs(from old: UInt32, to new: UInt32) -> Int {
+        guard old != new else { return 0 }
+        let oldPrefix = "DM_\(String(format: "%08x", old))_"
+        let newPrefix = "DM_\(String(format: "%08x", new))_"
+        return queue.sync {
+            let fileManager = FileManager.default
+            guard let files = try? fileManager.contentsOfDirectory(atPath: logsDir.path) else { return 0 }
+            var moved = 0
+            for file in files where file.hasPrefix(oldPrefix) && file.hasSuffix(".log") {
+                let source = logsDir.appendingPathComponent(file)
+                let target = logsDir.appendingPathComponent(newPrefix + file.dropFirst(oldPrefix.count))
+                do {
+                    if fileManager.fileExists(atPath: target.path) {
+                        let lines = try Data(contentsOf: source)
+                        let handle = try FileHandle(forWritingTo: target)
+                        handle.seekToEndOfFile()
+                        handle.write(lines)
+                        try handle.close()
+                        try fileManager.removeItem(at: source)
+                    } else {
+                        try fileManager.moveItem(at: source, to: target)
+                    }
+                    moved += 1
+                } catch {
+                    AppLogger.shared.log("[History] Failed to re-file \(file): \(error.localizedDescription)")
+                }
+            }
+            return moved
+        }
+    }
+
     /// Returns all DM log file names with their partner node IDs.
     /// Useful for discovering which conversations have history.
     func discoverDMLogFiles() -> [(nodeId: UInt32, name: String, fileName: String)] {
