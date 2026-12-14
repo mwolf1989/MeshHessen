@@ -26206,6 +26206,16 @@
           }
         }
       }
+    },
+    "Mirror and remote-control the device display" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geräteanzeige spiegeln und fernbedienen"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
