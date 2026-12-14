@@ -4941,8 +4941,12 @@ final class MeshtasticProtocolService {
             longName: user.longName
         )
         node.hardwareModel = hardwareModelName(user.hwModel)
-        node.role = String(describing: user.role)
-        node.isInfrastructure = Self.isInfrastructureRole(user.role)
+        // Without a real user the proto default role (.client) would demote a known
+        // router; the role comes only with names (Windows `hasRealUser`).
+        if AppState.hasRealUserNames(node) {
+            node.role = String(describing: user.role)
+            node.isInfrastructure = Self.isInfrastructureRole(user.role)
+        }
         node.isOwnNode = num == myNodeId
         node.colorHex = SettingsService.shared.colorHex(for: num)
         node.note = SettingsService.shared.note(for: num)

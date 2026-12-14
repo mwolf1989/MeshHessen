@@ -141,4 +141,135 @@ struct NodeDataCorrectnessTests {
         state.upsertNode(withHops, refreshNodeDatabaseFlags: true)
         #expect(state.node(forId: 9)?.hopsAway == 1)
     }
+
+    // MARK: - Step 2: names only from a real user
+
+    private func makeStore() -> (MeshCoreDataStore, PersistenceController) {
+        let controller = PersistenceController(managedObjectModel: TestModelFactory.makeModel(), inMemory: true)
+        return (MeshCoreDataStore(persistenceController: controller), controller)
+    }
+
+    private func storedNode(_ id: UInt32, in controller: PersistenceController) throws -> NSManagedObject? {
+        let request = NSFetchRequest<NSManagedObject>(entityName: "MHNodeEntity")
+        request.predicate = NSPredicate(format: "nodeNum == %lld", Int64(id))
+        return try controller.container.viewContext.fetch(request).first
+    }
+
+    @Test("A snapshot without names keeps the known name and role")
+    func emptyNamesKeepKnownNameAndRole() {
+        let state = AppState()
+        let alice = NodeInfo(id: 0x42, nodeId: "!00000042", shortName: "AL", longName: "Alice")
+        alice.role = "router"
+        alice.isInfrastructure = true
+        state.upsertNode(alice)
+
+        // NodeDB row known by id only: no names, no role.
+        let nameless = NodeInfo(id: 0x42, nodeId: "!00000042", shortName: "", longName: "")
+        state.upsertNode(nameless, refreshNodeDatabaseFlags: true)
+
+        let node = state.node(forId: 0x42)
+        #expect(node?.name == "Alice")
+        #expect(node?.longName == "Alice")
+        #expect(node?.shortName == "AL")
+        #expect(node?.role == "router")
+        #expect(node?.isInfrastructure == true)
+    }
+
+    @Test("A new node without names gets the Meshtastic placeholder")
+    func newNodeWithoutNamesGetsPlaceholder() {
+        let state = AppState()
+        state.upsertNode(NodeInfo(id: 0x1234_ABCD, nodeId: "!1234abcd", shortName: "", longName: ""))
+        let node = state.node(forId: 0x1234_ABCD)
+        #expect(node?.name == NodeInfo.placeholderName(for: 0x1234_ABCD))
+        #expect(node.map { NodeInfo.isPlaceholderName($0.name, for: $0.id) } == true)
+    }
+
+    @Test("A User packet with empty names keeps the known name and role")
+    func emptyUserPacketKeepsName() throws {
+        let harness = makeHarness()
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+        let senderID: UInt32 = 0x42
+
+        func userData(_ short: String, _ long: String, role: Meshtastic_Config.DeviceConfig.Role) throws -> Meshtastic_Data {
+            var user = Meshtastic_User()
+            user.id = "!00000042"
+            user.shortName = short
+            user.longName = long
+            user.role = role
+            var data = Meshtastic_Data()
+            data.portnum = .nodeinfoApp
+            data.payload = try user.serializedData()
+            return data
+        }
+
+        try ingest(userData("ABC", "ABC Node", role: .router), from: senderID, packetID: 1,
+                   hopStart: 3, hopLimit: 3, through: harness.service)
+        try ingest(userData("", "", role: .client), from: senderID, packetID: 2,
+                   hopStart: 3, hopLimit: 3, through: harness.service)
+
+        let node = try #require(harness.state.node(forId: senderID))
+        #expect(node.name == "ABC Node")
+        #expect(node.shortName == "ABC")
+        #expect(node.isInfrastructure)
+    }
+
+    @Test("Core Data keeps a stored name and battery when a nameless snapshot is saved")
+    func coreDataKeepsNameAndBattery() async throws {
+        let (store, controller) = makeStore()
+        let alice = NodeInfo(id: 0x42, nodeId: "!00000042", shortName: "AL", longName: "Alice")
+        alice.batteryLevel = 87
+        alice.voltage = 4.1
+        store.upsertNode(alice)
+        try await Task.sleep(for: .milliseconds(200))
+
+        store.upsertNode(NodeInfo(id: 0x42, nodeId: "!00000042", shortName: "", longName: ""))
+        try await Task.sleep(for: .milliseconds(200))
+
+        let object = try #require(try storedNode(0x42, in: controller))
+        #expect(object.value(forKey: "displayName") as? String == "Alice")
+        #expect(object.value(forKey: "shortName") as? String == "AL")
+        #expect(object.value(forKey: "longName") as? String == "Alice")
+        #expect(object.value(forKey: "batteryLevel") as? Int64 == 87)
+        #expect(object.value(forKey: "voltage") as? Float == 4.1)
+    }
+
+    @Test("Hydration restores the stored name onto a live placeholder node")
+    func hydrateRestoresStoredName() async throws {
+        let (store, _) = makeStore()
+        let alice = NodeInfo(id: 0x42, nodeId: "!00000042", shortName: "AL", longName: "Alice")
+        alice.batteryLevel = 87
+        store.upsertNode(alice)
+        try await Task.sleep(for: .milliseconds(200))
+
+        let state = AppState()
+        state.upsertNode(NodeInfo(id: 0x42, nodeId: "!00000042", shortName: "", longName: ""))
+        _ = store.hydrate(appState: state)
+
+        let node = state.node(forId: 0x42)
+        #expect(node?.name == "Alice")
+        #expect(node?.shortName == "AL")
+        #expect(node?.batteryLevel == 87)
+    }
+
+    @Test("The key store keeps names for an update with empty names")
+    func keyStoreKeepsNames() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("node-key-031-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let service = NodeKeyService(csvURL: directory.appendingPathComponent("keys.csv"), policyProvider: { .warn })
+        let key = Data(repeating: 0x11, count: 32)
+
+        service.checkAndUpdate(nodeId: 0x42, shortName: "AL", longName: "Alice", publicKey: key)
+        service.checkAndUpdate(nodeId: 0x42, shortName: "", longName: "", publicKey: key)
+        #expect(service.storedNames(for: 0x42)?.shortName == "AL")
+        #expect(service.storedNames(for: 0x42)?.longName == "Alice")
+
+        // Key change branch (warn) keeps the names too.
+        service.checkAndUpdate(nodeId: 0x42, shortName: "", longName: "", publicKey: Data(repeating: 0x22, count: 32))
+        #expect(service.storedNames(for: 0x42)?.longName == "Alice")
+
+        service.checkAndUpdate(nodeId: 0x42, shortName: "AB", longName: "Alice B", publicKey: key)
+        #expect(service.storedNames(for: 0x42)?.longName == "Alice B")
+    }
 }
