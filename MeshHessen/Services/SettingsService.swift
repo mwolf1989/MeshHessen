@@ -982,6 +982,52 @@ final class SettingsService {
         }
     }
 
+    /// Situation map: how long a heard packet stays on the scope, seconds (30…60).
+    static let funkEchoScopeTtlRange = 30...60
+    var funkEchoScopeTtl: Int {
+        get {
+            access(keyPath: \.funkEchoScopeTtl)
+            let value = defaults.object(forKey: "funkEchoScopeTtl") as? Int ?? 45
+            return min(max(value, Self.funkEchoScopeTtlRange.lowerBound), Self.funkEchoScopeTtlRange.upperBound)
+        }
+        set {
+            withMutation(keyPath: \.funkEchoScopeTtl) {
+                defaults.set(newValue, forKey: "funkEchoScopeTtl")
+            }
+        }
+    }
+
+    /// Situation map: brightness of the base map in percent (20…100).
+    static let funkEchoScopeBrightnessRange = 20...100
+    var funkEchoScopeBrightness: Int {
+        get {
+            access(keyPath: \.funkEchoScopeBrightness)
+            let value = defaults.object(forKey: "funkEchoScopeBrightness") as? Int ?? 25
+            return min(
+                max(value, Self.funkEchoScopeBrightnessRange.lowerBound),
+                Self.funkEchoScopeBrightnessRange.upperBound
+            )
+        }
+        set {
+            withMutation(keyPath: \.funkEchoScopeBrightness) {
+                defaults.set(newValue, forKey: "funkEchoScopeBrightness")
+            }
+        }
+    }
+
+    /// Situation map: routers, repeaters and router-late nodes stay on the scope as diamonds.
+    var funkEchoScopeRouters: Bool {
+        get {
+            access(keyPath: \.funkEchoScopeRouters)
+            return defaults.object(forKey: "funkEchoScopeRouters") as? Bool ?? true
+        }
+        set {
+            withMutation(keyPath: \.funkEchoScopeRouters) {
+                defaults.set(newValue, forKey: "funkEchoScopeRouters")
+            }
+        }
+    }
+
     // MARK: - Environment Map Overlay
 
     /// Master switch: environment sensor data (value boxes, heatmap) on the map.
