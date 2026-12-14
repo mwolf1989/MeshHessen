@@ -1498,13 +1498,7 @@ final class MeshtasticProtocolService {
     /// Builds a regular text payload, optionally referencing another packet.
     /// An emoji marker is deliberately not set so replies remain distinct from reactions.
     nonisolated static func makeTextMessageData(text: String, replyToPacketId: UInt32? = nil) -> Meshtastic_Data {
-        var data = Meshtastic_Data()
-        data.portnum = .textMessageApp
-        data.payload = Data(text.utf8)
-        if let replyToPacketId, replyToPacketId != 0 {
-            data.replyID = replyToPacketId
-        }
-        return data
+        TextMessageBudget.textMessageData(text: text, replyToPacketId: replyToPacketId)
     }
 
     // MARK: - Routing / ACK
@@ -4665,7 +4659,7 @@ final class MeshtasticProtocolService {
 
     func sendSOSAlert(_ customText: String? = nil, channelIndex: Int = 0) async {
         let extra = customText.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? ""
-        let msg = MessageItem.truncatingToPayloadLimit(AlertBell.text(extra))
+        let msg = TextMessageBudget.truncating(AlertBell.text(extra))
         await sendTextMessage(msg, channelIndex: channelIndex)
     }
 

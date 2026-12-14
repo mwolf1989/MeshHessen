@@ -24456,6 +24456,26 @@
           }
         }
       }
+    },
+    "Message too long: %lld of %lld bytes – umlauts, Hebrew and Cyrillic take 2 bytes per character, emoji 4" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachricht zu lang: %1$lld von %2$lld Bytes – Umlaute, Hebräisch und Kyrillisch zählen 2 Bytes je Zeichen, Emojis 4"
+          }
+        }
+      }
+    },
+    "Bytes of this message / maximum per packet. Umlauts, Hebrew and Cyrillic take 2 bytes per character, emoji 4; a reply costs 5 bytes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bytes dieser Nachricht / Maximum pro Paket. Umlaute, Hebräisch und Kyrillisch zählen 2 Bytes je Zeichen, Emojis 4; eine Antwort kostet 5 Bytes"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

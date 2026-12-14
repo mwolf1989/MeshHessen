@@ -1,5 +1,7 @@
 import Foundation
 
+import SwiftProtobuf
+
 /// Identifies the conversation bucket in which a message is stored.
 /// Meshtastic packet IDs are not globally unique, so the bucket is part of
 /// the durable identity used for deduplication.
@@ -137,6 +139,67 @@ struct DeliveryEvent: Sendable {
     var isAck: Bool { error == .none }
 }
 
+/// Size budget of a text message (Windows `TextMessageBudget`). The firmware refuses a
+/// packet whose encoded `Data` exceeds DATA_PAYLOAD_LEN (233 bytes) with TOO_LARGE; Android
+/// checks exactly that bound. Characters are not bytes: umlauts, Hebrew and Cyrillic take
+/// 2 bytes, most emoji 4.
+enum TextMessageBudget {
+    /// `DATA_PAYLOAD_LEN`: the encoded `Data` proto must fit this.
+    static let maxPayloadBytes = 233
+    /// Portnum (tag + value) + payload tag + two-byte length varint (text ≥ 128 bytes).
+    private static let portAndLengthBytes = 5
+    /// `reply_id` is fixed32: tag + 4 bytes.
+    private static let replyIdBytes = 5
+
+    /// UTF-8 bytes of the text itself.
+    static func bytes(of text: String) -> Int {
+        text.utf8.count
+    }
+
+    /// Text bytes that fit one packet: 228, or 223 for a reply.
+    static func maxTextBytes(replyId: UInt32 = 0) -> Int {
+        maxPayloadBytes - portAndLengthBytes - (replyId != 0 ? replyIdBytes : 0)
+    }
+
+    /// The `Data` payload of a text message, optionally replying to another packet. No emoji
+    /// marker is set, so replies stay distinct from reactions.
+    static func textMessageData(text: String, replyToPacketId: UInt32? = nil) -> Meshtastic_Data {
+        var data = Meshtastic_Data()
+        data.portnum = .textMessageApp
+        data.payload = Data(text.utf8)
+        if let replyToPacketId, replyToPacketId != 0 {
+            data.replyID = replyToPacketId
+        }
+        return data
+    }
+
+    /// Exact size of the encoded `Data` the client would send.
+    static func encodedSize(text: String, replyId: UInt32 = 0) -> Int {
+        (try? textMessageData(text: text, replyToPacketId: replyId).serializedData().count) ?? Int.max
+    }
+
+    static func fits(text: String, replyId: UInt32 = 0) -> Bool {
+        encodedSize(text: text, replyId: replyId) <= maxPayloadBytes
+    }
+
+    /// Cuts generated text (SOS / alert bell) to the budget at a Character boundary, so an
+    /// emoji or composed grapheme is never split into invalid UTF-8. Never used on user input.
+    static func truncating(_ text: String, replyId: UInt32 = 0) -> String {
+        let limit = maxTextBytes(replyId: replyId)
+        guard bytes(of: text) > limit else { return text }
+
+        var result = ""
+        var byteCount = 0
+        for character in text {
+            let characterBytes = String(character).utf8.count
+            guard byteCount + characterBytes <= limit else { break }
+            result.append(character)
+            byteCount += characterBytes
+        }
+        return result
+    }
+}
+
 /// Firmware 2.8 verdict on the cryptographic proof carried by a routing ACK
 /// (`MeshPacket.ack_proof_status`). Kept separate from `MessageDeliveryState`:
 /// the proof only flags a receipt, it never changes the delivery state.
@@ -149,7 +212,6 @@ enum AckProof: Int, Sendable {
 
 /// A single message in a channel or DM conversation
 struct MessageItem: Identifiable, Sendable {
-    static let maximumPayloadBytes = 200
     static let unknownChannelIndex = -1
 
     /// Stable local identity. Messages without a usable mesh packet ID use
@@ -317,28 +379,6 @@ struct MessageItem: Identifiable, Sendable {
             normalized.channelName = Self.unknownChannelName(hash: hash)
         }
         return normalized
-    }
-
-    /// UTF-8 byte count used by Meshtastic's text-payload limit.
-    static func payloadByteCount(_ text: String) -> Int {
-        text.utf8.count
-    }
-
-    /// Truncates at a Character boundary so a pasted emoji or composed
-    /// grapheme is never split into invalid UTF-8.
-    static func truncatingToPayloadLimit(_ text: String) -> String {
-        guard payloadByteCount(text) > maximumPayloadBytes else { return text }
-
-        var result = ""
-        var byteCount = 0
-        for character in text {
-            let characterText = String(character)
-            let characterBytes = characterText.utf8.count
-            guard byteCount + characterBytes <= maximumPayloadBytes else { break }
-            result.append(character)
-            byteCount += characterBytes
-        }
-        return result
     }
 
     private static func persistedUnknownChannelHash(in name: String) -> Int? {

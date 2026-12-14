@@ -38,6 +38,32 @@ struct MessageSearchField: View {
     }
 }
 
+/// Byte counter under a composer. Turns red and explains why when the text does not fit
+/// one packet; the composers then disable Send instead of cutting the text.
+struct MessageByteCounter: View {
+    let text: String
+    var replyId: UInt32 = 0
+
+    var body: some View {
+        let bytes = TextMessageBudget.bytes(of: text)
+        let maximum = TextMessageBudget.maxTextBytes(replyId: replyId)
+        let fits = TextMessageBudget.fits(text: text, replyId: replyId)
+        VStack(alignment: .trailing, spacing: 2) {
+            if !fits {
+                Text("Message too long: \(bytes) of \(maximum) bytes – umlauts, Hebrew and Cyrillic take 2 bytes per character, emoji 4")
+                    .font(.caption2)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Text("\(bytes)/\(maximum) Bytes")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(fits ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
+                .help("Bytes of this message / maximum per packet. Umlauts, Hebrew and Cyrillic take 2 bytes per character, emoji 4; a reply costs 5 bytes")
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
 /// Shared delivery state label used in both channel and DM message bubbles.
 struct DeliveryStateLabel: View {
     let state: MessageDeliveryState

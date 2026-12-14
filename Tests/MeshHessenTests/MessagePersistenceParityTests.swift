@@ -60,11 +60,11 @@ struct MessagePersistenceParityTests {
 
     @Test("UTF-8 payload truncation preserves character boundaries")
     func payloadLimitPreservesCharacters() {
-        let text = String(repeating: "🙂", count: 51)
-        let limited = MessageItem.truncatingToPayloadLimit(text)
+        let text = String(repeating: "🙂", count: 58)
+        let limited = TextMessageBudget.truncating(text)
 
-        #expect(MessageItem.payloadByteCount(limited) == 200)
-        #expect(limited.count == 50)
+        #expect(TextMessageBudget.bytes(of: limited) == 228)
+        #expect(limited.count == 57)
         #expect(String(decoding: limited.utf8, as: UTF8.self) == limited)
     }
 
