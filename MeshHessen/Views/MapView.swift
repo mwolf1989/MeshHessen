@@ -969,7 +969,7 @@ private struct NeighborLegend: View {
             case .age:
                 LinearGradient(colors: [.cyan, .purple], startPoint: .leading, endPoint: .trailing)
                     .frame(width: 120, height: 6)
-                Text("now             24 h")
+                Text("now             48 h")
                     .font(.caption2.monospacedDigit())
             case .nodeColor:
                 Text("Uses each node’s assigned color")
