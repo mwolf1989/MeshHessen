@@ -10,13 +10,31 @@ struct NodesTabView: View {
     @State private var kioskState = KioskState.shared
     @State private var selectedNodeId: UInt32?
     @State private var filter = NodeListFilter()
+    /// Table header sort; wins over the menu order while set, not persisted.
+    @State private var columnSort: [NodeColumnComparator] = []
     @State private var showNodeInfo: NodeInfo?
     @State private var tracerouteTarget: NodeInfo?
     @State private var telemetryTarget: NodeInfo?
     @State private var remoteAdminTarget: NodeInfo?
 
     private var sortedNodes: [NodeInfo] {
-        NodeListModel.apply(appState.filteredNodes, filter: filter, defaultOrder: settings.nodeSortOrder)
+        NodeListModel.apply(
+            appState.filteredNodes,
+            filter: filter,
+            sort: settings.fancyNodeListEnabled ? .none : (columnSort.first?.listSort ?? .none),
+            defaultOrder: settings.nodeSortOrder
+        )
+    }
+
+    /// Choosing a menu order clears the table header sort.
+    private var menuSortOrder: Binding<NodeSortOrder> {
+        Binding(
+            get: { settings.nodeSortOrder },
+            set: { newValue in
+                columnSort = []
+                settings.nodeSortOrder = newValue
+            }
+        )
     }
 
     var body: some View {
@@ -31,6 +49,8 @@ struct NodesTabView: View {
             nodeFilterBar
         }
         .navigationTitle("Nodes (\(sortedNodes.count))")
+        // A menu order chosen elsewhere (sidebar) also clears the header sort.
+        .onChange(of: settings.nodeSortOrder) { columnSort = [] }
         .sheet(item: $showNodeInfo) { node in
             NodeInfoSheet(node: node)
         }
@@ -104,8 +124,8 @@ struct NodesTabView: View {
     // MARK: - Table view
 
     private var tableView: some View {
-        Table(sortedNodes, selection: $selectedNodeId) {
-            TableColumn("Name") { node in
+        Table(sortedNodes, selection: $selectedNodeId, sortOrder: $columnSort) {
+            TableColumn("Name", sortUsing: NodeColumnComparator(column: .name)) { node in
                 HStack(spacing: 6) {
                     priorityIndicator(for: node)
                     if !node.colorHex.isEmpty, let color = Color(hex: node.colorHex) {
@@ -134,7 +154,7 @@ struct NodesTabView: View {
             }
             .width(min: 140, ideal: 190)
 
-            TableColumn("Node ID") { node in
+            TableColumn("Node ID", sortUsing: NodeColumnComparator(column: .nodeId)) { node in
                 Text(node.nodeId)
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
@@ -148,14 +168,14 @@ struct NodesTabView: View {
             }
             .width(min: 70, ideal: 110)
 
-            TableColumn("Role") { node in
+            TableColumn("Role", sortUsing: NodeColumnComparator(column: .role)) { node in
                 Text(node.roleLabel)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .width(min: 60, ideal: 80)
 
-            TableColumn("Battery") { node in
+            TableColumn("Battery", sortUsing: NodeColumnComparator(column: .battery, order: .reverse)) { node in
                 if node.batteryLevel > 0 || node.voltage > 0 {
                     VStack(alignment: .leading, spacing: 1) {
                         if node.batteryLevel > 0 {
@@ -173,7 +193,7 @@ struct NodesTabView: View {
             }
             .width(70)
 
-            TableColumn("SNR") { node in
+            TableColumn("SNR", sortUsing: NodeColumnComparator(column: .snr, order: .reverse)) { node in
                 Text(node.snrDisplay)
                     .font(.caption)
                     .foregroundStyle(node.isDirectRF ? .primary : .secondary)
@@ -181,14 +201,14 @@ struct NodesTabView: View {
             }
             .width(min: 60, ideal: 80)
 
-            TableColumn("RSSI") { node in
+            TableColumn("RSSI", sortUsing: NodeColumnComparator(column: .rssi, order: .reverse)) { node in
                 Text(node.rssiDisplay)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .width(min: 50, ideal: 64)
 
-            TableColumn("Distance") { node in
+            TableColumn("Distance", sortUsing: NodeColumnComparator(column: .distance)) { node in
                 if node.distanceMeters > 0 {
                     Text(formattedDistance(node.distanceMeters)).font(.caption)
                 } else {
@@ -197,7 +217,7 @@ struct NodesTabView: View {
             }
             .width(70)
 
-            TableColumn("Last Heard") { node in
+            TableColumn("Last Heard", sortUsing: NodeColumnComparator(column: .lastHeard, order: .reverse)) { node in
                 if node.lastHeard > 0 {
                     let date = Date(timeIntervalSince1970: TimeInterval(node.lastHeard))
                     Text(date, style: .relative)
@@ -264,7 +284,7 @@ struct NodesTabView: View {
             .help("Advanced node filter")
 
             Menu {
-                Picker("Sort By", selection: $settings.nodeSortOrder) {
+                Picker("Sort By", selection: menuSortOrder) {
                     ForEach(NodeSortOrder.allCases) { sortOrder in
                         Text(sortOrder.displayName).tag(sortOrder)
                     }
@@ -357,6 +377,7 @@ struct NodesTabView: View {
         Menu("Sort By") {
             ForEach(NodeSortOrder.allCases) { sortOrder in
                 Button {
+                    columnSort = []
                     settings.nodeSortOrder = sortOrder
                 } label: {
                     if settings.nodeSortOrder == sortOrder {
