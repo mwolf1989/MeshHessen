@@ -27455,12 +27455,12 @@
         }
       }
     },
-    "The Mac cannot read Bluetooth addresses. It looks for the device's OTA loader by its service and name. Keep other devices in update mode away." : {
+    "The device must be within Bluetooth range of this Mac: it restarts into its OTA loader, which only Bluetooth can reach. The Mac cannot read Bluetooth addresses. It looks for the device's OTA loader by its service and name. Keep other devices in update mode away." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Mac kann keine Bluetooth-Adressen lesen. Er sucht den OTA-Loader des Geräts anhand seines Dienstes und Namens. Halte andere Geräte im Update-Modus fern."
+            "value" : "Das Gerät muss in Bluetooth-Reichweite dieses Macs sein: Es startet in seinen OTA-Loader, den nur Bluetooth erreicht. Der Mac kann keine Bluetooth-Adressen lesen. Er sucht den OTA-Loader des Geräts anhand seines Dienstes und Namens. Halte andere Geräte im Update-Modus fern."
           }
         }
       }
