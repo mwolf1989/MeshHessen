@@ -179,6 +179,10 @@ struct DisplayMirrorInputMappingTests {
             == [Event(eventCode: 17)])
         #expect(DisplayMirrorInput.events(for: .delete, characters: "\u{7F}", modifiers: [])
             == [Event(eventCode: anyKey, kbChar: 8)])
+        #expect(DisplayMirrorInput.events(for: KeyEquivalent("\u{7F}"), characters: "\u{7F}", modifiers: [])
+            == [Event(eventCode: anyKey, kbChar: 8)])
+        #expect(DisplayMirrorInput.events(for: KeyEquivalent("\t"), characters: "\t", modifiers: [.shift])
+            == [Event(eventCode: anyKey, kbChar: 9)])
         #expect(DisplayMirrorInput.events(for: KeyEquivalent("x"), characters: "x", modifiers: [])
             == [Event(eventCode: anyKey, kbChar: 0x78)])
         // German layout: ⌥L types @, ⌥E types € — they must reach the device.

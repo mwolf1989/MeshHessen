@@ -50,7 +50,7 @@ enum DisplayMirrorInput {
     /// Character a control key stands for (Delete = backspace, Tab), or nil.
     static func controlChar(for key: KeyEquivalent) -> UInt32? {
         switch key.character {
-        case KeyEquivalent.delete.character: return charBackspace
+        case KeyEquivalent.delete.character, "\u{7F}": return charBackspace // AppKit's Delete is DEL
         case KeyEquivalent.tab.character: return charTab
         default: return nil
         }
@@ -79,7 +79,10 @@ enum DisplayMirrorInput {
             if let navigation = navigationEvent(for: key) {
                 return [Event(eventCode: navigation)]
             }
-            if let control = controlChar(for: key) {
+            // The characters are checked too, in case the key arrives without the
+            // matching KeyEquivalent (Delete reports "\u{7F}", Tab "\t").
+            if let control = controlChar(for: key)
+                ?? characters.first.flatMap({ controlChar(for: KeyEquivalent($0)) }) {
                 return [Event(eventCode: anyKey, kbChar: control)]
             }
         }
