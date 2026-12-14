@@ -27314,6 +27314,46 @@
           }
         }
       }
+    },
+    "older than %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "älter als %@"
+          }
+        }
+      }
+    },
+    "%@ · up to date, latest release %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · aktuell, neueste Version %2$@"
+          }
+        }
+      }
+    },
+    "%@ · latest release %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · neueste Version %2$@"
+          }
+        }
+      }
+    },
+    "%@ · a newer release exists" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · es gibt eine neuere Version"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
