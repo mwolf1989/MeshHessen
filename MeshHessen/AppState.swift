@@ -43,7 +43,8 @@ final class AppState {
             $0.name.lowercased().contains(q) ||
             $0.shortName.lowercased().contains(q) ||
             $0.nodeId.lowercased().contains(q) ||
-            $0.note.lowercased().contains(q)
+            $0.note.lowercased().contains(q) ||
+            $0.roleLabel.lowercased().contains(q)
         }
     }
 

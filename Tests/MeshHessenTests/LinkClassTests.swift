@@ -107,6 +107,81 @@ struct LinkClassTests {
         #expect(linkClass(own) == .unknown)
     }
 
+    // MARK: - Display
+
+    @Test("Unknown hops show '? hops' and no RSSI; the column shows the last packet's path")
+    func snrAndRssiDisplay() {
+        let unknown = node(hops: nil, lastHeard: Self.now)
+        unknown.snrFloat = 7.5
+        unknown.rssiInt = -80
+        #expect(unknown.snrDisplay == "? hops")
+        #expect(unknown.rssiDisplay.isEmpty)
+
+        let viaMqtt = node(hops: 0, viaMqtt: true, lastHeard: Self.now, lastDirect: Self.ago(1), directSnr: 6.5)
+        #expect(viaMqtt.snrDisplay == "6.5 / MQTT")
+        #expect(viaMqtt.rssiDisplay.isEmpty)
+        #expect(node(viaMqtt: true).snrDisplay == "MQTT")
+
+        let relayed = node(hops: 2, lastHeard: Self.now, lastDirect: Self.ago(1))
+        #expect(relayed.snrDisplay == "2 hops")
+
+        let direct = node(hops: 0, lastHeard: Self.now)
+        direct.snrFloat = 7.5
+        direct.rssiInt = -80
+        #expect(direct.snrDisplay == "7.5 dB")
+        #expect(direct.rssiDisplay == "-80 dBm")
+
+        let own = node(hops: nil, lastHeard: Self.now)
+        own.isOwnNode = true
+        #expect(own.snrDisplay == "-")
+    }
+
+    @Test("The tooltip names the evidence behind the classification")
+    func tooltipLines() {
+        let n = node(viaMqtt: true, lastDirect: Self.ago(1), directSnr: 7.5, heardUs: Self.ago(2))
+        n.heardUsSnr = 3
+        let lines = n.linkTooltipLines(now: Self.now)
+        #expect(lines == [
+            .directHeard(at: Self.ago(1), snr: 7.5),
+            .heardUs(at: Self.ago(2), snr: 3),
+            .lastViaMqtt,
+            .memory(hours: 48),
+        ])
+        #expect(lines.map { $0.text(now: Self.now) }.allSatisfy { !$0.isEmpty })
+
+        #expect(node(hops: nil).linkTooltipLines(now: Self.now).contains(.hopsUnknown))
+        #expect(node(viaMqtt: true, lastRf: Self.ago(70)).linkTooltipLines(now: Self.now)
+            .contains(.mqttOnlyLastRf(at: Self.ago(70))))
+        #expect(node(lastRf: Self.ago(2), lastRfHops: 2).linkTooltipLines(now: Self.now)
+            .contains(.rf(at: Self.ago(2), hops: 2)))
+    }
+
+    @Test("Role labels resolve the stored role name")
+    func roleLabels() {
+        let n = node()
+        n.role = String(describing: Meshtastic_Config.DeviceConfig.Role.routerLate)
+        #expect(n.roleLabel == "Router Late")
+        n.role = String(describing: Meshtastic_Config.DeviceConfig.Role.clientMute)
+        #expect(n.roleLabel == "Client Mute")
+        n.role = String(describing: Meshtastic_Config.DeviceConfig.Role.lostAndFound)
+        #expect(n.roleLabel == "Lost & Found")
+        n.role = "somethingNew"
+        #expect(n.roleLabel == "somethingNew")
+        n.role = ""
+        #expect(n.roleLabel.isEmpty)
+    }
+
+    @Test("The text filter matches the role label")
+    func textFilterMatchesRole() {
+        let state = AppState()
+        let router = NodeInfo(id: 1, nodeId: "!00000001", shortName: "R", longName: "Hill")
+        router.role = String(describing: Meshtastic_Config.DeviceConfig.Role.routerLate)
+        state.upsertNode(router)
+        state.upsertNode(NodeInfo(id: 2, nodeId: "!00000002", shortName: "C", longName: "Car"))
+        state.nodeFilter = "router late"
+        #expect(state.filteredNodes.map(\.id) == [1])
+    }
+
     // MARK: - Live evidence
 
     private struct Harness {

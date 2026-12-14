@@ -138,6 +138,11 @@ final class NodeInfo: Identifiable {
     var role: String = ""
     var isInfrastructure: Bool = false
 
+    /// Readable role ("Router Late" for the stored `routerLate`); the raw value when unknown.
+    var roleLabel: String {
+        Meshtastic_Config.DeviceConfig.Role(storedName: role)?.displayLabel ?? role
+    }
+
     // Raw values for calculations
     var lastHeard: Int32 = 0
     var snrFloat: Float = 0

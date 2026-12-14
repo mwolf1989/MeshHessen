@@ -116,3 +116,122 @@ struct NodeLinkEvidence: Equatable, Sendable {
         }
     }
 }
+
+// MARK: - Display
+
+/// One line of the link tooltip: which evidence puts a node in its link class
+/// (Windows `NodeInfo.LinkTooltip`).
+enum NodeLinkTooltipLine: Equatable, Sendable {
+    case directHeard(at: Date, snr: Float?)
+    case directDevice(at: Date?)
+    case heardUs(at: Date, snr: Float?)
+    case rf(at: Date?, hops: Int?)
+    case mqttOnlyLastRf(at: Date)
+    case mqttOnly
+    case unknown
+    case lastViaMqtt
+    case hopsUnknown
+    case memory(hours: Int)
+
+    func text(now: Date) -> String {
+        switch self {
+        case .directHeard(let at, let snr):
+            return String(localized: "Heard directly \(Self.age(at, now: now)) (SNR \(Self.snrText(snr)))")
+        case .directDevice(let at):
+            return String(localized: "Heard directly \(Self.age(at, now: now)) (per the device's NodeDB)")
+        case .heardUs(let at, let snr):
+            return String(localized: "Hears us directly \(Self.age(at, now: now)) (SNR \(Self.snrText(snr)), from neighbor info/traceroute)")
+        case .rf(let at, let hops):
+            return String(localized: "Heard over the radio \(Self.age(at, now: now)) (\(hops.map(String.init) ?? "?") hops)")
+        case .mqttOnlyLastRf(let at):
+            return String(localized: "MQTT only – last radio contact \(Self.age(at, now: now))")
+        case .mqttOnly:
+            return String(localized: "MQTT only – no radio contact of our own")
+        case .unknown:
+            return String(localized: "No radio contact of our own known")
+        case .lastViaMqtt:
+            return String(localized: "Last packet came via MQTT")
+        case .hopsUnknown:
+            return String(localized: "Hop count of the last packet unknown (does not count as direct)")
+        case .memory(let hours):
+            return String(localized: "Radio contacts count for \(hours) hours")
+        }
+    }
+
+    private static func snrText(_ snr: Float?) -> String {
+        snr.map { String(format: "%.1f", $0) } ?? "–"
+    }
+
+    private static func age(_ date: Date?, now: Date) -> String {
+        guard let date else { return "–" }
+        let seconds = now.timeIntervalSince(date)
+        if seconds < 60 { return String(localized: "just now") }
+        if seconds < 3600 { return String(localized: "\(Int(seconds / 60)) min ago") }
+        if seconds < 48 * 3600 { return String(localized: "\(Int(seconds / 3600)) h ago") }
+        return String(localized: "\(Int(seconds / 86_400)) days ago")
+    }
+}
+
+extension NodeInfo {
+    /// Evidence behind `NodeLinkClass.classify` for the SNR column and tile tooltip.
+    func linkTooltipLines(now: Date, memory: TimeInterval = NodeLinkClass.memory) -> [NodeLinkTooltipLine] {
+        func fresh(_ date: Date?) -> Bool {
+            guard let date else { return false }
+            return now.timeIntervalSince(date) <= memory
+        }
+        let linkClass = NodeLinkClass.classify(self, now: now, memory: memory)
+        var lines: [NodeLinkTooltipLine] = []
+        switch linkClass {
+        case .direct:
+            if let direct = lastDirectHeardAt, fresh(direct) {
+                lines.append(.directHeard(at: direct, snr: directSnr))
+            } else if !viaMqtt && hopsAway == 0 {
+                lines.append(.directDevice(at: lastHeardAt))
+            }
+            if let heardUs = heardUsDirectAt, fresh(heardUs) {
+                lines.append(.heardUs(at: heardUs, snr: heardUsSnr))
+            }
+        case .rf:
+            let own = fresh(lastRfAt)
+            lines.append(.rf(at: own ? lastRfAt : lastHeardAt, hops: own ? lastRfHops : hopsAway))
+        case .mqttOnly:
+            let lastRf = [lastDirectHeardAt, lastRfAt].compactMap { $0 }.max()
+            lines.append(lastRf.map { .mqttOnlyLastRf(at: $0) } ?? .mqttOnly)
+        case .unknown:
+            lines.append(.unknown)
+        }
+        if viaMqtt && linkClass != .mqttOnly {
+            lines.append(.lastViaMqtt)
+        } else if hopsAway == nil && !viaMqtt {
+            lines.append(.hopsUnknown)
+        }
+        lines.append(.memory(hours: Int(memory / 3600)))
+        return lines
+    }
+
+    /// Tooltip of the SNR column and the tile's path row.
+    var linkTooltip: String {
+        let now = Date()
+        return linkTooltipLines(now: now).map { $0.text(now: now) }.joined(separator: "\n")
+    }
+
+    /// SNR column (Windows `SnrDisplay`): always the LAST packet's path — the SNR of a
+    /// direct packet, "N hops" for a relayed one (its SNR is the last hop's), "? hops"
+    /// when the hop count is unknown, "MQTT" (or "x.x / MQTT" with an earlier direct SNR).
+    var snrDisplay: String {
+        if isOwnNode { return "-" }
+        if viaMqtt {
+            return directSnr.map { String(format: "%.1f / MQTT", $0) } ?? "MQTT"
+        }
+        if let hopsAway, hopsAway > 0 { return localizedHopCount(hopsAway) }
+        if hopsAway == nil { return lastHeard > 0 ? String(localized: "? hops") : "-" }
+        return snrFloat != 0 ? String(format: "%.1f dB", snrFloat) : "-"
+    }
+
+    /// RSSI column (Windows `RssiDisplay`): only when the last packet was our own
+    /// direct reception (0 hops, not MQTT), otherwise empty.
+    var rssiDisplay: String {
+        guard !isOwnNode, hopsAway == 0, !viaMqtt, rssiInt != 0 else { return "" }
+        return "\(rssiInt) dBm"
+    }
+}

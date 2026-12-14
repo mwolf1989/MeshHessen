@@ -264,7 +264,7 @@ private struct NodeRowView: View {
                             Label(node.battery, systemImage: node.batterySystemImage)
                         }
                         if !node.role.isEmpty {
-                            Text(node.role)
+                            Text(node.roleLabel)
                         }
                         if !node.hardwareModel.isEmpty && node.hardwareModel != "Unknown" {
                             Text(node.hardwareModel)

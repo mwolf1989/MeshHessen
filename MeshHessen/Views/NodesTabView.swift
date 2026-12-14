@@ -141,18 +141,19 @@ struct NodesTabView: View {
             }
             .width(90)
 
-            TableColumn("Hardware / Role") { node in
-                VStack(alignment: .leading, spacing: 1) {
-                    if !node.hardwareModel.isEmpty && node.hardwareModel != "Unknown" {
-                        Text(node.hardwareModel)
-                    }
-                    if !node.role.isEmpty {
-                        Text(node.role).foregroundStyle(.secondary)
-                    }
+            TableColumn("Hardware") { node in
+                if !node.hardwareModel.isEmpty && node.hardwareModel != "Unknown" {
+                    Text(node.hardwareModel).font(.caption)
                 }
-                .font(.caption)
             }
-            .width(min: 90, ideal: 130)
+            .width(min: 70, ideal: 110)
+
+            TableColumn("Role") { node in
+                Text(node.roleLabel)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .width(min: 60, ideal: 80)
 
             TableColumn("Battery") { node in
                 if node.batteryLevel > 0 || node.voltage > 0 {
@@ -172,22 +173,20 @@ struct NodesTabView: View {
             }
             .width(70)
 
-            TableColumn("Direct RF") { node in
-                if node.isDirectRF {
-                    VStack(alignment: .leading, spacing: 1) {
-                        if let snr = node.directSnr {
-                            Text(String(format: "%.1f dB", snr))
-                        }
-                        if let rssi = node.directRssi {
-                            Text("\(rssi) dBm").foregroundStyle(.secondary)
-                        }
-                    }
+            TableColumn("SNR") { node in
+                Text(node.snrDisplay)
                     .font(.caption)
-                } else {
-                    Text("-").foregroundStyle(.secondary)
-                }
+                    .foregroundStyle(node.isDirectRF ? .primary : .secondary)
+                    .help(node.linkTooltip)
             }
-            .width(70)
+            .width(min: 60, ideal: 80)
+
+            TableColumn("RSSI") { node in
+                Text(node.rssiDisplay)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .width(min: 50, ideal: 64)
 
             TableColumn("Distance") { node in
                 if node.distanceMeters > 0 {
@@ -534,7 +533,7 @@ private struct NodeTileView: View {
     @ViewBuilder
     private var directSignal: some View {
         if node.isDirectRF, node.directSnr != nil || node.directRssi != nil {
-            metric(systemImage: "antenna.radiowaves.left.and.right", title: "Direct RF") {
+            metric(systemImage: "antenna.radiowaves.left.and.right", title: "Signal") {
                 HStack(spacing: 5) {
                     if let snr = node.directSnr {
                         Text(String(format: "%.1f dB", snr))
@@ -601,6 +600,7 @@ private struct NodeTileView: View {
                     }
                 }
             }
+            .help(node.linkTooltip)
         }
     }
 
@@ -645,7 +645,7 @@ private struct NodeTileView: View {
                     Label(node.hardwareModel, systemImage: "cpu")
                 }
                 if !node.role.isEmpty {
-                    Label(node.role, systemImage: "person.badge.shield.checkmark")
+                    Label(node.roleLabel, systemImage: "person.badge.shield.checkmark")
                 }
                 if !node.note.isEmpty {
                     Label(node.note, systemImage: "note.text")
