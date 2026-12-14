@@ -525,7 +525,7 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
 
         private func neighborFeatureCollection() -> [String: Any] {
             guard parent.showNeighbors, let own = parent.ownCoordinate else { return featureCollection([]) }
-            let cutoff = parent.showNeighborsPermanently ? Date.distantPast : Date().addingTimeInterval(-86_400)
+            let cutoff = parent.showNeighborsPermanently ? Date.distantPast : Date().addingTimeInterval(-NodeLinkClass.memory)
             var latest: [UInt32: DirectNeighborContact] = [:]
             for contact in parent.directContacts where contact.timestamp >= cutoff {
                 if latest[contact.nodeId]?.timestamp ?? .distantPast < contact.timestamp {
@@ -871,7 +871,7 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
                 let value = max(-20, min(10, Double(contact.snr ?? -20)))
                 return gradientColor(fraction: (value + 20) / 30, start: (220, 38, 38), middle: (251, 192, 45), end: (46, 125, 50))
             case .age:
-                let age = max(0, min(1, Date().timeIntervalSince(contact.timestamp) / 86_400))
+                let age = max(0, min(1, Date().timeIntervalSince(contact.timestamp) / NodeLinkClass.memory))
                 return interpolateColor(from: (0, 188, 212), to: (123, 31, 162), fraction: age)
             }
         }

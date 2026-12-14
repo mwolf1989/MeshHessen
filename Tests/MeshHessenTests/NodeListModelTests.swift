@@ -47,4 +47,56 @@ struct NodeListModelTests {
         let applied = NodeListModel.apply([favorite, staleFavorite, other], filter: filter, defaultOrder: .name, now: Self.now)
         #expect(applied.map(\.id) == [1])
     }
+
+    // MARK: - Step 4
+
+    @Test("Direct filter follows our own link memory, not the last packet")
+    func directFilterFollowsMemory() {
+        func direct(_ configure: (NodeInfo) -> Void) -> Bool {
+            let n = node(9, "N")
+            n.lastHeard = Int32(Self.now.timeIntervalSince1970)
+            configure(n)
+            return !NodeListModel.apply([n], filter: NodeListFilter(directOnly: true), defaultOrder: .name, now: Self.now).isEmpty
+        }
+        let hourAgo = Int32(Self.now.timeIntervalSince1970 - 3_600)
+        let threeDaysAgo = Int32(Self.now.timeIntervalSince1970 - 3 * 86_400)
+        #expect(direct { $0.hopsAway = 0 })                                   // device: last packet direct, recent
+        #expect(!direct { $0.hopsAway = nil })                                // unknown hops is not direct
+        #expect(!direct { $0.hopsAway = 0; $0.viaMqtt = true })
+        #expect(!direct { $0.hopsAway = 1 })
+        #expect(!direct { $0.hopsAway = 4; $0.heardOnCurrentLora = true })   // RF evidence, not "0 hops"
+        // A relayed copy no longer demotes a neighbour heard directly an hour ago — but the memory expires.
+        #expect(direct { $0.hopsAway = 2; $0.lastDirectHeard = hourAgo })
+        #expect(!direct { $0.hopsAway = 2; $0.lastDirectHeard = threeDaysAgo })
+    }
+
+    @Test("Hide MQTT hides only MQTT-only nodes")
+    func hideMqttKeepsRadioContacts() {
+        let mqttOnly = node(1, "Cloud")
+        mqttOnly.viaMqtt = true
+        let neighbour = node(2, "Neighbour")
+        neighbour.viaMqtt = true
+        neighbour.lastDirectHeard = Int32(Self.now.timeIntervalSince1970 - 600)
+        let applied = NodeListModel.apply([mqttOnly, neighbour], filter: NodeListFilter(hideMqtt: true),
+                                          defaultOrder: .name, now: Self.now)
+        #expect(applied.map(\.id) == [2])
+    }
+
+    @Test("A heard-us report newer than our direct contact adds a map neighbour line")
+    func heardUsContacts() {
+        let heardUs = node(1, "Hears us")
+        heardUs.lastDirectHeard = Int32(Self.now.timeIntervalSince1970 - 3_600)
+        heardUs.directSnr = 2
+        heardUs.heardUsDirectAt = Self.now.addingTimeInterval(-600)
+        heardUs.heardUsSnr = 4.5
+        let older = node(2, "Older report")
+        older.lastDirectHeard = Int32(Self.now.timeIntervalSince1970 - 60)
+        older.heardUsDirectAt = Self.now.addingTimeInterval(-600)
+        let none = node(3, "Nothing")
+
+        let contacts = NodeLinkEvidence.heardUsContacts([heardUs, older, none])
+        #expect(contacts.map(\.nodeId) == [1])
+        #expect(contacts.first?.timestamp == Self.now.addingTimeInterval(-600))
+        #expect(contacts.first?.snr == 4.5)
+    }
 }

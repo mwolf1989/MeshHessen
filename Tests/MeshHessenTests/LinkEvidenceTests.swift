@@ -105,6 +105,23 @@ struct LinkEvidenceTests {
         #expect(a.lastRfAt == nil)
     }
 
+    @Test("A 0-hop reception without RSSI is no direct map contact")
+    func directContactsNeedRssi() {
+        let (db, directory) = makeDatabase()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        db.insertPacketRx(nodeId: Self.a, packetId: 1, timestamp: Self.now.addingTimeInterval(-60),
+                          snr: 6, rssi: 0, hopCount: 0, wantAck: false)
+        db.waitForPendingWrites()
+        #expect(db.getDirectNeighborContacts().isEmpty)
+
+        db.insertPacketRx(nodeId: Self.a, packetId: 2, timestamp: Self.now.addingTimeInterval(-120),
+                          snr: 5, rssi: -88, hopCount: 0, wantAck: false)
+        db.waitForPendingWrites()
+        let contacts = db.getDirectNeighborContacts()
+        #expect(contacts.count == 1)
+        #expect(contacts.first?.rssi == -88)
+    }
+
     // MARK: - Apply
 
     @Test("Applying evidence only moves forward")

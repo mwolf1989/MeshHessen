@@ -629,8 +629,9 @@ final class TelemetryDatabaseService: @unchecked Sendable {
     }
 
     /// Restores the latest true 0-hop RF contact per node for the permanent
-    /// neighbor overlay. MQTT packets are excluded even when their hop count is
-    /// reported as zero.
+    /// neighbor overlay: our radio heard it (real RSSI, not MQTT) with 0 hops, the
+    /// same rule as `NodeLinkClass.direct`. MQTT packets are excluded even when
+    /// their hop count is reported as zero.
     func getDirectNeighborContacts(since cutoff: Date? = nil) -> [DirectNeighborContact] {
         queue.sync { [weak self] in
             guard let self, let db = self.db else { return [] }
@@ -640,11 +641,13 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                 INNER JOIN (
                     SELECT node_id, MAX(timestamp) AS latest
                     FROM packet_rx
-                    WHERE hop_count = 0 AND COALESCE(via_mqtt, 0) = 0 AND timestamp >= ?
+                    WHERE hop_count = 0 AND COALESCE(via_mqtt, 0) = 0
+                      AND rx_rssi IS NOT NULL AND rx_rssi != 0 AND timestamp >= ?
                     GROUP BY node_id
                 ) latest
                 ON latest.node_id = p.node_id AND latest.latest = p.timestamp
                 WHERE p.hop_count = 0 AND COALESCE(p.via_mqtt, 0) = 0
+                  AND p.rx_rssi IS NOT NULL AND p.rx_rssi != 0
                 ORDER BY p.timestamp DESC
                 """
             var statement: OpaquePointer?

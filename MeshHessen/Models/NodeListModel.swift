@@ -41,12 +41,16 @@ struct NodeListFilter: Codable, Equatable, Sendable {
     /// True when any option differs from the default ("Clear Filters" is offered).
     var isActive: Bool { self != NodeListFilter() }
 
+    /// "Direct RF only" and "Hide MQTT nodes" follow our own link memory: a node
+    /// with a radio contact in the window stays even if its last packet came via MQTT.
     func includes(_ node: NodeInfo, now: Date) -> Bool {
-        age.includes(lastHeard: node.lastHeard, now: now)
-            && (!favoritesOnly || node.isFavorite)
-            && (!infrastructureOnly || node.isInfrastructure)
-            && (!directOnly || node.isDirectRF)
-            && (!hideMqtt || !node.viaMqtt)
+        guard age.includes(lastHeard: node.lastHeard, now: now),
+              !favoritesOnly || node.isFavorite,
+              !infrastructureOnly || node.isInfrastructure
+        else { return false }
+        guard directOnly || hideMqtt else { return true }
+        let linkClass = NodeLinkClass.classify(node, now: now)
+        return (!directOnly || linkClass == .direct) && (!hideMqtt || linkClass != .mqttOnly)
     }
 }
 

@@ -57,6 +57,25 @@ struct NodeLinkEvidence: Equatable, Sendable {
     var heardUsAt: Date?
     var heardUsSnr: Float?
 
+    /// Map neighbour lines for "it hears us": one contact per node whose report of
+    /// hearing us is newer than our own direct contact (Windows `NeighborLineEvidence`),
+    /// with its SNR of us (or our direct SNR when the report carried none).
+    static func heardUsContacts(_ nodes: [NodeInfo]) -> [DirectNeighborContact] {
+        nodes.compactMap { node in
+            guard let heardUs = node.heardUsDirectAt,
+                  node.lastDirectHeardAt.map({ heardUs > $0 }) ?? true
+            else { return nil }
+            return DirectNeighborContact(
+                nodeId: node.id,
+                timestamp: heardUs,
+                snr: node.heardUsSnr ?? node.directSnr,
+                rssi: nil,
+                latitude: nil,
+                longitude: nil
+            )
+        }
+    }
+
     /// Merges the evidence into `node`, only forward: live packets since the load
     /// win (Windows `ApplyLinkEvidence`). A "hears us" report only counts for a node
     /// that classifies as RF or direct after the other evidence is applied — a
