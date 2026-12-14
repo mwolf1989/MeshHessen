@@ -54,6 +54,10 @@ final class AppCoordinator {
     /// Active protocol initialization task (cancelled on disconnect/reconnect)
     private var protocolInitializationTask: Task<Void, Never>?
 
+    /// Bumped on every connect attempt and unexpected disconnect, so work that awaited
+    /// across a link change (e.g. the link-stale teardown) can tell it is outdated.
+    private var connectionSession: UInt64 = 0
+
     /// When true, the next disconnect is expected (e.g. firmware TCP reset after channel write)
     /// and should trigger an immediate reconnect without error UI.
     private var expectingDisconnect: Bool = false
@@ -68,8 +72,14 @@ final class AppCoordinator {
     /// Receives every `ClientNotification` text while set (the firmware answers `ota_request` this way).
     @ObservationIgnored var firmwareClientNotificationHandler: ((String) -> Void)?
 
-    /// Maximum backoff delay in seconds
-    private let maxBackoffSeconds: Int = 30
+    /// Node of the session that dropped: the automatic reconnect asks this node for config only
+    /// and keeps the node list. Nil = full download (user connect, after a reset or restore).
+    private var reconnectExpectedNode: UInt32?
+    /// Set before an admin action or restore that changes the device's NodeDB or config wholesale;
+    /// the next automatic reconnect then downloads everything.
+    private var nextReconnectNeedsFullDownload = false
+    /// Unexpected Bluetooth drops inside `ReconnectBackoff.dropWindow` (lengthen the first wait).
+    private var recentBleDrops: [Date] = []
     private let coreDataMigrationVersionKey = "coreDataMigrationVersion"
     private let coreDataMigrationDateKey = "coreDataMigrationDate"
     private let currentCoreDataMigrationVersion = 2
@@ -272,6 +282,8 @@ final class AppCoordinator {
 
         userRequestedDisconnect = false
         reconnectAttempt = 0
+        reconnectExpectedNode = nil
+        recentBleDrops.removeAll()
         lastConnectionType = type
         lastConnectionParameters = parameters
 
@@ -288,6 +300,7 @@ final class AppCoordinator {
         cancelProtocolInitialization()
         telemetryPolling.stop()
 
+        await protocol_.closeSession()
         protocol_.disconnect()
         await virtualNodeService.stop()
         await mqttProxyService.stop()
@@ -532,7 +545,10 @@ final class AppCoordinator {
                 file,
                 timeout: timeout,
                 progress: progress,
-                willWrite: { [weak self] in self?.expectSettingsWriteDisconnect() }
+                willWrite: { [weak self] in
+                    self?.expectSettingsWriteDisconnect()
+                    self?.nextReconnectNeedsFullDownload = true
+                }
             )
         } catch {
             clearExpectedSettingsWriteDisconnect()
@@ -550,6 +566,17 @@ final class AppCoordinator {
         if resetsLocalNodeDatabase {
             pendingLocalNodeDatabaseReset = true
         }
+        // NodeDB, config or both are replaced on the device: the next reconnect downloads everything.
+        let needsFullDownload: Bool
+        switch action {
+        case .resetNodeDatabase, .resetConfiguration, .factoryResetDevice:
+            needsFullDownload = !target.isRemote
+        case .reboot, .shutdown, .synchronizeTime, .removeFixedPosition:
+            needsFullDownload = false
+        }
+        if needsFullDownload {
+            nextReconnectNeedsFullDownload = true
+        }
 
         do {
             let outcome = try await protocol_.performAdminAction(action, on: target, timeout: timeout)
@@ -560,6 +587,9 @@ final class AppCoordinator {
         } catch {
             if resetsLocalNodeDatabase {
                 clearExpectedSettingsWriteDisconnect()
+            }
+            if needsFullDownload {
+                nextReconnectNeedsFullDownload = false
             }
             throw error
         }
@@ -919,6 +949,7 @@ final class AppCoordinator {
 
     /// Performs the actual connection attempt. Shared by initial connect and reconnect.
     private func performConnect(type: ConnectionType, parameters: ConnectionParameters, isReconnect: Bool) async {
+        connectionSession &+= 1
         if !isReconnect {
             appState.connectionState = .connecting
         }
@@ -962,6 +993,7 @@ final class AppCoordinator {
 
         activeConnection = service
         protocol_.connectionService = service
+        let expectedNode = isReconnect ? reconnectExpectedNode : nil
 
         do {
             try await service.connect(parameters: parameters)
@@ -976,7 +1008,7 @@ final class AppCoordinator {
             protocolInitializationTask = Task { @MainActor [weak self] in
                 guard let self else { return }
 
-                let ready = await self.protocol_.initialize()
+                let ready = await self.protocol_.initialize(expectingNode: expectedNode)
 
                 guard let active = self.activeConnection,
                       ObjectIdentifier(active) == serviceID,
@@ -1043,19 +1075,32 @@ final class AppCoordinator {
 
     private func handleLinkStale() {
         guard !userRequestedDisconnect, !firmwareUpdateInProgress, let connection = activeConnection else { return }
+        let session = connectionSession
         AppLogger.shared.log("[Coordinator] Link stale on \(connection.type.rawValue) — reconnecting")
         cancelProtocolInitialization()
-        // Same teardown order as `teardownActiveConnection`. The transport's own
-        // disconnect callback arrives asynchronously and is then dropped by the
-        // stale-service guard in `performConnect`, because
-        // `handleUnexpectedDisconnect` detaches `activeConnection` first.
-        protocol_.disconnect()
-        connection.disconnect()
-        handleUnexpectedDisconnect()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            // Best effort (≤ 1.5 s): the device may still listen although it stopped answering.
+            await self.protocol_.closeSession()
+            // The transport can drop, or the user disconnect or connect again, during that wait.
+            // `bleService` is shared, so the session counter tells a new BLE link from this one.
+            guard !self.userRequestedDisconnect, !self.firmwareUpdateInProgress,
+                  self.connectionSession == session,
+                  let current = self.activeConnection, current === connection
+            else { return }
+            // Same teardown order as `teardownActiveConnection`. The transport's own
+            // disconnect callback arrives asynchronously and is then dropped by the
+            // stale-service guard in `performConnect`, because
+            // `handleUnexpectedDisconnect` detaches `activeConnection` first.
+            self.protocol_.disconnect()
+            connection.disconnect()
+            self.handleUnexpectedDisconnect()
+        }
     }
 
     /// Called when the connection service reports an unexpected disconnect.
     private func handleUnexpectedDisconnect() {
+        connectionSession &+= 1
         telemetryPolling.stop()
         guard !userRequestedDisconnect else {
             appState.connectionState = .disconnected
@@ -1064,6 +1109,14 @@ final class AppCoordinator {
             appState.resetForDisconnect()
             return
         }
+
+        // Before any teardown below: which node should the reconnect find?
+        if nextReconnectNeedsFullDownload || pendingLocalNodeDatabaseReset {
+            reconnectExpectedNode = nil
+        } else {
+            reconnectExpectedNode = appState.myNodeInfo.map(\.nodeId).flatMap { $0 == 0 ? nil : $0 }
+        }
+        nextReconnectNeedsFullDownload = false
 
         // Clean up the dead connection
         activeConnection = nil
@@ -1097,15 +1150,23 @@ final class AppCoordinator {
         // Settings writes can reboot the firmware — reconnect immediately.
         if expectingDisconnect {
             clearExpectedSettingsWriteDisconnect()
-            AppLogger.shared.log("[Coordinator] Expected disconnect after settings write — reconnecting immediately", debug: true)
+            AppLogger.shared.log("[Coordinator] Expected disconnect after settings write — reconnecting", debug: true)
             reconnectAttempt = 0
-            scheduleReconnect()
+            scheduleReconnect(recentDrops: 0)
             return
         }
 
         AppLogger.shared.log("[Coordinator] Unexpected disconnect — will auto-reconnect", debug: true)
+        let recentDrops = lastConnectionType == .bluetooth ? recordBleDrop() : 0
         // Don't reset nodes/channels/messages — we want to preserve state across reconnects
-        scheduleReconnect()
+        scheduleReconnect(recentDrops: recentDrops)
+    }
+
+    /// Records an unexpected Bluetooth drop; returns the drops inside the window, this one included.
+    private func recordBleDrop(now: Date = Date()) -> Int {
+        recentBleDrops.append(now)
+        recentBleDrops.removeAll { now.timeIntervalSince($0) > ReconnectBackoff.dropWindow }
+        return recentBleDrops.count
     }
 
     private func expectSettingsWriteDisconnect() {
@@ -1121,6 +1182,7 @@ final class AppCoordinator {
             self.expectingDisconnect = false
             self.expectedDisconnectTimeoutTask = nil
             self.pendingLocalNodeDatabaseReset = false
+            self.nextReconnectNeedsFullDownload = false
             AppLogger.shared.log("[Coordinator] Expected settings-write disconnect did not occur", debug: true)
         }
     }
@@ -1226,19 +1288,35 @@ final class AppCoordinator {
         throw MeshtasticProtocolService.DeviceConfigError.verificationTimedOut
     }
 
-    /// Schedules the next reconnect attempt with exponential backoff.
-    private func scheduleReconnect() {
+    /// Schedules the next reconnect attempt (`ReconnectBackoff`, same pacing as Windows) and gives
+    /// up after `ReconnectBackoff.maxAttempts`. `recentDrops` only affects the first attempt.
+    private func scheduleReconnect(recentDrops: Int = 0) {
         guard !userRequestedDisconnect,
               autoReconnectEnabled,
               let type = lastConnectionType,
               let params = lastConnectionParameters
         else { return }
+        // Never run two loops (a transport drop can arrive while a link-stale teardown waits).
+        reconnectTask?.cancel()
 
         reconnectAttempt += 1
-        let delay = backoffDelay(forAttempt: reconnectAttempt)
+        guard reconnectAttempt <= ReconnectBackoff.maxAttempts else {
+            giveUpReconnect()
+            return
+        }
+        let delay = ReconnectBackoff.delay(forAttempt: reconnectAttempt, recentDrops: recentDrops)
+        if reconnectAttempt == 1, delay > ReconnectBackoff.baseInitialDelay {
+            AppLogger.shared.log(
+                "[RECONNECT] \(recentDrops) Bluetooth drops in the last 10 min — waiting \(delay) s before the first attempt"
+            )
+        }
 
         appState.connectionState = .reconnecting(attempt: reconnectAttempt, delaySeconds: delay)
-        AppLogger.shared.log("[Coordinator] Reconnect attempt \(reconnectAttempt) in \(delay)s", debug: true)
+        AppLogger.shared.log(
+            "[Coordinator] Reconnect attempt \(reconnectAttempt)/\(ReconnectBackoff.maxAttempts) in \(delay)s"
+                + (reconnectExpectedNode != nil ? " (config only)" : ""),
+            debug: true
+        )
 
         reconnectTask = Task { [weak self, attempt = reconnectAttempt] in
             // Countdown: update the status bar every second
@@ -1260,11 +1338,16 @@ final class AppCoordinator {
         }
     }
 
-    /// Exponential backoff: 1, 2, 4, 8, 16, 30, 30, 30…
-    private func backoffDelay(forAttempt attempt: Int) -> Int {
-        let raw = pow(2.0, Double(attempt - 1))
-        let clamped = min(raw, Double(maxBackoffSeconds))
-        return Int(clamped)
+    /// Ends the reconnect loop after the last attempt failed (Windows gives up the same way).
+    private func giveUpReconnect() {
+        AppLogger.shared.log("[RECONNECT] All reconnect attempts failed")
+        reconnectTask = nil
+        reconnectAttempt = 0
+        reconnectExpectedNode = nil
+        appState.protocolReady = false
+        appState.protocolStatusMessage = nil
+        appState.resetForDisconnect()
+        appState.connectionState = .error(String(localized: "Reconnect failed after 15 attempts"))
     }
 
     /// Cancels any pending reconnect attempt.
@@ -1288,6 +1371,7 @@ final class AppCoordinator {
         await mqttProxyService.stop()
         virtualNodeClients = []
         mqttProxyState = .stopped
+        await protocol_.closeSession()
         protocol_.disconnect()
         activeConnection?.disconnect()
         activeConnection = nil

@@ -70,3 +70,61 @@ protocol ConnectionService: AnyObject {
     func disconnect()
     func write(_ data: Data) async throws
 }
+
+// MARK: - Bounded operations
+
+/// Waits for an operation at most a fixed time without cancelling it.
+///
+/// Transport writes are continuation-based and ignore task cancellation (a BLE
+/// write-with-response runs until its own 10 s timeout), so a task group would
+/// block until the slowest child ends. Here the operation runs in an unstructured
+/// task raced against a timer; whichever finishes first decides the outcome and
+/// the operation is left to finish on its own.
+enum BoundedOperation {
+    enum Outcome: Equatable, Sendable {
+        case finished
+        case failed(String)
+        case timedOut
+    }
+
+    @MainActor
+    static func run(
+        timeout: Duration,
+        _ operation: @escaping @MainActor () async throws -> Void
+    ) async -> Outcome {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Outcome, Never>) in
+            let gate = ResumeOnce(continuation)
+            let timer = Task {
+                try? await Task.sleep(for: timeout)
+                gate.resume(.timedOut)
+            }
+            Task { @MainActor in
+                do {
+                    try await operation()
+                    gate.resume(.finished)
+                } catch {
+                    gate.resume(.failed(error.localizedDescription))
+                }
+                timer.cancel()
+            }
+        }
+    }
+
+    private final class ResumeOnce: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Outcome, Never>?
+
+        init(_ continuation: CheckedContinuation<Outcome, Never>) {
+            self.continuation = continuation
+        }
+
+        func resume(_ outcome: Outcome) {
+            let pending = lock.withLock {
+                let c = continuation
+                continuation = nil
+                return c
+            }
+            pending?.resume(returning: outcome)
+        }
+    }
+}

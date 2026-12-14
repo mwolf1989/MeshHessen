@@ -8,12 +8,14 @@ import UserNotifications
 struct MeshHessenApp: App {
     private let persistenceController: PersistenceController
     private let notificationDelegate: NotificationPresentationDelegate
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var coordinator: AppCoordinator
     @State private var settings = SettingsService.shared
     @State private var kioskState = KioskState.shared
     @Environment(\.openWindow) private var openWindow
 
     init() {
+        AppLogger.installUncaughtExceptionHandler()
         let persistenceController = PersistenceController.shared
         self.persistenceController = persistenceController
         let notificationDelegate = NotificationPresentationDelegate()
@@ -234,6 +236,41 @@ struct MeshHessenApp: App {
             }
             coordinator.appState.messagesSidebarRequest = target
         }
+    }
+}
+
+// MARK: - App Delegate
+
+/// Quit hook: closes the device session (`ToRadio.disconnect`) before the app exits, so the
+/// node does not keep the API session open until its idle timeout.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Upper bound for the teardown on quit (same limit as the Windows client).
+    private static let quitTeardownLimit: Duration = .seconds(5)
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let coordinator = AppIntentCoordinatorProvider.shared.coordinator else {
+            AppLogger.shared.flush()
+            return .terminateNow
+        }
+        let state = coordinator.appState.connectionState
+        guard state.isConnected || state.isConnecting else {
+            AppLogger.shared.flush()
+            return .terminateNow
+        }
+
+        AppLogger.shared.log("[App] Quit requested — closing the device session")
+        Task { @MainActor in
+            let outcome = await BoundedOperation.run(timeout: Self.quitTeardownLimit) {
+                await coordinator.disconnect()
+            }
+            if outcome == .timedOut {
+                AppLogger.shared.log("[App] Disconnect on quit did not finish within 5 s — quitting anyway")
+            }
+            AppLogger.shared.flush()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }
 
