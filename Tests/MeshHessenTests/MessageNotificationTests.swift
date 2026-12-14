@@ -109,6 +109,25 @@ struct MessageNotificationTests {
         #expect(summary?.subtitle == "Carla · MeshHessen")
         #expect(summary?.body == "3")
     }
+
+    @Test("A message that mentions us says so in the title")
+    func mentionSummary() {
+        var mention = event("Anna", "MeshHessen", "@Me hallo")
+        mention.mentionsMe = true
+        let single = MessageNotificationService.summary(for: [mention])
+        #expect(single?.title.contains("Anna") == true)
+        #expect(single?.title.contains("mentioned you") == true)
+        #expect(single?.subtitle == "MeshHessen")
+        #expect(single?.body == "@Me hallo")
+
+        let batch = MessageNotificationService.summary(for: [event("Bernd", "Lokal", "1"), mention])
+        #expect(batch?.title.contains("mentioned you") == true)
+        #expect(batch?.subtitle.contains("2") == true)
+
+        // Only the latest message decides the title.
+        let older = MessageNotificationService.summary(for: [mention, event("Bernd", "Lokal", "1")])
+        #expect(older?.title.contains("mentioned you") == false)
+    }
 }
 
 @Suite("Messages sidebar")

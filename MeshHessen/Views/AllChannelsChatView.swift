@@ -15,6 +15,7 @@ struct AllChannelsChatView: View {
     @State private var searchText = ""
     @State private var searchResults: [MessageItem] = []
     @State private var isSearching = false
+    @State private var mentions = MentionAutocompleteModel()
     @FocusState private var inputFocused: Bool
 
     private var normalizedSearchText: String {
@@ -99,6 +100,8 @@ struct AllChannelsChatView: View {
                     MessageFormatToolbar(text: $messageText)
                 }
 
+                MentionSuggestionList(model: mentions, text: $messageText)
+
                 HStack(spacing: 8) {
                     Picker("Send on", selection: $sendChannelIndex) {
                         ForEach(appState.channels) { channel in
@@ -119,7 +122,9 @@ struct AllChannelsChatView: View {
                     TextField("Message…", text: $messageText, axis: .vertical)
                         .lineLimit(1...6)
                         .focused($inputFocused)
+                        .mentionAutocomplete(text: $messageText, model: mentions)
                         .onKeyPress(.return, phases: .down) { press in
+                            if mentions.acceptSelection(in: &messageText) { return .handled }
                             if press.modifiers.contains(.shift) {
                                 messageText += "\n"
                                 return .handled

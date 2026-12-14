@@ -20,6 +20,7 @@ struct ChannelChatView: View {
     @State private var searchText = ""
     @State private var searchResults: [MessageItem] = []
     @State private var isSearching = false
+    @State private var mentions = MentionAutocompleteModel()
     @FocusState private var inputFocused: Bool
 
     private var normalizedSearchText: String {
@@ -135,6 +136,8 @@ struct ChannelChatView: View {
                     MessageFormatToolbar(text: $messageText)
                 }
 
+                MentionSuggestionList(model: mentions, text: $messageText)
+
                 HStack(spacing: 8) {
                     if !kioskState.isFeatureLocked(.sos) {
                         Button {
@@ -160,7 +163,9 @@ struct ChannelChatView: View {
                         .lineLimit(1...6)
                         .frame(maxWidth: .infinity)
                         .focused($inputFocused)
+                        .mentionAutocomplete(text: $messageText, model: mentions)
                         .onKeyPress(.return, phases: .down) { press in
+                            if mentions.acceptSelection(in: &messageText) { return .handled }
                             if press.modifiers.contains(.shift) {
                                 messageText += "\n"
                                 return .handled

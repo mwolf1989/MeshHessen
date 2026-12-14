@@ -97,6 +97,7 @@ struct DMConversationView: View {
     @State private var showSOSConfirmation = false
     @State private var kioskState = KioskState.shared
     @State private var replyingTo: MessageItem?
+    @State private var mentions = MentionAutocompleteModel()
     @FocusState private var inputFocused: Bool
 
     private var partnerName: String {
@@ -192,6 +193,8 @@ struct DMConversationView: View {
                     MessageFormatToolbar(text: $messageText)
                 }
 
+                MentionSuggestionList(model: mentions, text: $messageText)
+
                 HStack(spacing: 8) {
                     if !kioskState.isFeatureLocked(.sos) {
                         Button {
@@ -217,7 +220,9 @@ struct DMConversationView: View {
                         .lineLimit(1...6)
                         .frame(maxWidth: .infinity)
                         .focused($inputFocused)
+                        .mentionAutocomplete(text: $messageText, model: mentions)
                         .onKeyPress(.return, phases: .down) { press in
+                            if mentions.acceptSelection(in: &messageText) { return .handled }
                             if press.modifiers.contains(.shift) {
                                 messageText += "\n"
                                 return .handled

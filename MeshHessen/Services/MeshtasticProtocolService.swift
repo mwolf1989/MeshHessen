@@ -1272,7 +1272,9 @@ final class MeshtasticProtocolService {
                 target: .directMessage(partnerNodeId),
                 messageDate: messageDate,
                 isOwn: isOwn,
-                isInitializing: isInitializing
+                isInitializing: isInitializing,
+                mentionsMe: !isOwn && Mention.mentions(text, nodeId: myNodeId),
+                mentionName: mentionNameResolver
             )
             // Sound / Dock bounce / DM window for incoming DMs (not self-sent);
             // the receiver skips backlog using `messageDate` and `isInitializing`.
@@ -1300,9 +1302,16 @@ final class MeshtasticProtocolService {
                 target: msg.hasKnownChannel ? .channel(msg.channelIndex) : .allChannels,
                 messageDate: messageDate,
                 isOwn: isOwn,
-                isInitializing: isInitializing
+                isInitializing: isInitializing,
+                mentionsMe: !isOwn && Mention.mentions(text, nodeId: myNodeId),
+                mentionName: mentionNameResolver
             )
         }
+    }
+
+    /// Resolves @mention tokens to node names for notification texts.
+    private var mentionNameResolver: (UInt32) -> String? {
+        { [weak appState] nodeId in appState?.mentionName(for: nodeId) }
     }
 
     /// `Data.bitfield` bit 2 (`is_automation`): the sending client says a bot or script
@@ -1656,7 +1665,9 @@ final class MeshtasticProtocolService {
             target: .directMessage(entry.from),
             messageDate: entry.receivedAt,
             isOwn: false,
-            isInitializing: isInitializing
+            isInitializing: isInitializing,
+            mentionsMe: Mention.mentions(parsed.text, nodeId: myNodeId),
+            mentionName: mentionNameResolver
         )
         NotificationCenter.default.post(
             name: .incomingDirectMessage,

@@ -479,6 +479,19 @@ final class AppState {
 
     func node(forId id: UInt32) -> NodeInfo? { nodes[id] }
 
+    /// Name an @mention of `id` is shown with; nil for unknown nodes and placeholder
+    /// names, which keep the raw `@!xxxxxxxx` token (Windows `ResolveNodeName`).
+    func mentionName(for id: UInt32) -> String? {
+        if let name = nodes[id]?.name, !NodeInfo.isPlaceholderName(name, for: id) {
+            return name
+        }
+        if let myNode = myNodeInfo, myNode.nodeId == id {
+            let name = NodeInfo.resolvedName(id: id, shortName: myNode.shortName, longName: myNode.longName)
+            return NodeInfo.isPlaceholderName(name, for: id) ? nil : name
+        }
+        return nil
+    }
+
     /// Merges `info` into the known node with the same id, or inserts it.
     ///
     /// Partial updates (e.g. a NodeInfo broadcast, which never carries a

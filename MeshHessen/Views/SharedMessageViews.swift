@@ -330,6 +330,13 @@ struct MessageBubbleView: View {
                         .help("Via MQTT")
                 }
                 Spacer(minLength: 0)
+                if mentionsMe {
+                    Image(systemName: "at")
+                        .font(.caption2.bold())
+                        .foregroundStyle(Color.accentColor)
+                        .help("Mentions you")
+                        .accessibilityLabel("Mentions you")
+                }
                 if message.isAutomated {
                     Text(verbatim: "🤖")
                         .font(.caption2)
@@ -385,9 +392,10 @@ struct MessageBubbleView: View {
                             .accessibilityLabel("Request key and decrypt")
                         }
                     } else {
-                        Text(MessageFormatting.attributed(visibleMessageText))
+                        Text(renderedMessageText)
                             .textSelection(.enabled)
                             .contextMenu { messageContextMenu }
+                            .help(mentionHelp)
                     }
                 }
             }
@@ -440,6 +448,10 @@ struct MessageBubbleView: View {
         }
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
         .environment(\.openURL, OpenURLAction { url in
+            if let nodeId = Mention.nodeId(fromLink: url) {
+                if let node = appState.node(forId: nodeId) { showNodeInfo = node }
+                return .handled
+            }
             pendingURL = url
             showLinkConfirmation = true
             return .handled
@@ -584,6 +596,34 @@ struct MessageBubbleView: View {
                 }
             }
         }
+    }
+
+    private var myNodeId: UInt32 { appState.myNodeInfo?.nodeId ?? 0 }
+
+    private var mentionsMe: Bool {
+        !isMine && !message.isEncrypted && Mention.mentions(message.message, nodeId: myNodeId)
+    }
+
+    /// Message body with formatting; @mention tokens become "@Name". The node lookup
+    /// only happens for texts that contain a token.
+    private var renderedMessageText: AttributedString {
+        let text = visibleMessageText
+        guard text.contains("@!") else { return MessageFormatting.attributed(text) }
+        return MessageFormatting.attributed(text, mentionName: appState.mentionName(for:), myNodeId: myNodeId)
+    }
+
+    /// Tooltip naming each mentioned node with its id: SwiftUI `Text` has no per-run tooltip.
+    private var mentionHelp: Text {
+        let tokens = Mention.tokens(in: visibleMessageText)
+        guard !tokens.isEmpty else { return Text(verbatim: "") }
+        var seen = Set<UInt32>()
+        let entries = tokens.compactMap { token -> String? in
+            guard seen.insert(token.nodeId).inserted else { return nil }
+            let id = String(format: "!%08x", token.nodeId)
+            guard let name = appState.mentionName(for: token.nodeId) else { return id }
+            return "@\(name) (\(id))"
+        }
+        return Text("Mentions: \(entries.joined(separator: ", "))")
     }
 
     private var senderNode: NodeInfo? {

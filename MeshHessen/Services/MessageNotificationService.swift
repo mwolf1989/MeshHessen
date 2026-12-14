@@ -10,6 +10,8 @@ struct MessageNotificationEvent: Equatable, Sendable {
     let text: String
     /// Sidebar entry to open when the notification is clicked.
     let target: MessagesSidebarSelection
+    /// The text @mentions our node: the title says so.
+    var mentionsMe = false
 }
 
 /// Text of the bundled message notification.
@@ -70,10 +72,18 @@ final class MessageNotificationService {
     }
 
     /// Title/subtitle/body for a batch: one message → "Sender · Channel" with the
-    /// text; several → "n new messages" with the latest sender as subtitle.
+    /// text; several → "n new messages" with the latest sender as subtitle. When the latest
+    /// message @mentions us the title is "Sender mentioned you" (Windows `StrMentionedYou`).
     nonisolated static func summary(for events: [MessageNotificationEvent]) -> MessageNotificationSummary? {
         guard let last = events.last else { return nil }
         let origin = "\(last.sender) · \(last.conversation)"
+        if last.mentionsMe {
+            let title = String(localized: "\(last.sender) mentioned you")
+            let subtitle = events.count == 1
+                ? last.conversation
+                : String(localized: "\(events.count) new messages") + " · " + last.conversation
+            return MessageNotificationSummary(title: title, subtitle: subtitle, body: last.text)
+        }
         if events.count == 1 {
             return MessageNotificationSummary(title: origin, subtitle: "", body: last.text)
         }
@@ -93,7 +103,9 @@ final class MessageNotificationService {
         target: MessagesSidebarSelection,
         messageDate: Date,
         isOwn: Bool,
-        isInitializing: Bool
+        isInitializing: Bool,
+        mentionsMe: Bool = false,
+        mentionName: (UInt32) -> String? = { _ in nil }
     ) {
         guard Self.shouldNotify(
             isOwn: isOwn,
@@ -109,8 +121,9 @@ final class MessageNotificationService {
         pendingEvents.append(MessageNotificationEvent(
             sender: message.from.isEmpty ? String(format: "!%08x", message.fromId) : message.from,
             conversation: conversation,
-            text: MessageFormatting.plainText(message.message),
-            target: target
+            text: MessageFormatting.plainText(message.message, mentionName: mentionName),
+            target: target,
+            mentionsMe: mentionsMe
         ))
         guard flushTask == nil else { return }
         flushTask = Task { [weak self] in

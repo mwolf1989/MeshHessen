@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// Inline Meshtastic text formatting (`**bold**`, `*italic*`, `~~strike~~`,
 /// `` `code` ``, `[label](https://…)`), shared by message bubbles, the format
@@ -38,10 +39,38 @@ enum MessageFormatting {
         return result
     }
 
+    /// `attributed(_:)` with @mention tokens (`@!ffccee11`) outside links and code shown as
+    /// "@Name": bold, in the accent colour, linked to `Mention.link(for:)`. A mention of
+    /// `myNodeId` also gets an accent background. `mentionName` returns nil for unknown or
+    /// placeholder names; the raw token then stays.
+    static func attributed(
+        _ text: String,
+        mentionName: (UInt32) -> String?,
+        myNodeId: UInt32
+    ) -> AttributedString {
+        var result = attributed(text)
+        replaceMentions(in: &result, mentionName: mentionName) { mention, nodeId in
+            mention.inlinePresentationIntent = (mention.inlinePresentationIntent ?? []).union(.stronglyEmphasized)
+            mention.swiftUI.foregroundColor = .accentColor
+            if nodeId == myNodeId, myNodeId != 0 {
+                mention.swiftUI.backgroundColor = Color.accentColor.opacity(0.2)
+            }
+            mention.link = Mention.link(for: nodeId)
+        }
+        return result
+    }
+
     /// The text as it reads once the formatting markers are removed
     /// (for notification bodies and other plain-text surfaces).
     static func plainText(_ text: String) -> String {
         String(attributed(text).characters)
+    }
+
+    /// `plainText(_:)` with @mention tokens shown as "@Name" where `mentionName` knows one.
+    static func plainText(_ text: String, mentionName: (UInt32) -> String?) -> String {
+        var result = attributed(text)
+        replaceMentions(in: &result, mentionName: mentionName) { _, _ in }
+        return String(result.characters)
     }
 
     static func isAllowedLink(_ url: URL) -> Bool {
@@ -186,6 +215,36 @@ enum MessageFormatting {
         }
         for link in links {
             attributed[indices(of: link.range, in: attributed)].link = link.url
+        }
+    }
+
+    /// Replaces mention tokens in runs that are neither links nor code with "@Name" (the raw
+    /// token when `mentionName` has none) and lets `style` decorate each replacement.
+    /// Works back to front: a replacement changes the offsets of everything after it.
+    private static func replaceMentions(
+        in attributed: inout AttributedString,
+        mentionName: (UInt32) -> String?,
+        style: (inout AttributedString, UInt32) -> Void
+    ) {
+        guard String(attributed.characters).contains("@!") else { return }
+        var mentions: [(range: Range<Int>, nodeId: UInt32)] = []
+        for run in attributed.runs {
+            guard run.link == nil else { continue }
+            if let intent = run.inlinePresentationIntent, intent.contains(.code) { continue }
+            let runText = String(attributed[run.range].characters)
+            let runStart = offsets(of: run.range, in: attributed).lowerBound
+            for token in Mention.tokens(in: runText) {
+                let lower = runStart + runText.distance(from: runText.startIndex, to: token.range.lowerBound)
+                mentions.append((lower..<(lower + runText[token.range].count), token.nodeId))
+            }
+        }
+        for mention in mentions.reversed() {
+            let range = indices(of: mention.range, in: attributed)
+            let token = String(attributed[range].characters)
+            let label = mentionName(mention.nodeId).map { "@" + $0 } ?? token
+            var replacement = AttributedString(label, attributes: attributed[range].runs.first?.attributes ?? AttributeContainer())
+            style(&replacement, mention.nodeId)
+            attributed.replaceSubrange(range, with: replacement)
         }
     }
 
