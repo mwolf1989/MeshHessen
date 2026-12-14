@@ -112,7 +112,6 @@ final class NodeInfo: Identifiable {
     var distance: String = "-"
     var snr: String = "-"
     var rssi: String = "-"
-    var battery: String = "-"
     var lastSeen: String = "-"
 
     // GPS
@@ -221,6 +220,29 @@ final class NodeInfo: Identifiable {
     }
 
     var hasPublicKey: Bool { !publicKey.isEmpty }
+
+    /// Battery text, always derived from `batteryLevel` so list, tile and sheet
+    /// agree: "-" when unknown, "🔌" for external power (firmware level 101), else "87%".
+    var battery: String {
+        switch batteryLevel {
+        case 0:      return "-"
+        case 101...: return "🔌"
+        default:     return "\(batteryLevel)%"
+        }
+    }
+
+    /// Firmware reports a level above 100 when the node runs on external power.
+    var isExternallyPowered: Bool { batteryLevel > 100 }
+
+    var batterySystemImage: String {
+        switch batteryLevel {
+        case 101...: return "battery.100.bolt"
+        case 76...:  return "battery.100"
+        case 51...:  return "battery.75"
+        case 26...:  return "battery.25"
+        default:     return "battery.0"
+        }
+    }
 
     var isDirectRF: Bool {
         hopsAway == 0 && !viaMqtt && lastDirectHeard > 0

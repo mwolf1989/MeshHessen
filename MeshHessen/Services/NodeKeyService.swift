@@ -95,10 +95,14 @@ final class NodeKeyService: @unchecked Sendable {
 
         let outcome: (result: KeyUpdateResult, mismatch: NodeKeyMismatch?) = lock.withLock {
             if var existing = entries[nodeId] {
+                // A User packet without names (empty strings) must not blank known names.
+                let hasNames = !Self.isBlank(shortName) || !Self.isBlank(longName)
+                let keptShortName = hasNames ? shortName : existing.shortName
+                let keptLongName = hasNames ? longName : existing.longName
                 if existing.publicKeyBase64 == base64 {
                     // Same key — update metadata
-                    existing.shortName = shortName
-                    existing.longName = longName
+                    existing.shortName = keptShortName
+                    existing.longName = keptLongName
                     existing.lastSeen = now
                     entries[nodeId] = existing
                     saveAllLocked()
@@ -109,8 +113,8 @@ final class NodeKeyService: @unchecked Sendable {
                     switch action {
                     case .warn:
                         AppLogger.shared.log("[NodeKey] Key CHANGED for \(String(format: "!%08x", nodeId)) (\(shortName)) — keeping old key (warn mode)")
-                        existing.shortName = shortName
-                        existing.longName = longName
+                        existing.shortName = keptShortName
+                        existing.longName = keptLongName
                         existing.lastSeen = now
                         entries[nodeId] = existing
                         saveAllLocked()
@@ -118,8 +122,8 @@ final class NodeKeyService: @unchecked Sendable {
                     case .overwrite:
                         AppLogger.shared.log("[NodeKey] Key CHANGED for \(String(format: "!%08x", nodeId)) (\(shortName)) — overwriting")
                         existing.publicKeyBase64 = base64
-                        existing.shortName = shortName
-                        existing.longName = longName
+                        existing.shortName = keptShortName
+                        existing.longName = keptLongName
                         existing.lastSeen = now
                         entries[nodeId] = existing
                         saveAllLocked()
@@ -128,14 +132,14 @@ final class NodeKeyService: @unchecked Sendable {
                         let oldKey = Data(base64Encoded: existing.publicKeyBase64) ?? Data()
                         let mismatch = NodeKeyMismatch(
                             nodeId: nodeId,
-                            shortName: shortName,
-                            longName: longName,
+                            shortName: keptShortName,
+                            longName: keptLongName,
                             oldKey: oldKey,
                             newKey: publicKey,
                             detectedAt: now
                         )
-                        existing.shortName = shortName
-                        existing.longName = longName
+                        existing.shortName = keptShortName
+                        existing.longName = keptLongName
                         existing.lastSeen = now
                         entries[nodeId] = existing
                         saveAllLocked()
@@ -193,6 +197,17 @@ final class NodeKeyService: @unchecked Sendable {
             )
             return true
         }
+    }
+
+    /// Stored short and long name of a node, if it has a key entry.
+    func storedNames(for nodeId: UInt32) -> (shortName: String, longName: String)? {
+        lock.withLock {
+            entries[nodeId].map { ($0.shortName, $0.longName) }
+        }
+    }
+
+    private static func isBlank(_ value: String) -> Bool {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Whether a public key is known for the given node.

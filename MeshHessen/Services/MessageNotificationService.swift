@@ -64,11 +64,9 @@ final class MessageNotificationService {
     }
 
     /// The time a packet was received by the radio, or `now` when the radio
-    /// had no valid clock (`rx_time` 0 or before 2020).
+    /// had no valid clock (`rx_time` 0, before 2020 or too far in the future).
     nonisolated static func messageDate(rxTime: UInt32, now: Date) -> Date {
-        let earliestPlausible: UInt32 = 1_577_836_800 // 2020-01-01
-        guard rxTime >= earliestPlausible else { return now }
-        return Date(timeIntervalSince1970: TimeInterval(rxTime))
+        PacketTime.heardAt(rxTime: rxTime, now: now)
     }
 
     /// Title/subtitle/body for a batch: one message → "Sender · Channel" with the

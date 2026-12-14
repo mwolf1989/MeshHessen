@@ -170,7 +170,7 @@ struct NodesTabView: View {
                 if node.batteryLevel > 0 || node.voltage > 0 {
                     VStack(alignment: .leading, spacing: 1) {
                         if node.batteryLevel > 0 {
-                            Label("\(node.batteryLevel)%", systemImage: batteryIcon(node.batteryLevel))
+                            Label(node.battery, systemImage: node.batterySystemImage)
                         }
                         if node.voltage > 0 {
                             Text(String(format: "%.2f V", node.voltage))
@@ -428,15 +428,6 @@ struct NodesTabView: View {
         NSPasteboard.general.setString(value, forType: .string)
     }
 
-    private func batteryIcon(_ level: UInt32) -> String {
-        switch level {
-        case 76...: return "battery.100"
-        case 51...: return "battery.75"
-        case 26...: return "battery.25"
-        default:    return "battery.0"
-        }
-    }
-
     private func formattedDistance(_ meters: Double) -> String {
         meters >= 1_000
             ? String(format: "%.1f km", meters / 1_000)
@@ -575,10 +566,10 @@ private struct NodeTileView: View {
     @ViewBuilder
     private var battery: some View {
         if node.batteryLevel > 0 || node.voltage > 0 {
-            metric(systemImage: batteryIcon, title: "Power") {
+            metric(systemImage: node.batterySystemImage, title: "Power") {
                 HStack(spacing: 5) {
                     if node.batteryLevel > 0 {
-                        Text("\(node.batteryLevel)%")
+                        Text(node.battery)
                     }
                     if node.voltage > 0 {
                         Text(String(format: "%.2f V", node.voltage))
@@ -604,15 +595,22 @@ private struct NodeTileView: View {
         }
     }
 
+    /// Heard over RF, but the packet carried no usable hop count.
+    private var hasUnknownHops: Bool {
+        !node.isOwnNode && !node.viaMqtt && node.hopsAway == nil && node.lastHeard > 0
+    }
+
     @ViewBuilder
     private var path: some View {
-        if node.viaMqtt || node.hopsAway != nil || node.lastTracerouteHopCount > 0 {
+        if node.viaMqtt || node.hopsAway != nil || node.lastTracerouteHopCount > 0 || hasUnknownHops {
             metric(systemImage: "arrow.triangle.branch", title: "Path") {
                 HStack(spacing: 5) {
                     if node.viaMqtt {
                         Text("MQTT")
                     } else if let hopsAway = node.hopsAway {
                         Text(hopsAway == 0 ? String(localized: "Direct RF") : localizedHopCount(hopsAway))
+                    } else if hasUnknownHops {
+                        Text("? hops")
                     }
                     if node.lastTracerouteHopCount > 0 {
                         Text("TR \(localizedHopCount(node.lastTracerouteHopCount))")
@@ -734,15 +732,6 @@ private struct NodeTileView: View {
         return .secondary.opacity(0.25)
     }
 
-    private var batteryIcon: String {
-        switch node.batteryLevel {
-        case 76...: return "battery.100"
-        case 51...: return "battery.75"
-        case 26...: return "battery.25"
-        default:    return "battery.0"
-        }
-    }
-
     private var formattedDistance: String {
         node.distanceMeters >= 1_000
             ? String(format: "%.1f km", node.distanceMeters / 1_000)
@@ -756,7 +745,11 @@ private struct NodeTileView: View {
         if node.isPinned { details.append(String(localized: "Pinned")) }
         if !node.status.isEmpty { details.append(String(localized: "Status: \(node.status)")) }
         if node.isDirectRF, let signal = node.directSignalText { details.append(signal) }
-        if node.batteryLevel > 0 { details.append("\(node.batteryLevel) percent battery") }
+        if node.isExternallyPowered {
+            details.append(String(localized: "external power"))
+        } else if node.batteryLevel > 0 {
+            details.append(String(localized: "\(Int(node.batteryLevel)) percent battery"))
+        }
         if node.distanceMeters > 0 { details.append(formattedDistance) }
         return Text(details.joined(separator: ", "))
     }

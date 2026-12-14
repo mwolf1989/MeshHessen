@@ -507,13 +507,17 @@ final class MeshCoreDataStore {
 
             object.setValue(Int64(node.id), forKey: "nodeNum")
             object.setValue(node.nodeId, forKey: "nodeId")
-            object.setValue(node.shortName, forKey: "shortName")
-            object.setValue(node.longName, forKey: "longName")
-            object.setValue(node.name, forKey: "displayName")
+            // A snapshot without a real user (NodeDB row by id only, empty User packet)
+            // must not blank a stored name.
+            let storedName = object.value(forKey: "displayName") as? String ?? ""
+            if Self.hasRealNames(node) || NodeInfo.isPlaceholderName(storedName, for: node.id) {
+                object.setValue(node.shortName, forKey: "shortName")
+                object.setValue(node.longName, forKey: "longName")
+                object.setValue(node.name, forKey: "displayName")
+            }
             object.setValue(node.distance, forKey: "distanceText")
             object.setValue(node.snr, forKey: "snrText")
             object.setValue(node.rssi, forKey: "rssiText")
-            object.setValue(node.battery, forKey: "batteryText")
             object.setValue(node.lastSeen, forKey: "lastSeenText")
             object.setValue(node.latitude, forKey: "latitude")
             object.setValue(node.longitude, forKey: "longitude")
@@ -523,8 +527,14 @@ final class MeshCoreDataStore {
             object.setValue(Int32(node.lastHeard), forKey: "lastHeard")
             object.setValue(node.snrFloat, forKey: "snrFloat")
             object.setValue(Int32(node.rssiInt), forKey: "rssiInt")
-            object.setValue(Int64(node.batteryLevel), forKey: "batteryLevel")
-            object.setValue(node.voltage, forKey: "voltage")
+            // A NodeDB row without device metrics must not wipe the known level.
+            if node.batteryLevel > 0 || object.value(forKey: "batteryLevel") == nil {
+                object.setValue(Int64(node.batteryLevel), forKey: "batteryLevel")
+                object.setValue(node.battery, forKey: "batteryText")
+            }
+            if node.voltage > 0 || object.value(forKey: "voltage") == nil {
+                object.setValue(node.voltage, forKey: "voltage")
+            }
             object.setValue(node.channelUtilization, forKey: "channelUtilization")
             object.setValue(node.airUtilTx, forKey: "airUtilTx")
             object.setValue(node.distanceMeters, forKey: "distanceMeters")
@@ -540,6 +550,13 @@ final class MeshCoreDataStore {
 
             self.save(context: context, label: "node")
         }
+    }
+
+    /// Whether the node carries names from a real user record, not only the placeholder.
+    static func hasRealNames(_ node: NodeInfo) -> Bool {
+        !node.shortName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !node.longName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !NodeInfo.isPlaceholderName(node.name, for: node.id)
     }
 
     func upsertChannel(_ channel: ChannelInfo) {
@@ -809,6 +826,25 @@ final class MeshCoreDataStore {
                     liveNode.note = node.note
                     liveNode.isPinned = node.isPinned
                     liveNode.lastTracerouteHopCount = node.lastTracerouteHopCount
+                    // The live node arrived without a user record: restore the stored
+                    // names through `upsertNode` so placeholder message senders follow.
+                    if NodeInfo.isPlaceholderName(liveNode.name, for: node.id),
+                       !NodeInfo.isPlaceholderName(node.name, for: node.id) {
+                        let named = NodeInfo(
+                            id: node.id,
+                            nodeId: liveNode.nodeId,
+                            shortName: node.shortName,
+                            longName: node.longName
+                        )
+                        named.name = node.name
+                        appState.upsertNode(named)
+                    }
+                    if liveNode.batteryLevel == 0, node.batteryLevel > 0 {
+                        liveNode.batteryLevel = node.batteryLevel
+                    }
+                    if liveNode.voltage == 0, node.voltage > 0 {
+                        liveNode.voltage = node.voltage
+                    }
                 } else if object.value(forKey: "isInNodeDatabase") as? Bool != false {
                     appState.upsertNode(node)
                 } else {
@@ -923,7 +959,6 @@ final class MeshCoreDataStore {
         node.distance = object.value(forKey: "distanceText") as? String ?? "-"
         node.snr = object.value(forKey: "snrText") as? String ?? "-"
         node.rssi = object.value(forKey: "rssiText") as? String ?? "-"
-        node.battery = object.value(forKey: "batteryText") as? String ?? "-"
         node.lastSeen = object.value(forKey: "lastSeenText") as? String ?? "-"
         node.latitude = object.value(forKey: "latitude") as? Double
         node.longitude = object.value(forKey: "longitude") as? Double

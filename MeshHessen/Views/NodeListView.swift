@@ -266,13 +266,17 @@ private struct NodeRowView: View {
                         Text(localizedHopCount(hopsAway))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
+                    } else if !node.isOwnNode && node.hopsAway == nil && node.lastHeard > 0 {
+                        Text("? hops")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
                 }
 
                 if isFancy {
                     HStack(spacing: 6) {
                         if node.batteryLevel > 0 {
-                            Label("\(node.batteryLevel)%", systemImage: batteryIcon(node.batteryLevel))
+                            Label(node.battery, systemImage: node.batterySystemImage)
                         }
                         if !node.role.isEmpty {
                             Text(node.role)
@@ -304,14 +308,5 @@ private struct NodeRowView: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-
-    private func batteryIcon(_ level: UInt32) -> String {
-        switch level {
-        case 76...: return "battery.100"
-        case 51...: return "battery.75"
-        case 26...: return "battery.25"
-        default:    return "battery.0"
-        }
     }
 }

@@ -430,15 +430,19 @@ final class AppState {
             }
         }
         if let existing = nodes[info.id] {
-            existing.shortName = info.shortName
-            existing.longName = info.longName
-            existing.name = info.name
+            // Names come only from a real user record: a NodeDB row known by id
+            // only or a User packet with empty names must not blank a known name.
+            if Self.hasRealUserNames(info) {
+                existing.shortName = info.shortName
+                existing.longName = info.longName
+                existing.name = info.name
+            }
             if info.snr != "-"       { existing.snr = info.snr; existing.snrFloat = info.snrFloat }
             if info.lastSeen != "-", info.lastHeard > existing.lastHeard {
                 existing.lastSeen = info.lastSeen
                 existing.lastHeard = info.lastHeard
             }
-            if info.battery != "-"   { existing.battery = info.battery; existing.batteryLevel = info.batteryLevel }
+            if info.batteryLevel > 0 { existing.batteryLevel = info.batteryLevel }
             if info.rssi != "-"      { existing.rssi = info.rssi; existing.rssiInt = info.rssiInt }
             if !Self.isNoFixPosition(info) {
                 if let lat = info.latitude  { existing.latitude = lat }
@@ -459,6 +463,8 @@ final class AppState {
                 existing.isOwnNode = info.isOwnNode
                 existing.viaMqtt = info.viaMqtt
                 existing.heardOnCurrentLora = info.heardOnCurrentLora
+                // A snapshot without hop information keeps the live count.
+                if let hopsAway = info.hopsAway { existing.hopsAway = hopsAway }
             }
             // Preserve pin state from existing node (don't overwrite with incoming data)
             if info.isPinned { existing.isPinned = info.isPinned }
@@ -474,6 +480,11 @@ final class AppState {
         }
         // Recalculate distance if we have own position and node GPS
         recalculateDistance(for: info.id)
+    }
+
+    static func hasRealUserNames(_ info: NodeInfo) -> Bool {
+        !info.shortName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !info.longName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Replaces placeholder sender names ("Meshtastic abcd", "!xxxxxxxx") of
