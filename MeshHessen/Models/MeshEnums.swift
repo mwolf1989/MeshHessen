@@ -255,6 +255,36 @@ enum DeviceRole: Int, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Role labels
+
+extension Meshtastic_Config.DeviceConfig.Role {
+    /// Short label for node lists (Windows `NodeInfo.RoleDisplay`).
+    var displayLabel: String {
+        switch self {
+        case .client:           return "Client"
+        case .clientMute:       return "Client Mute"
+        case .router:           return "Router"
+        case .routerClient:     return "Router+Client"
+        case .repeater:         return "Repeater"
+        case .tracker:          return "Tracker"
+        case .sensor:           return "Sensor"
+        case .tak:              return "TAK"
+        case .clientHidden:     return "Hidden"
+        case .lostAndFound:     return "Lost & Found"
+        case .takTracker:       return "TAK Tracker"
+        case .routerLate:       return "Router Late"
+        case .clientBase:       return "Client Base"
+        case .UNRECOGNIZED(let value): return "Role \(value)"
+        }
+    }
+
+    /// The role whose `String(describing:)` value is `name` (how `NodeInfo.role` is stored).
+    init?(storedName name: String) {
+        guard let role = Self.allCases.first(where: { String(describing: $0) == name }) else { return nil }
+        self = role
+    }
+}
+
 // MARK: - Rebroadcast Modes
 
 enum RebroadcastMode: Int, CaseIterable, Identifiable {

@@ -1,9 +1,11 @@
 import Foundation
 
-/// Persistent ordering choices for the sidebar node list.
+/// Persistent ordering choices of the node lists' "Sort" menu (table, tiles, sidebar).
 enum NodeSortOrder: String, CaseIterable, Identifiable, Codable, Sendable {
     case name
     case snr
+    case rssi
+    case role
     case distance
     case battery
     case lastHeard
@@ -14,43 +16,32 @@ enum NodeSortOrder: String, CaseIterable, Identifiable, Codable, Sendable {
         switch self {
         case .name:      return String(localized: "Name")
         case .snr:       return String(localized: "Signal")
+        case .rssi:      return String(localized: "RSSI")
+        case .role:      return String(localized: "Role")
         case .distance:  return String(localized: "Distance")
         case .battery:   return String(localized: "Battery")
         case .lastHeard: return String(localized: "Last Heard")
         }
     }
 
-    func sorted(_ nodes: [NodeInfo]) -> [NodeInfo] {
-        nodes.sorted(by: areInIncreasingOrder)
+    /// The column order this menu entry stands for: best first for signal,
+    /// battery and last heard, nearest first for distance.
+    var listSort: NodeListSort {
+        switch self {
+        case .name:      return NodeListSort(column: .name, ascending: true)
+        case .snr:       return NodeListSort(column: .snr, ascending: false)
+        case .rssi:      return NodeListSort(column: .rssi, ascending: false)
+        case .role:      return NodeListSort(column: .role, ascending: true)
+        case .distance:  return NodeListSort(column: .distance, ascending: true)
+        case .battery:   return NodeListSort(column: .battery, ascending: false)
+        case .lastHeard: return NodeListSort(column: .lastHeard, ascending: false)
+        }
     }
 
-    private func areInIncreasingOrder(_ lhs: NodeInfo, _ rhs: NodeInfo) -> Bool {
-        if lhs.isOwnNode != rhs.isOwnNode { return lhs.isOwnNode }
-        if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
-        if lhs.isPinned != rhs.isPinned { return lhs.isPinned }
-
-        switch self {
-        case .snr where lhs.directSnr != rhs.directSnr:
-            return (lhs.directSnr ?? -.infinity) > (rhs.directSnr ?? -.infinity)
-        case .distance where lhs.distanceMeters != rhs.distanceMeters:
-            if lhs.distanceMeters == 0 { return false }
-            if rhs.distanceMeters == 0 { return true }
-            return lhs.distanceMeters < rhs.distanceMeters
-        case .battery where lhs.batteryLevel != rhs.batteryLevel:
-            return lhs.batteryLevel > rhs.batteryLevel
-        case .lastHeard where lhs.lastHeard != rhs.lastHeard:
-            if lhs.lastHeard == 0 { return false }
-            if rhs.lastHeard == 0 { return true }
-            return lhs.lastHeard > rhs.lastHeard
-        default:
-            break
-        }
-
-        let nameComparison = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
-        if nameComparison == .orderedSame {
-            return lhs.id < rhs.id
-        }
-        return nameComparison == .orderedAscending
+    /// Own node first, then pinned nodes; favourites lead only the default
+    /// (name) order, in every other order they take part in the sort.
+    func sorted(_ nodes: [NodeInfo]) -> [NodeInfo] {
+        NodeListModel.order(nodes, by: listSort, favoritesOnTop: self == .name)
     }
 }
 
@@ -138,6 +129,11 @@ final class NodeInfo: Identifiable {
     var role: String = ""
     var isInfrastructure: Bool = false
 
+    /// Readable role ("Router Late" for the stored `routerLate`); the raw value when unknown.
+    var roleLabel: String {
+        Meshtastic_Config.DeviceConfig.Role(storedName: role)?.displayLabel ?? role
+    }
+
     // Raw values for calculations
     var lastHeard: Int32 = 0
     var snrFloat: Float = 0
@@ -156,9 +152,22 @@ final class NodeInfo: Identifiable {
 
     // Direct RF metadata. Relay and MQTT packets must not overwrite these values.
     var hopsAway: Int?
+    /// Last packet WE heard with 0 hops, not via MQTT and with a real RSSI (the direct contact).
     var lastDirectHeard: Int32 = 0
     var directSnr: Float?
     var directRssi: Int32?
+
+    // Link memory (see `NodeLinkClass`). Only moves forward; restored from telemetry.db on connect.
+    /// Last packet heard over our own radio, any hop count (not MQTT, real RSSI).
+    var lastRfAt: Date?
+    /// Hop count of that packet (`nil` = unknown).
+    var lastRfHops: Int?
+    /// Last packet that reached us via MQTT.
+    var lastMqttAt: Date?
+    /// The node reported hearing US directly (its NeighborInfo list or a traceroute leg).
+    var heardUsDirectAt: Date?
+    /// Its SNR of us from that report.
+    var heardUsSnr: Float?
 
     // Latest environment / air-quality / host telemetry values.
     var temperature: Float?
@@ -244,8 +253,22 @@ final class NodeInfo: Identifiable {
         }
     }
 
+    var lastHeardAt: Date? {
+        lastHeard > 0 ? Date(timeIntervalSince1970: TimeInterval(lastHeard)) : nil
+    }
+
+    var lastDirectHeardAt: Date? {
+        lastDirectHeard > 0 ? Date(timeIntervalSince1970: TimeInterval(lastDirectHeard)) : nil
+    }
+
+    /// How the node reaches us now, from our own 48 h link memory.
+    var linkClass: NodeLinkClass {
+        NodeLinkClass.classify(self, now: Date())
+    }
+
+    /// Direct RF neighbour by our own link memory (filters, colours, map lines).
     var isDirectRF: Bool {
-        hopsAway == 0 && !viaMqtt && lastDirectHeard > 0
+        linkClass == .direct
     }
 
     var directSignalText: String? {

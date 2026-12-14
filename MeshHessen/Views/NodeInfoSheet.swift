@@ -151,7 +151,7 @@ struct NodeInfoSheet: View {
                 if !node.role.isEmpty {
                     GridRow {
                         Text("Role").foregroundStyle(.secondary)
-                        Text(node.role)
+                        Text(node.roleLabel)
                     }
                 }
                 if node.batteryLevel > 0 {

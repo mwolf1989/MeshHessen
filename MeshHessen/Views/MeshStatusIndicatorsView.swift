@@ -79,10 +79,11 @@ struct MeshStatusIndicatorsView: View {
             .accessibilityValue(detail)
     }
 
+    /// Direct neighbours by our own 48 h link memory (`NodeLinkClass`).
     private var recentDirectNodes: [NodeInfo] {
-        let cutoff = Int32(Date().addingTimeInterval(-86_400).timeIntervalSince1970)
+        let now = Date()
         return appState.nodes.values.filter {
-            $0.isDirectRF && $0.lastDirectHeard >= cutoff
+            NodeLinkClass.classify($0, now: now) == .direct
         }
     }
 
@@ -113,7 +114,7 @@ struct MeshStatusIndicatorsView: View {
     }
 
     private var neighborDetail: String {
-        String(localized: "\(recentDirectNodes.count) direct RF node(s) in 24 hours")
+        String(localized: "\(recentDirectNodes.count) direct RF node(s) in 48 hours")
     }
 
     private var recentTraceroutes: [TracerouteResult] {

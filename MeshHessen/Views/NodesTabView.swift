@@ -9,26 +9,31 @@ struct NodesTabView: View {
     @State private var settings = SettingsService.shared
     @State private var kioskState = KioskState.shared
     @State private var selectedNodeId: UInt32?
-    @State private var ageFilter = NodeAgeFilter.all
-    @State private var favoritesOnly = false
-    @State private var infrastructureOnly = false
-    @State private var directOnly = false
-    @State private var hideMqttNodes = false
+    /// Table header sort; wins over the menu order while set, not persisted.
+    @State private var columnSort: [NodeColumnComparator] = []
     @State private var showNodeInfo: NodeInfo?
     @State private var tracerouteTarget: NodeInfo?
     @State private var telemetryTarget: NodeInfo?
     @State private var remoteAdminTarget: NodeInfo?
 
     private var sortedNodes: [NodeInfo] {
-        let filtered = appState.filteredNodes.filter { node in
-            ageFilter.includes(lastHeard: node.lastHeard)
-                && (!favoritesOnly || node.isFavorite)
-                && (!infrastructureOnly || node.isInfrastructure)
-                && (!directOnly || node.isDirectRF)
-                && (!hideMqttNodes || !node.viaMqtt)
-        }
-        // NodeSortOrder also gives own, favorite and pinned nodes stable priority.
-        return settings.nodeSortOrder.sorted(filtered)
+        NodeListModel.apply(
+            appState.filteredNodes,
+            filter: settings.nodeListFilter,
+            sort: settings.fancyNodeListEnabled ? .none : (columnSort.first?.listSort ?? .none),
+            defaultOrder: settings.nodeSortOrder
+        )
+    }
+
+    /// Choosing a menu order clears the table header sort.
+    private var menuSortOrder: Binding<NodeSortOrder> {
+        Binding(
+            get: { settings.nodeSortOrder },
+            set: { newValue in
+                columnSort = []
+                settings.nodeSortOrder = newValue
+            }
+        )
     }
 
     var body: some View {
@@ -43,6 +48,8 @@ struct NodesTabView: View {
             nodeFilterBar
         }
         .navigationTitle("Nodes (\(sortedNodes.count))")
+        // A menu order chosen elsewhere (sidebar) also clears the header sort.
+        .onChange(of: settings.nodeSortOrder) { columnSort = [] }
         .sheet(item: $showNodeInfo) { node in
             NodeInfoSheet(node: node)
         }
@@ -116,8 +123,8 @@ struct NodesTabView: View {
     // MARK: - Table view
 
     private var tableView: some View {
-        Table(sortedNodes, selection: $selectedNodeId) {
-            TableColumn("Name") { node in
+        Table(sortedNodes, selection: $selectedNodeId, sortOrder: $columnSort) {
+            TableColumn("Name", sortUsing: NodeColumnComparator(column: .name)) { node in
                 HStack(spacing: 6) {
                     priorityIndicator(for: node)
                     if !node.colorHex.isEmpty, let color = Color(hex: node.colorHex) {
@@ -146,27 +153,28 @@ struct NodesTabView: View {
             }
             .width(min: 140, ideal: 190)
 
-            TableColumn("Node ID") { node in
+            TableColumn("Node ID", sortUsing: NodeColumnComparator(column: .nodeId)) { node in
                 Text(node.nodeId)
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
             }
             .width(90)
 
-            TableColumn("Hardware / Role") { node in
-                VStack(alignment: .leading, spacing: 1) {
-                    if !node.hardwareModel.isEmpty && node.hardwareModel != "Unknown" {
-                        Text(node.hardwareModel)
-                    }
-                    if !node.role.isEmpty {
-                        Text(node.role).foregroundStyle(.secondary)
-                    }
+            TableColumn("Hardware") { node in
+                if !node.hardwareModel.isEmpty && node.hardwareModel != "Unknown" {
+                    Text(node.hardwareModel).font(.caption)
                 }
-                .font(.caption)
             }
-            .width(min: 90, ideal: 130)
+            .width(min: 70, ideal: 110)
 
-            TableColumn("Battery") { node in
+            TableColumn("Role", sortUsing: NodeColumnComparator(column: .role)) { node in
+                Text(node.roleLabel)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .width(min: 60, ideal: 80)
+
+            TableColumn("Battery", sortUsing: NodeColumnComparator(column: .battery, order: .reverse)) { node in
                 if node.batteryLevel > 0 || node.voltage > 0 {
                     VStack(alignment: .leading, spacing: 1) {
                         if node.batteryLevel > 0 {
@@ -184,24 +192,22 @@ struct NodesTabView: View {
             }
             .width(70)
 
-            TableColumn("Direct RF") { node in
-                if node.isDirectRF {
-                    VStack(alignment: .leading, spacing: 1) {
-                        if let snr = node.directSnr {
-                            Text(String(format: "%.1f dB", snr))
-                        }
-                        if let rssi = node.directRssi {
-                            Text("\(rssi) dBm").foregroundStyle(.secondary)
-                        }
-                    }
+            TableColumn("SNR", sortUsing: NodeColumnComparator(column: .snr, order: .reverse)) { node in
+                Text(node.snrDisplay)
                     .font(.caption)
-                } else {
-                    Text("-").foregroundStyle(.secondary)
-                }
+                    .foregroundStyle(node.isDirectRF ? .primary : .secondary)
+                    .help(node.linkTooltip)
             }
-            .width(70)
+            .width(min: 60, ideal: 80)
 
-            TableColumn("Distance") { node in
+            TableColumn("RSSI", sortUsing: NodeColumnComparator(column: .rssi, order: .reverse)) { node in
+                Text(node.rssiDisplay)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .width(min: 50, ideal: 64)
+
+            TableColumn("Distance", sortUsing: NodeColumnComparator(column: .distance)) { node in
                 if node.distanceMeters > 0 {
                     Text(formattedDistance(node.distanceMeters)).font(.caption)
                 } else {
@@ -210,7 +216,7 @@ struct NodesTabView: View {
             }
             .width(70)
 
-            TableColumn("Last Heard") { node in
+            TableColumn("Last Heard", sortUsing: NodeColumnComparator(column: .lastHeard, order: .reverse)) { node in
                 if node.lastHeard > 0 {
                     let date = Date(timeIntervalSince1970: TimeInterval(node.lastHeard))
                     Text(date, style: .relative)
@@ -250,22 +256,22 @@ struct NodesTabView: View {
     // MARK: - Controls and actions
 
     private var hasAdvancedFilter: Bool {
-        ageFilter != .all || favoritesOnly || infrastructureOnly || directOnly || hideMqttNodes
+        settings.nodeListFilter.isActive
     }
 
     private var nodeFilterBar: some View {
         HStack(spacing: 8) {
             Menu {
-                Picker("Last Heard", selection: $ageFilter) {
-                    ForEach(NodeAgeFilter.allCases) { filter in
-                        Text(filter.displayName).tag(filter)
+                Picker("Last Heard", selection: $settings.nodeListFilter.age) {
+                    ForEach(NodeAgeFilter.allCases) { ageOption in
+                        Text(ageOption.displayName).tag(ageOption)
                     }
                 }
                 Divider()
-                Toggle("Favorites only", isOn: $favoritesOnly)
-                Toggle("Infrastructure only", isOn: $infrastructureOnly)
-                Toggle("Direct RF only", isOn: $directOnly)
-                Toggle("Hide MQTT nodes", isOn: $hideMqttNodes)
+                Toggle("Favorites only", isOn: $settings.nodeListFilter.favoritesOnly)
+                Toggle("Infrastructure only", isOn: $settings.nodeListFilter.infrastructureOnly)
+                Toggle("Direct RF only", isOn: $settings.nodeListFilter.directOnly)
+                Toggle("Hide MQTT nodes", isOn: $settings.nodeListFilter.hideMqtt)
             } label: {
                 Label(
                     "Filter",
@@ -277,7 +283,7 @@ struct NodesTabView: View {
             .help("Advanced node filter")
 
             Menu {
-                Picker("Sort By", selection: $settings.nodeSortOrder) {
+                Picker("Sort By", selection: menuSortOrder) {
                     ForEach(NodeSortOrder.allCases) { sortOrder in
                         Text(sortOrder.displayName).tag(sortOrder)
                     }
@@ -309,11 +315,7 @@ struct NodesTabView: View {
 
             if hasAdvancedFilter {
                 Button("Clear Filters", systemImage: "xmark.circle") {
-                    ageFilter = .all
-                    favoritesOnly = false
-                    infrastructureOnly = false
-                    directOnly = false
-                    hideMqttNodes = false
+                    settings.nodeListFilter = NodeListFilter()
                 }
                 .labelStyle(.iconOnly)
                 .help("Clear filters")
@@ -374,6 +376,7 @@ struct NodesTabView: View {
         Menu("Sort By") {
             ForEach(NodeSortOrder.allCases) { sortOrder in
                 Button {
+                    columnSort = []
                     settings.nodeSortOrder = sortOrder
                 } label: {
                     if settings.nodeSortOrder == sortOrder {
@@ -550,7 +553,7 @@ private struct NodeTileView: View {
     @ViewBuilder
     private var directSignal: some View {
         if node.isDirectRF, node.directSnr != nil || node.directRssi != nil {
-            metric(systemImage: "antenna.radiowaves.left.and.right", title: "Direct RF") {
+            metric(systemImage: "antenna.radiowaves.left.and.right", title: "Signal") {
                 HStack(spacing: 5) {
                     if let snr = node.directSnr {
                         Text(String(format: "%.1f dB", snr))
@@ -617,6 +620,7 @@ private struct NodeTileView: View {
                     }
                 }
             }
+            .help(node.linkTooltip)
         }
     }
 
@@ -661,7 +665,7 @@ private struct NodeTileView: View {
                     Label(node.hardwareModel, systemImage: "cpu")
                 }
                 if !node.role.isEmpty {
-                    Label(node.role, systemImage: "person.badge.shield.checkmark")
+                    Label(node.roleLabel, systemImage: "person.badge.shield.checkmark")
                 }
                 if !node.note.isEmpty {
                     Label(node.note, systemImage: "note.text")

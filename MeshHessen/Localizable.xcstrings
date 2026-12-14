@@ -25496,6 +25496,156 @@
           }
         }
       }
+    },
+    "%lld direct RF node(s) in 48 hours" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld direkte Funk-Node(s) in 48 Stunden"
+          }
+        }
+      }
+    },
+    "Heard directly %@ (SNR %@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direkt gehört %@ (SNR %@)"
+          }
+        }
+      }
+    },
+    "Heard directly %@ (per the device's NodeDB)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direkt gehört %@ (laut Node-DB des Geräts)"
+          }
+        }
+      }
+    },
+    "Hears us directly %@ (SNR %@, from neighbor info/traceroute)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hört uns direkt %@ (SNR %@, per Nachbarinfo/Traceroute)"
+          }
+        }
+      }
+    },
+    "Heard over the radio %@ (%@ hops)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Über Funk gehört %@ (%@ Hops)"
+          }
+        }
+      }
+    },
+    "MQTT only – last radio contact %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur über MQTT – letzter Funkkontakt %@"
+          }
+        }
+      }
+    },
+    "MQTT only – no radio contact of our own" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur über MQTT – kein eigener Funkkontakt"
+          }
+        }
+      }
+    },
+    "No radio contact of our own known" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein eigener Funkkontakt bekannt"
+          }
+        }
+      }
+    },
+    "Last packet came via MQTT" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letztes Paket kam über MQTT"
+          }
+        }
+      }
+    },
+    "Hop count of the last packet unknown (does not count as direct)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hop-Zahl des letzten Pakets unbekannt (zählt nicht als direkt)"
+          }
+        }
+      }
+    },
+    "Radio contacts count for %lld hours" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funkkontakte zählen %lld Stunden lang"
+          }
+        }
+      }
+    },
+    "just now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gerade eben"
+          }
+        }
+      }
+    },
+    "%lld min ago" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vor %lld min"
+          }
+        }
+      }
+    },
+    "%lld h ago" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vor %lld h"
+          }
+        }
+      }
+    },
+    "%lld days ago" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vor %lld Tagen"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

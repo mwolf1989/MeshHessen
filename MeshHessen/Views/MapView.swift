@@ -68,8 +68,11 @@ struct MapView: View {
         return .init(latitude: value.latitude, longitude: value.longitude)
     }
 
+    /// Our direct receptions plus one entry per node that reports hearing us more
+    /// recently (both renderers keep only the newest entry per node).
     private var directContacts: [DirectNeighborContact] {
         coordinator.protocol_.directNeighborContacts + persistedDirectContacts
+            + NodeLinkEvidence.heardUsContacts(Array(appState.nodes.values))
     }
 
     private var displayedTraceroutes: [TracerouteResult] {
@@ -966,7 +969,7 @@ private struct NeighborLegend: View {
             case .age:
                 LinearGradient(colors: [.cyan, .purple], startPoint: .leading, endPoint: .trailing)
                     .frame(width: 120, height: 6)
-                Text("now             24 h")
+                Text("now             48 h")
                     .font(.caption2.monospacedDigit())
             case .nodeColor:
                 Text("Uses each node’s assigned color")
@@ -1381,7 +1384,7 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
 
         private func addNeighborLines(to map: MKMapView) {
             guard parent.showNeighbors, let ownCoordinate = parent.ownCoordinate else { return }
-            let cutoff = parent.showNeighborsPermanently ? Date.distantPast : Date().addingTimeInterval(-24 * 3600)
+            let cutoff = parent.showNeighborsPermanently ? Date.distantPast : Date().addingTimeInterval(-NodeLinkClass.memory)
             var latest: [UInt32: DirectNeighborContact] = [:]
             for contact in parent.directContacts where contact.timestamp >= cutoff {
                 if latest[contact.nodeId]?.timestamp ?? .distantPast < contact.timestamp {
@@ -1826,7 +1829,7 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
                     ? interpolate(.systemRed, .systemYellow, t * 2)
                     : interpolate(.systemYellow, .systemGreen, (t - 0.5) * 2)
             case .age:
-                let fraction = CGFloat(max(0, min(1, Date().timeIntervalSince(line.timestamp) / (24 * 3600))))
+                let fraction = CGFloat(max(0, min(1, Date().timeIntervalSince(line.timestamp) / NodeLinkClass.memory)))
                 return interpolate(.systemCyan, .systemPurple, fraction)
             }
         }

@@ -818,7 +818,10 @@ final class MeshtasticProtocolService {
 
     private func handleMeshPacket(_ packet: Meshtastic_MeshPacket) {
         let hopCount = Self.hopCount(hopStart: packet.hopStart, hopLimit: packet.hopLimit)
-        let isDirectRF = Self.isDirectRF(hopCount: hopCount, viaMqtt: packet.viaMqtt)
+        // Heard over OUR radio: not an MQTT copy and it carries an RSSI (a packet the
+        // firmware replays from its store has none). Direct = that with exactly 0 hops.
+        let heardOnRadio = Self.heardOnRadio(viaMqtt: packet.viaMqtt, rxRssi: packet.rxRssi)
+        let isDirectRF = heardOnRadio && Self.isDirectRF(hopCount: hopCount, viaMqtt: packet.viaMqtt)
         // The radio's receive time: a backlog replayed after connecting must not
         // land as one burst at the connect time.
         let heardAt = PacketTime.heardAt(rxTime: packet.rxTime, now: Date())
@@ -829,6 +832,8 @@ final class MeshtasticProtocolService {
             senderNode.hopsAway = hopCount
             senderNode.viaMqtt = packet.viaMqtt
             markHeard(senderNode, at: heardAt)
+            noteLinkEvidence(senderNode, heardOnRadio: heardOnRadio, viaMqtt: packet.viaMqtt,
+                             hopCount: hopCount, at: heardAt)
 
             if isDirectRF {
                 let timestamp = Int32(clamping: Int(heardAt.timeIntervalSince1970))
@@ -1012,6 +1017,42 @@ final class MeshtasticProtocolService {
 
     nonisolated static func isDirectRF(hopCount: Int?, viaMqtt: Bool) -> Bool {
         hopCount == 0 && !viaMqtt
+    }
+
+    /// A packet our own radio received: not via MQTT and with a measured RSSI.
+    nonisolated static func heardOnRadio(viaMqtt: Bool, rxRssi: Int32) -> Bool {
+        !viaMqtt && rxRssi != 0
+    }
+
+    /// Link memory takes the time the packet was HEARD and only moves forward: a
+    /// backlog packet from hours ago is not a contact "now" and must not pull a
+    /// fresher contact back (Windows `HandleMeshPacket`).
+    private func noteLinkEvidence(_ node: NodeInfo, heardOnRadio: Bool, viaMqtt: Bool, hopCount: Int?, at heardAt: Date) {
+        if viaMqtt, node.lastMqttAt.map({ $0 <= heardAt }) ?? true {
+            node.lastMqttAt = heardAt
+        }
+        if heardOnRadio, node.lastRfAt.map({ $0 <= heardAt }) ?? true {
+            node.lastRfAt = heardAt
+            node.lastRfHops = hopCount
+        }
+    }
+
+    /// `reporter` hears OUR node directly: its NeighborInfo lists us, or a traceroute
+    /// leg out of us carried a real SNR it measured. Accepted only for nodes we hear
+    /// over RF ourselves (any hop count) — a node that only reaches us via MQTT cannot
+    /// become a direct neighbour through a claim in a payload (Windows `NoteHeardUsDirect`).
+    private func noteHeardUsDirect(reporter: UInt32, snr: Float?, at heardAt: Date) {
+        guard reporter != 0, reporter != myNodeId, let node = appState?.node(forId: reporter) else { return }
+        let linkClass = NodeLinkClass.classify(node, now: Date())
+        guard linkClass == .rf || linkClass == .direct else { return }
+        // A backlog report must not pull a fresher one back.
+        if let known = node.heardUsDirectAt, known > heardAt { return }
+        node.heardUsDirectAt = heardAt
+        if let snr, snr != 0 { node.heardUsSnr = snr }
+        AppLogger.shared.log(
+            "[Links] \(nodeDisplayName(reporter)) reports hearing us directly (snr \(snr.map { String(format: "%.1f", $0) } ?? "?"))",
+            debug: SettingsService.shared.debugDevice
+        )
     }
 
     /// The radio's receive time of `packet` (see `PacketTime.heardAt`).
@@ -2708,6 +2749,10 @@ final class MeshtasticProtocolService {
                     source: .traceroute,
                     timestamp: heardTime
                 )
+                // The leg out of us was measured by its receiver: it hears us directly.
+                if link.neighbor == myNodeId {
+                    noteHeardUsDirect(reporter: link.observer, snr: link.snr, at: heardTime)
+                }
             }
         }
     }
@@ -3888,6 +3933,9 @@ final class MeshtasticProtocolService {
                 source: .neighborInfo,
                 timestamp: heardTime
             )
+            if myNodeId != 0, neighbor.nodeID == myNodeId {
+                noteHeardUsDirect(reporter: info.nodeID, snr: neighbor.snr, at: heardTime)
+            }
         }
 
         AppLogger.shared.log(
