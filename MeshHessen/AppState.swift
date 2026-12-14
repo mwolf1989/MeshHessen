@@ -86,6 +86,10 @@ final class AppState {
         freshDirectMessageIds[partner]?.contains(messageId) ?? false
     }
 
+    /// One-shot request to scroll to and highlight a message (jump to a quoted message in
+    /// another list); consumed by the chat view whose list holds it.
+    var messageJumpRequest: UUID?
+
     /// Unread count for the sidebar badge: nil when read, 0 when unread but the
     /// count is unknown (e.g. restored from storage).
     func dmUnreadBadgeCount(for nodeId: UInt32) -> Int? {

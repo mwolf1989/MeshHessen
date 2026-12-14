@@ -317,11 +317,116 @@ struct ReplyComposerBanner: View {
     }
 }
 
-/// A quoted message preview displayed inside a reply bubble.
+// MARK: - Jump to quote
+
+/// Where the message a reply quotes lives (Windows `ReplyQuote_Click`).
+enum QuoteJump {
+    enum Target: Equatable {
+        /// In the list the reply is shown in.
+        case sameList(UUID)
+        case channel(Int, UUID)
+        /// A channel message whose channel is unknown: only the "All Channels" feed shows it.
+        case allChannels(UUID)
+        case directMessage(UInt32, UUID)
+    }
+
+    /// Looks in `localMessages` first, then in every channel and conversation; nil when the
+    /// quoted message is not loaded.
+    @MainActor
+    static func resolve(replyTo packetId: UInt32, localMessages: [MessageItem], appState: AppState) -> Target? {
+        guard packetId != 0 else { return nil }
+        if let local = localMessages.first(where: { $0.packetId == packetId }) {
+            return .sameList(local.id)
+        }
+        if let channelMessage = appState.allMessages.first(where: { $0.packetId == packetId }) {
+            return channelMessage.hasKnownChannel
+                ? .channel(channelMessage.channelIndex, channelMessage.id)
+                : .allChannels(channelMessage.id)
+        }
+        for conversation in appState.dmConversations.values.sorted(by: { $0.id < $1.id }) {
+            if let message = conversation.messages.first(where: { $0.packetId == packetId }) {
+                return .directMessage(conversation.id, message.id)
+            }
+        }
+        return nil
+    }
+
+    /// How long a jumped-to message keeps its ring.
+    static let highlightDuration: Duration = .seconds(2)
+    /// How long the "not loaded" caption stays.
+    static let notFoundDuration: Duration = .seconds(4)
+}
+
+/// Per-list state of quote jumps: the message ringed after a jump and the "not loaded" caption.
+@MainActor
+@Observable
+final class QuoteJumpState {
+    private(set) var highlightedId: UUID?
+    private(set) var showsNotFound = false
+    @ObservationIgnored private var highlightTask: Task<Void, Never>?
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
+
+    /// Scrolls `id` to the middle of the list (after the list had a turn to update, e.g.
+    /// when a search was just cleared) and rings it for `QuoteJump.highlightDuration`.
+    func reveal(_ id: UUID, using proxy: ScrollViewProxy) {
+        highlightTask?.cancel()
+        highlightTask = Task { @MainActor [weak self] in
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled else { return }
+            withAnimation { proxy.scrollTo(id, anchor: .center) }
+            self?.highlightedId = id
+            try? await Task.sleep(for: QuoteJump.highlightDuration)
+            guard !Task.isCancelled else { return }
+            self?.highlightedId = nil
+        }
+    }
+
+    func showNotFound() {
+        noticeTask?.cancel()
+        withAnimation { showsNotFound = true }
+        noticeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: QuoteJump.notFoundDuration)
+            guard !Task.isCancelled else { return }
+            withAnimation { self?.showsNotFound = false }
+        }
+    }
+}
+
+/// Caption under a message list after a quote jump found nothing.
+struct QuoteNotFoundNotice: View {
+    var body: some View {
+        Text("The quoted message is not loaded. Load older messages and try again.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+            .transition(.opacity)
+    }
+}
+
+/// A quoted message preview displayed inside a reply bubble; tapping it jumps to the original.
 private struct ReplyContextView: View {
     let target: MessageItem?
+    var onTap: (() -> Void)?
 
     var body: some View {
+        if let onTap {
+            content
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onTap)
+                .onHover { inside in
+                    if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+                }
+                .help("Jump to the quoted message")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(named: Text("Jump to the quoted message"), onTap)
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         HStack(alignment: .top, spacing: 6) {
             Rectangle()
                 .fill(Color.accentColor.opacity(0.7))
@@ -362,6 +467,8 @@ struct MessageBubbleView: View {
     var onReply: (() -> Void)?
     var onReaction: ((String) -> Void)?
     var onRetry: (() -> Void)?
+    /// Tap on the quoted message: jump to the original.
+    var onQuoteTap: (() -> Void)?
 
     @State private var pendingURL: URL?
     @State private var showLinkConfirmation = false
@@ -435,7 +542,7 @@ struct MessageBubbleView: View {
             // Reply context and message body share one bubble.
             VStack(alignment: .leading, spacing: 5) {
                 if message.replyToPacketId != nil {
-                    ReplyContextView(target: replyTarget)
+                    ReplyContextView(target: replyTarget, onTap: onQuoteTap)
                 }
 
                 HStack(spacing: 4) {

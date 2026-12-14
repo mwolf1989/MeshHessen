@@ -433,6 +433,35 @@ final class AppCoordinator {
         }
     }
 
+    /// Opens the channel or conversation holding a quoted message and asks its list to
+    /// scroll there. A request no list picks up expires after a few seconds.
+    func showQuotedMessage(_ target: QuoteJump.Target, openWindow: OpenWindowAction) {
+        let messageId: UUID
+        switch target {
+        case .sameList:
+            return
+        case .channel(let index, let id):
+            messageId = id
+            appState.messageJumpRequest = id
+            appState.selectedTab = .messages
+            appState.selectedChannelIndex = index
+            appState.messagesSidebarRequest = .channel(index)
+        case .allChannels(let id):
+            messageId = id
+            appState.messageJumpRequest = id
+            appState.selectedTab = .messages
+            appState.messagesSidebarRequest = .allChannels
+        case .directMessage(let partner, let id):
+            messageId = id
+            appState.messageJumpRequest = id
+            openDirectMessage(nodeId: partner, openWindow: openWindow)
+        }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if self?.appState.messageJumpRequest == messageId { self?.appState.messageJumpRequest = nil }
+        }
+    }
+
     // MARK: - Send messages
 
     func sendMessage(_ text: String, toChannelIndex: Int = 0, replyToPacketId: UInt32? = nil) async {

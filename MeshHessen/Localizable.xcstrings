@@ -26256,6 +26256,26 @@
           }
         }
       }
+    },
+    "Jump to the quoted message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zur zitierten Nachricht springen"
+          }
+        }
+      }
+    },
+    "The quoted message is not loaded. Load older messages and try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die zitierte Nachricht ist nicht geladen. Lade ältere Nachrichten und versuche es erneut."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

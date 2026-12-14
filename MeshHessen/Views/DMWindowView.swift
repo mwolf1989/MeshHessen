@@ -116,6 +116,8 @@ struct DMConversationView: View {
     @State private var kioskState = KioskState.shared
     @State private var replyingTo: MessageItem?
     @State private var mentions = MentionAutocompleteModel()
+    @State private var quoteJump = QuoteJumpState()
+    @Environment(\.openWindow) private var openWindow
     @FocusState private var inputFocused: Bool
 
     private var partnerName: String {
@@ -176,12 +178,16 @@ struct DMConversationView: View {
                                 message: msg,
                                 isMine: msg.fromId == appState.myNodeInfo?.nodeId,
                                 replyTarget: replyTarget(for: msg),
-                                isHighlighted: appState.isFreshDirectMessage(msg.id, partner: conversation.id),
+                                isHighlighted: quoteJump.highlightedId == msg.id
+                                    || appState.isFreshDirectMessage(msg.id, partner: conversation.id),
                                 onReply: msg.routablePacketId == nil ? nil : {
                                     beginReply(to: msg)
                                 },
                                 onReaction: reactionHandler(for: msg),
-                                onRetry: retryHandler(for: msg)
+                                onRetry: retryHandler(for: msg),
+                                onQuoteTap: msg.replyToPacketId == nil ? nil : {
+                                    jumpToQuote(of: msg, using: proxy)
+                                }
                             )
                             .id(msg.id)
                         }
@@ -196,6 +202,12 @@ struct DMConversationView: View {
                         withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
                     }
                 }
+                .onAppear { consumeJumpRequest(using: proxy) }
+                .onChange(of: appState.messageJumpRequest) { _, _ in consumeJumpRequest(using: proxy) }
+            }
+
+            if quoteJump.showsNotFound {
+                QuoteNotFoundNotice()
             }
 
             Divider()
@@ -378,6 +390,33 @@ struct DMConversationView: View {
     private func replyTarget(for message: MessageItem) -> MessageItem? {
         guard let targetPacketId = message.replyToPacketId else { return nil }
         return conversation.messages.first { $0.packetId == targetPacketId }
+    }
+
+    // MARK: - Jump to quote
+
+    private func jumpToQuote(of message: MessageItem, using proxy: ScrollViewProxy) {
+        guard let replyTo = message.replyToPacketId else { return }
+        guard let target = QuoteJump.resolve(
+            replyTo: replyTo,
+            localMessages: conversation.messages,
+            appState: appState
+        ) else {
+            quoteJump.showNotFound()
+            return
+        }
+        if case .sameList(let id) = target {
+            quoteJump.reveal(id, using: proxy)
+        } else {
+            coordinator.showQuotedMessage(target, openWindow: openWindow)
+        }
+    }
+
+    private func consumeJumpRequest(using proxy: ScrollViewProxy) {
+        guard let id = appState.messageJumpRequest,
+              conversation.messages.contains(where: { $0.id == id })
+        else { return }
+        appState.messageJumpRequest = nil
+        quoteJump.reveal(id, using: proxy)
     }
 
     private func reactionHandler(for message: MessageItem) -> ((String) -> Void)? {
