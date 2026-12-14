@@ -338,9 +338,11 @@ nonisolated struct Meshtastic_ModuleConfig: Sendable {
 
     ///
     /// Whether to send encrypted or decrypted packets to MQTT.
-    /// This parameter is only honoured if you also set server
-    /// (the default official mqtt.meshtastic.org server can handle encrypted packets)
-    /// Decrypted packets may be useful for external systems that want to consume meshtastic packets
+    /// When false, packets on channels with uplink enabled are published decrypted, and decrypted packets
+    /// from the broker are accepted on channels with downlink enabled without channel authentication,
+    /// including on AES-CCM channels. This trusts the broker, and anyone who can publish to it, as much
+    /// as the channel's own members.
+    /// Decrypted packets may be useful for external systems that want to consume meshtastic packets.
     var encryptionEnabled: Bool = false
 
     ///
@@ -1131,7 +1133,8 @@ nonisolated struct Meshtastic_ModuleConfig: Sendable {
     var enabled: Bool = false
 
     ///
-    /// Send out range test messages from this node
+    /// Sender interval. How long to wait between sending sequential test packets.
+    /// 0 is default which disables sending messages.
     var sender: UInt32 = 0
 
     ///

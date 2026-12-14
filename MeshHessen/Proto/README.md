@@ -2,7 +2,8 @@
 
 The `.proto` files in `meshtastic/` come from the upstream repository
 <https://github.com/meshtastic/protobufs> at commit
-`ffd5ad428da6db4a7ddfe62e06548718cc2603e0` (v2.8.2, the same pin the Windows client uses).
+`baf8ce972e8d13d7ff39aa0549e2b7c86b1b4f48` (2.8.4 nightly, the pin of the Windows client's `protobufs`
+submodule).
 
 Only the files the Swift code needs are copied, plus whatever they import
 (currently `field_metadata.proto`, which `atak`, `config`, `mesh` and `module_config` import).

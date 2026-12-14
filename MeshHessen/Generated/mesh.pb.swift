@@ -663,6 +663,18 @@ nonisolated enum Meshtastic_HardwareModel: SwiftProtobuf.Enum, Swift.CaseIterabl
   case heltecMeshPocketV2 // = 152
 
   ///
+  /// Meshnology W15
+  case meshnologyW15 // = 153
+
+  ///
+  /// M5Stack SolarNode
+  case m5StackSolarNode // = 154
+
+  ///
+  /// A virtual node: a phone or desktop app acting as a mesh node of its own, with no radio hardware of its own
+  case virtualNode // = 254
+
+  ///
   /// ------------------------------------------------------------------------------------------------------------------------------------------
   /// Reserved ID For developing private Ports. These will show up in live traffic sparsely, so we can use a high number. Keep it within 8 bits.
   /// ------------------------------------------------------------------------------------------------------------------------------------------
@@ -828,6 +840,9 @@ nonisolated enum Meshtastic_HardwareModel: SwiftProtobuf.Enum, Swift.CaseIterabl
     case 150: self = .thinknodeMx
     case 151: self = .nodara
     case 152: self = .heltecMeshPocketV2
+    case 153: self = .meshnologyW15
+    case 154: self = .m5StackSolarNode
+    case 254: self = .virtualNode
     case 255: self = .privateHw
     default: self = .UNRECOGNIZED(rawValue)
     }
@@ -988,6 +1003,9 @@ nonisolated enum Meshtastic_HardwareModel: SwiftProtobuf.Enum, Swift.CaseIterabl
     case .thinknodeMx: return 150
     case .nodara: return 151
     case .heltecMeshPocketV2: return 152
+    case .meshnologyW15: return 153
+    case .m5StackSolarNode: return 154
+    case .virtualNode: return 254
     case .privateHw: return 255
     case .UNRECOGNIZED(let i): return i
     }
@@ -1148,6 +1166,9 @@ nonisolated enum Meshtastic_HardwareModel: SwiftProtobuf.Enum, Swift.CaseIterabl
     .thinknodeMx,
     .nodara,
     .heltecMeshPocketV2,
+    .meshnologyW15,
+    .m5StackSolarNode,
+    .virtualNode,
     .privateHw,
   ]
 
@@ -2362,6 +2383,10 @@ nonisolated struct Meshtastic_Data: Sendable {
 
   ///
   /// Bitfield for extra flags. First use is to indicate that user approves the packet being uploaded to MQTT.
+  /// Bit 0 (LSB): ok_to_mqtt.
+  /// Bit 1: mirrors want_response.
+  /// Bit 2: is_automation, the packet was sent by automation (a bot or scripted tool) rather than typed
+  /// by a person. Set per packet by the client; self-reported, so treat it as advisory.
   var bitfield: UInt32 {
     get {_bitfield ?? 0}
     set {_bitfield = newValue}
@@ -2699,100 +2724,153 @@ nonisolated struct Meshtastic_BoundingBox: Sendable {
 
 ///
 /// Waypoint message, used to share arbitrary locations across the mesh
-nonisolated struct Meshtastic_Waypoint: Sendable {
+nonisolated struct Meshtastic_Waypoint: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   ///
   /// Id of the waypoint
-  var id: UInt32 = 0
+  var id: UInt32 {
+    get {_storage._id}
+    set {_uniqueStorage()._id = newValue}
+  }
 
   ///
   /// latitude_i
   var latitudeI: Int32 {
-    get {_latitudeI ?? 0}
-    set {_latitudeI = newValue}
+    get {_storage._latitudeI ?? 0}
+    set {_uniqueStorage()._latitudeI = newValue}
   }
   /// Returns true if `latitudeI` has been explicitly set.
-  var hasLatitudeI: Bool {self._latitudeI != nil}
+  var hasLatitudeI: Bool {_storage._latitudeI != nil}
   /// Clears the value of `latitudeI`. Subsequent reads from it will return its default value.
-  mutating func clearLatitudeI() {self._latitudeI = nil}
+  mutating func clearLatitudeI() {_uniqueStorage()._latitudeI = nil}
 
   ///
   /// longitude_i
   var longitudeI: Int32 {
-    get {_longitudeI ?? 0}
-    set {_longitudeI = newValue}
+    get {_storage._longitudeI ?? 0}
+    set {_uniqueStorage()._longitudeI = newValue}
   }
   /// Returns true if `longitudeI` has been explicitly set.
-  var hasLongitudeI: Bool {self._longitudeI != nil}
+  var hasLongitudeI: Bool {_storage._longitudeI != nil}
   /// Clears the value of `longitudeI`. Subsequent reads from it will return its default value.
-  mutating func clearLongitudeI() {self._longitudeI = nil}
+  mutating func clearLongitudeI() {_uniqueStorage()._longitudeI = nil}
 
   ///
   /// Time the waypoint is to expire (epoch)
-  var expire: UInt32 = 0
+  var expire: UInt32 {
+    get {_storage._expire}
+    set {_uniqueStorage()._expire = newValue}
+  }
 
   ///
   /// If greater than zero, treat the value as a nodenum only allowing them to update the waypoint.
   /// If zero, the waypoint is open to be edited by any member of the mesh.
-  var lockedTo: UInt32 = 0
+  var lockedTo: UInt32 {
+    get {_storage._lockedTo}
+    set {_uniqueStorage()._lockedTo = newValue}
+  }
 
   ///
   /// Name of the waypoint - max 30 chars
-  var name: String = String()
+  var name: String {
+    get {_storage._name}
+    set {_uniqueStorage()._name = newValue}
+  }
 
   ///
   /// Description of the waypoint - max 100 chars
-  var description_p: String = String()
+  var description_p: String {
+    get {_storage._description_p}
+    set {_uniqueStorage()._description_p = newValue}
+  }
 
   ///
   /// Designator icon for the waypoint in the form of a unicode emoji
-  var icon: UInt32 = 0
+  var icon: UInt32 {
+    get {_storage._icon}
+    set {_uniqueStorage()._icon = newValue}
+  }
 
   ///
   /// If greater than zero, defines a circular geofence centred on this waypoint's
   /// location (latitude_i / longitude_i) with this radius in meters.
   /// Zero means the waypoint has no circular geofence.
-  var geofenceRadius: UInt32 = 0
+  var geofenceRadius: UInt32 {
+    get {_storage._geofenceRadius}
+    set {_uniqueStorage()._geofenceRadius = newValue}
+  }
 
   ///
   /// Optional rectangular geofence region for this waypoint.
   /// May be used instead of, or in addition to, geofence_radius.
   var boundingBox: Meshtastic_BoundingBox {
-    get {_boundingBox ?? Meshtastic_BoundingBox()}
-    set {_boundingBox = newValue}
+    get {_storage._boundingBox ?? Meshtastic_BoundingBox()}
+    set {_uniqueStorage()._boundingBox = newValue}
   }
   /// Returns true if `boundingBox` has been explicitly set.
-  var hasBoundingBox: Bool {self._boundingBox != nil}
+  var hasBoundingBox: Bool {_storage._boundingBox != nil}
   /// Clears the value of `boundingBox`. Subsequent reads from it will return its default value.
-  mutating func clearBoundingBox() {self._boundingBox = nil}
+  mutating func clearBoundingBox() {_uniqueStorage()._boundingBox = nil}
 
   ///
   /// If true, a notification should be raised when a tracked node enters this
   /// waypoint's geofence (the circular radius and/or the bounding box).
-  var notifyOnEnter: Bool = false
+  var notifyOnEnter: Bool {
+    get {_storage._notifyOnEnter}
+    set {_uniqueStorage()._notifyOnEnter = newValue}
+  }
 
   ///
   /// If true, a notification should be raised when a tracked node exits this
   /// waypoint's geofence (the circular radius and/or the bounding box).
-  var notifyOnExit: Bool = false
+  var notifyOnExit: Bool {
+    get {_storage._notifyOnExit}
+    set {_uniqueStorage()._notifyOnExit = newValue}
+  }
 
   ///
   /// If true, only raise geofence enter/exit notifications for nodes that are
   /// marked as favorites on the receiving device. Applies to both notify_on_enter
   /// and notify_on_exit. Favorite status is resolved locally per receiver, so the
   /// same waypoint alerts each node only for its own favorites.
-  var notifyFavoritesOnly: Bool = false
+  var notifyFavoritesOnly: Bool {
+    get {_storage._notifyFavoritesOnly}
+    set {_uniqueStorage()._notifyFavoritesOnly = newValue}
+  }
+
+  ///
+  /// If true, this waypoint is never transmitted to the mesh. It is held only by the
+  /// device that authored it, so it can mark a place without telling anyone where that
+  /// place is. Receivers clear this flag on ingest, so a waypoint arriving over the mesh
+  /// can never present itself as local.
+  var localOnly: Bool {
+    get {_storage._localOnly}
+    set {_uniqueStorage()._localOnly = newValue}
+  }
+
+  ///
+  /// Bits of precision to apply to this device's OWN position while it is inside this
+  /// waypoint's geofence, overriding the configured precision whenever it is coarser.
+  /// Zero withholds our position entirely. Unset leaves precision alone.
+  /// Honoured only on a local_only waypoint authored on this device: a waypoint from the
+  /// mesh must never be able to change what another node shares about itself.
+  var insidePositionPrecision: UInt32 {
+    get {_storage._insidePositionPrecision ?? 0}
+    set {_uniqueStorage()._insidePositionPrecision = newValue}
+  }
+  /// Returns true if `insidePositionPrecision` has been explicitly set.
+  var hasInsidePositionPrecision: Bool {_storage._insidePositionPrecision != nil}
+  /// Clears the value of `insidePositionPrecision`. Subsequent reads from it will return its default value.
+  mutating func clearInsidePositionPrecision() {_uniqueStorage()._insidePositionPrecision = nil}
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
 
-  fileprivate var _latitudeI: Int32? = nil
-  fileprivate var _longitudeI: Int32? = nil
-  fileprivate var _boundingBox: Meshtastic_BoundingBox? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 ///
@@ -4611,6 +4689,10 @@ nonisolated struct Meshtastic_ClientNotification: Sendable {
   /// The message body of the notification
   var message: String = String()
 
+  ///
+  /// Which firmware message this notification carries. UNSET when not known.
+  var type: Meshtastic_ClientNotification.NotificationType = .unset
+
   var payloadVariant: Meshtastic_ClientNotification.OneOf_PayloadVariant? = nil
 
   var keyVerificationNumberInform: Meshtastic_KeyVerificationNumberInform {
@@ -4661,6 +4743,386 @@ nonisolated struct Meshtastic_ClientNotification: Sendable {
     case keyVerificationFinal(Meshtastic_KeyVerificationFinal)
     case duplicatedPublicKey(Meshtastic_DuplicatedPublicKey)
     case lowEntropyKey(Meshtastic_LowEntropyKey)
+
+  }
+
+  ///
+  /// Identifies which firmware message a notification carries, so clients can
+  /// localize or act on it without parsing the message text.
+  nonisolated enum NotificationType: SwiftProtobuf.Enum, Swift.CaseIterable {
+    typealias RawValue = Int
+
+    ///
+    /// Not set. Older firmware, or a message without its own type.
+    case unset // = 0
+
+    ///
+    /// Position packet rejected: location sharing is disabled on this channel.
+    case positionSharingDisabled // = 1
+
+    ///
+    /// Traceroute rejected: only one may be sent every 30 seconds.
+    case tracerouteRateLimited // = 2
+
+    ///
+    /// Traceroute rejected: multi-hop traceroute to the broadcast address is not allowed.
+    case tracerouteBroadcastRejected // = 3
+
+    ///
+    /// Send aborted: the duty cycle limit is exceeded. The message gives the minutes until sending resumes.
+    case dutyCycleLimitExceeded // = 4
+
+    ///
+    /// Power-saving tracker sent its position and is about to sleep for the broadcast interval.
+    case positionSentSleeping // = 5
+
+    ///
+    /// Power-saving sensor sent its telemetry and is about to sleep for the update interval.
+    case telemetrySentSleeping // = 6
+
+    ///
+    /// Incoming key verification: display the security number. Carries key_verification_number_inform.
+    case keyVerificationNumberInform // = 7
+
+    ///
+    /// Outgoing key verification: enter the security number shown on the remote node. Carries key_verification_number_request.
+    case keyVerificationNumberRequest // = 8
+
+    ///
+    /// Final confirmation of an incoming key verification. Carries key_verification_final.
+    case keyVerificationFinalIncoming // = 9
+
+    ///
+    /// Final confirmation of an outgoing key verification. Carries key_verification_final.
+    case keyVerificationFinalOutgoing // = 10
+
+    ///
+    /// Key verification is unavailable in licensed (ham) mode.
+    case keyVerificationLicensedUnavailable // = 11
+
+    ///
+    /// A remote node advertised this node's public key; the key may be compromised.
+    case duplicatedPublicKey // = 12
+
+    ///
+    /// Compromised (low-entropy) keys were detected at boot and regenerated.
+    case lowEntropyKeyRegenerated // = 13
+
+    ///
+    /// A restored key is a known low-entropy key; a new key was generated and the node number changed.
+    case lowEntropyKeyRestoreRejected // = 14
+
+    ///
+    /// Licensed mode activated: the admin channel and encryption were removed from all channels.
+    case licensedModeActivated // = 15
+
+    ///
+    /// Licensed signing needs an identity key; the node identity will change after key generation.
+    case licensedIdentityWillChange // = 16
+
+    ///
+    /// Licensed signing generated a new identity key; the node identity changed.
+    case licensedIdentityChanged // = 17
+
+    ///
+    /// Favorite or ignore refused: the protected-node limit is reached.
+    case protectedNodeLimitReached // = 18
+
+    ///
+    /// Rebroadcast mode NONE is not allowed for a router role; it was set to ALL.
+    case routerRebroadcastNoneRejected // = 19
+
+    ///
+    /// The packet signature policy is unavailable on this firmware build; it was set to COMPATIBLE.
+    case packetSignaturePolicyUnavailable // = 20
+
+    ///
+    /// Managed mode needs at least one admin public key; it was left disabled.
+    case managedModeRequiresAdminKey // = 21
+
+    ///
+    /// Precise position is not allowed on a public channel; precision was reduced.
+    case publicChannelPositionPrecisionReduced // = 22
+
+    ///
+    /// A channel has a blank PSK (no encryption) instead of the default key.
+    case channelBlankPsk // = 23
+
+    ///
+    /// A channel name looks like a mistyped modem preset name; the user should type it exactly.
+    case channelNamePresetMistype // = 24
+
+    ///
+    /// A channel name looks like a mistyped modem preset name; clearing it lets the preset name apply automatically.
+    case channelNamePresetMistypeClearName // = 42
+
+    ///
+    /// A channel resolves to or matches a modem preset but uses a non-default key.
+    case channelPresetNonDefaultKey // = 25
+
+    ///
+    /// After a modem preset change, a channel name still matches the old preset.
+    case channelNameMatchesOldPreset // = 26
+
+    ///
+    /// After a modem preset change, a channel name matches the new preset but won't auto-resolve.
+    case channelNameWontAutoResolve // = 27
+
+    ///
+    /// Name issues on one or more channels (several warnings combined).
+    case channelNameIssues // = 28
+
+    ///
+    /// PSK issues on one or more channels (several warnings combined).
+    case channelPskIssues // = 29
+
+    ///
+    /// Name and PSK issues on one or more channels (several warnings combined).
+    case channelNameAndPskIssues // = 30
+
+    ///
+    /// LoRa region code is not recognized.
+    case loraRegionUnrecognized // = 31
+
+    ///
+    /// LoRa region requires licensed mode.
+    case loraRegionRequiresLicense // = 32
+
+    ///
+    /// LoRa region needs a band (2.4 GHz or sub-GHz) this radio does not support.
+    case loraRegionUnsupportedByRadio // = 33
+
+    ///
+    /// The selected modem preset moved the node to a sibling region.
+    case loraPresetRegionSwap // = 34
+
+    ///
+    /// Modem preset is invalid for the region; the region default may have been applied.
+    case loraPresetInvalidForRegion // = 35
+
+    ///
+    /// Requested bandwidth is wider than the region's span; the region default may have been applied.
+    case loraBandwidthExceedsRegion // = 36
+
+    ///
+    /// Channel number is out of range for the region; a valid slot may have been applied.
+    case loraChannelNumInvalid // = 37
+
+    ///
+    /// Serial config rejected: overriding the console serial port needs an output-only mode (NMEA, CalTopo or MS Config).
+    case serialConsoleOverrideInvalid // = 38
+
+    ///
+    /// MQTT server could not be reached; the settings were saved anyway.
+    case mqttServerUnreachable // = 39
+
+    ///
+    /// MQTT config rejected: proxy_to_client_enabled is required on a node without a network.
+    case mqttProxyToClientRequired // = 40
+
+    ///
+    /// MQTT config rejected: the default server address must not have a port specified.
+    case mqttDefaultServerPortInvalid // = 41
+
+    ///
+    /// OTA refused: the provided ota_hash is invalid.
+    case otaInvalidHash // = 43
+
+    ///
+    /// OTA refused: no OTA loader partition was found.
+    case otaLoaderPartitionMissing // = 44
+
+    ///
+    /// OTA refused: the OTA loader partition does not hold a valid loader.
+    case otaLoaderInvalid // = 45
+
+    ///
+    /// OTA refused: the OTA loader does not support the requested mode (BLE or WiFi).
+    case otaModeUnsupported // = 46
+
+    ///
+    /// OTA accepted: rebooting into the OTA loader for the requested mode.
+    case otaRebooting // = 47
+
+    ///
+    /// OTA refused: switching to the OTA partition failed.
+    case otaPartitionSwitchFailed // = 48
+
+    ///
+    /// A NodeInfo update without a valid signature tried to change a known node's name or role,
+    /// and packet_signature_policy (Balanced or Strict) refused it. The stored identity is kept.
+    case unsignedIdentityUpdateIgnored // = 49
+    case UNRECOGNIZED(Int)
+
+    init() {
+      self = .unset
+    }
+
+    init?(rawValue: Int) {
+      switch rawValue {
+      case 0: self = .unset
+      case 1: self = .positionSharingDisabled
+      case 2: self = .tracerouteRateLimited
+      case 3: self = .tracerouteBroadcastRejected
+      case 4: self = .dutyCycleLimitExceeded
+      case 5: self = .positionSentSleeping
+      case 6: self = .telemetrySentSleeping
+      case 7: self = .keyVerificationNumberInform
+      case 8: self = .keyVerificationNumberRequest
+      case 9: self = .keyVerificationFinalIncoming
+      case 10: self = .keyVerificationFinalOutgoing
+      case 11: self = .keyVerificationLicensedUnavailable
+      case 12: self = .duplicatedPublicKey
+      case 13: self = .lowEntropyKeyRegenerated
+      case 14: self = .lowEntropyKeyRestoreRejected
+      case 15: self = .licensedModeActivated
+      case 16: self = .licensedIdentityWillChange
+      case 17: self = .licensedIdentityChanged
+      case 18: self = .protectedNodeLimitReached
+      case 19: self = .routerRebroadcastNoneRejected
+      case 20: self = .packetSignaturePolicyUnavailable
+      case 21: self = .managedModeRequiresAdminKey
+      case 22: self = .publicChannelPositionPrecisionReduced
+      case 23: self = .channelBlankPsk
+      case 24: self = .channelNamePresetMistype
+      case 25: self = .channelPresetNonDefaultKey
+      case 26: self = .channelNameMatchesOldPreset
+      case 27: self = .channelNameWontAutoResolve
+      case 28: self = .channelNameIssues
+      case 29: self = .channelPskIssues
+      case 30: self = .channelNameAndPskIssues
+      case 31: self = .loraRegionUnrecognized
+      case 32: self = .loraRegionRequiresLicense
+      case 33: self = .loraRegionUnsupportedByRadio
+      case 34: self = .loraPresetRegionSwap
+      case 35: self = .loraPresetInvalidForRegion
+      case 36: self = .loraBandwidthExceedsRegion
+      case 37: self = .loraChannelNumInvalid
+      case 38: self = .serialConsoleOverrideInvalid
+      case 39: self = .mqttServerUnreachable
+      case 40: self = .mqttProxyToClientRequired
+      case 41: self = .mqttDefaultServerPortInvalid
+      case 42: self = .channelNamePresetMistypeClearName
+      case 43: self = .otaInvalidHash
+      case 44: self = .otaLoaderPartitionMissing
+      case 45: self = .otaLoaderInvalid
+      case 46: self = .otaModeUnsupported
+      case 47: self = .otaRebooting
+      case 48: self = .otaPartitionSwitchFailed
+      case 49: self = .unsignedIdentityUpdateIgnored
+      default: self = .UNRECOGNIZED(rawValue)
+      }
+    }
+
+    var rawValue: Int {
+      switch self {
+      case .unset: return 0
+      case .positionSharingDisabled: return 1
+      case .tracerouteRateLimited: return 2
+      case .tracerouteBroadcastRejected: return 3
+      case .dutyCycleLimitExceeded: return 4
+      case .positionSentSleeping: return 5
+      case .telemetrySentSleeping: return 6
+      case .keyVerificationNumberInform: return 7
+      case .keyVerificationNumberRequest: return 8
+      case .keyVerificationFinalIncoming: return 9
+      case .keyVerificationFinalOutgoing: return 10
+      case .keyVerificationLicensedUnavailable: return 11
+      case .duplicatedPublicKey: return 12
+      case .lowEntropyKeyRegenerated: return 13
+      case .lowEntropyKeyRestoreRejected: return 14
+      case .licensedModeActivated: return 15
+      case .licensedIdentityWillChange: return 16
+      case .licensedIdentityChanged: return 17
+      case .protectedNodeLimitReached: return 18
+      case .routerRebroadcastNoneRejected: return 19
+      case .packetSignaturePolicyUnavailable: return 20
+      case .managedModeRequiresAdminKey: return 21
+      case .publicChannelPositionPrecisionReduced: return 22
+      case .channelBlankPsk: return 23
+      case .channelNamePresetMistype: return 24
+      case .channelPresetNonDefaultKey: return 25
+      case .channelNameMatchesOldPreset: return 26
+      case .channelNameWontAutoResolve: return 27
+      case .channelNameIssues: return 28
+      case .channelPskIssues: return 29
+      case .channelNameAndPskIssues: return 30
+      case .loraRegionUnrecognized: return 31
+      case .loraRegionRequiresLicense: return 32
+      case .loraRegionUnsupportedByRadio: return 33
+      case .loraPresetRegionSwap: return 34
+      case .loraPresetInvalidForRegion: return 35
+      case .loraBandwidthExceedsRegion: return 36
+      case .loraChannelNumInvalid: return 37
+      case .serialConsoleOverrideInvalid: return 38
+      case .mqttServerUnreachable: return 39
+      case .mqttProxyToClientRequired: return 40
+      case .mqttDefaultServerPortInvalid: return 41
+      case .channelNamePresetMistypeClearName: return 42
+      case .otaInvalidHash: return 43
+      case .otaLoaderPartitionMissing: return 44
+      case .otaLoaderInvalid: return 45
+      case .otaModeUnsupported: return 46
+      case .otaRebooting: return 47
+      case .otaPartitionSwitchFailed: return 48
+      case .unsignedIdentityUpdateIgnored: return 49
+      case .UNRECOGNIZED(let i): return i
+      }
+    }
+
+    // The compiler won't synthesize support with the UNRECOGNIZED case.
+    static let allCases: [Meshtastic_ClientNotification.NotificationType] = [
+      .unset,
+      .positionSharingDisabled,
+      .tracerouteRateLimited,
+      .tracerouteBroadcastRejected,
+      .dutyCycleLimitExceeded,
+      .positionSentSleeping,
+      .telemetrySentSleeping,
+      .keyVerificationNumberInform,
+      .keyVerificationNumberRequest,
+      .keyVerificationFinalIncoming,
+      .keyVerificationFinalOutgoing,
+      .keyVerificationLicensedUnavailable,
+      .duplicatedPublicKey,
+      .lowEntropyKeyRegenerated,
+      .lowEntropyKeyRestoreRejected,
+      .licensedModeActivated,
+      .licensedIdentityWillChange,
+      .licensedIdentityChanged,
+      .protectedNodeLimitReached,
+      .routerRebroadcastNoneRejected,
+      .packetSignaturePolicyUnavailable,
+      .managedModeRequiresAdminKey,
+      .publicChannelPositionPrecisionReduced,
+      .channelBlankPsk,
+      .channelNamePresetMistype,
+      .channelNamePresetMistypeClearName,
+      .channelPresetNonDefaultKey,
+      .channelNameMatchesOldPreset,
+      .channelNameWontAutoResolve,
+      .channelNameIssues,
+      .channelPskIssues,
+      .channelNameAndPskIssues,
+      .loraRegionUnrecognized,
+      .loraRegionRequiresLicense,
+      .loraRegionUnsupportedByRadio,
+      .loraPresetRegionSwap,
+      .loraPresetInvalidForRegion,
+      .loraBandwidthExceedsRegion,
+      .loraChannelNumInvalid,
+      .serialConsoleOverrideInvalid,
+      .mqttServerUnreachable,
+      .mqttProxyToClientRequired,
+      .mqttDefaultServerPortInvalid,
+      .otaInvalidHash,
+      .otaLoaderPartitionMissing,
+      .otaLoaderInvalid,
+      .otaModeUnsupported,
+      .otaRebooting,
+      .otaPartitionSwitchFailed,
+      .unsignedIdentityUpdateIgnored,
+    ]
 
   }
 
@@ -5064,6 +5526,29 @@ nonisolated struct Meshtastic_DeviceMetadata: @unchecked Sendable {
   /// Clears the value of `display`. Subsequent reads from it will return its default value.
   mutating func clearDisplay() {_uniqueStorage()._display = nil}
 
+  ///
+  /// The address this node's BLE radio advertises and accepts connections on, as
+  /// colon-separated uppercase hex, most significant byte first ("AA:BB:CC:DD:EE:FF").
+  /// Read from the BLE stack, so it is the address phones and other centrals see.
+  /// It can differ from User.macaddr: on ESP32, Bluetooth uses its own MAC derived
+  /// from the base MAC. Reported while Bluetooth is disabled in config whenever the
+  /// hardware address is known. Empty when the device has no BLE radio or the
+  /// address cannot be determined.
+  var bleAddress: String {
+    get {_storage._bleAddress}
+    set {_uniqueStorage()._bleAddress = newValue}
+  }
+
+  ///
+  /// nRF52 bootloader version, packed as major << 16 | minor << 8 | patch, as the
+  /// bootloader hands it to the application at boot. Meshtastic nRF52 Bootloader
+  /// releases before 2.6.0 report 0.9.2, the same as stock Adafruit 0.9.2. 0 means
+  /// not reported: a non-nRF52 device, or firmware that predates this field.
+  var bootloaderVersion: UInt32 {
+    get {_storage._bootloaderVersion}
+    set {_uniqueStorage()._bootloaderVersion = newValue}
+  }
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -5411,7 +5896,7 @@ nonisolated struct Meshtastic_ChunkedPayloadResponse: Sendable {
 fileprivate nonisolated let _protobuf_package = "meshtastic"
 
 nonisolated extension Meshtastic_HardwareModel: SwiftProtobuf._ProtoNameProviding {
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNSET\0\u{1}TLORA_V2\0\u{1}TLORA_V1\0\u{1}TLORA_V2_1_1P6\0\u{1}TBEAM\0\u{1}HELTEC_V2_0\0\u{1}TBEAM_V0P7\0\u{1}T_ECHO\0\u{1}TLORA_V1_1P3\0\u{1}RAK4631\0\u{1}HELTEC_V2_1\0\u{1}HELTEC_V1\0\u{1}LILYGO_TBEAM_S3_CORE\0\u{1}RAK11200\0\u{1}NANO_G1\0\u{1}TLORA_V2_1_1P8\0\u{1}TLORA_T3_S3\0\u{1}NANO_G1_EXPLORER\0\u{1}NANO_G2_ULTRA\0\u{1}LORA_TYPE\0\u{1}WIPHONE\0\u{1}WIO_WM1110\0\u{1}RAK2560\0\u{1}HELTEC_HRU_3601\0\u{1}HELTEC_WIRELESS_BRIDGE\0\u{1}STATION_G1\0\u{1}RAK11310\0\u{1}MAKERFABS_TRACKER\0\u{1}MAKERFABS_RESERVED\0\u{1}CANARYONE\0\u{1}RP2040_LORA\0\u{1}STATION_G2\0\u{1}LORA_RELAY_V1\0\u{1}T_ECHO_PLUS\0\u{1}PPR\0\u{1}GENIEBLOCKS\0\u{1}NRF52_UNKNOWN\0\u{1}PORTDUINO\0\u{1}ANDROID_SIM\0\u{1}DIY_V1\0\u{1}NRF52840_PCA10059\0\u{1}DR_DEV\0\u{1}M5STACK\0\u{1}HELTEC_V3\0\u{1}HELTEC_WSL_V3\0\u{1}BETAFPV_2400_TX\0\u{1}BETAFPV_900_NANO_TX\0\u{1}RPI_PICO\0\u{1}HELTEC_WIRELESS_TRACKER\0\u{1}HELTEC_WIRELESS_PAPER\0\u{1}T_DECK\0\u{1}T_WATCH_S3\0\u{1}PICOMPUTER_S3\0\u{1}HELTEC_HT62\0\u{1}EBYTE_ESP32_S3\0\u{1}ESP32_S3_PICO\0\u{1}CHATTER_2\0\u{1}HELTEC_WIRELESS_PAPER_V1_0\0\u{1}HELTEC_WIRELESS_TRACKER_V1_0\0\u{1}UNPHONE\0\u{1}TD_LORAC\0\u{1}CDEBYTE_EORA_S3\0\u{1}TWC_MESH_V4\0\u{1}NRF52_PROMICRO_DIY\0\u{1}RADIOMASTER_900_BANDIT_NANO\0\u{1}HELTEC_CAPSULE_SENSOR_V3\0\u{1}HELTEC_VISION_MASTER_T190\0\u{1}HELTEC_VISION_MASTER_E213\0\u{1}HELTEC_VISION_MASTER_E290\0\u{1}HELTEC_MESH_NODE_T114\0\u{1}SENSECAP_INDICATOR\0\u{1}TRACKER_T1000_E\0\u{1}RAK3172\0\u{1}WIO_E5\0\u{1}RADIOMASTER_900_BANDIT\0\u{1}ME25LS01_4Y10TD\0\u{1}RP2040_FEATHER_RFM95\0\u{1}M5STACK_COREBASIC\0\u{1}M5STACK_CORE2\0\u{1}RPI_PICO2\0\u{1}M5STACK_CORES3\0\u{1}SEEED_XIAO_S3\0\u{1}MS24SF1\0\u{1}TLORA_C6\0\u{1}WISMESH_TAP\0\u{1}ROUTASTIC\0\u{1}MESH_TAB\0\u{1}MESHLINK\0\u{1}XIAO_NRF52_KIT\0\u{1}THINKNODE_M1\0\u{1}THINKNODE_M2\0\u{1}T_ETH_ELITE\0\u{1}HELTEC_SENSOR_HUB\0\u{1}MUZI_BASE\0\u{1}HELTEC_MESH_POCKET\0\u{1}SEEED_SOLAR_NODE\0\u{1}NOMADSTAR_METEOR_PRO\0\u{1}CROWPANEL\0\u{1}LINK_32\0\u{1}SEEED_WIO_TRACKER_L1\0\u{1}SEEED_WIO_TRACKER_L1_EINK\0\u{1}MUZI_R1_NEO\0\u{1}T_DECK_PRO\0\u{1}T_LORA_PAGER\0\u{1}M5STACK_RESERVED\0\u{1}WISMESH_TAG\0\u{1}RAK3312\0\u{1}THINKNODE_M5\0\u{1}HELTEC_MESH_SOLAR\0\u{1}T_ECHO_LITE\0\u{1}HELTEC_V4\0\u{1}M5STACK_C6L\0\u{1}M5STACK_CARDPUTER_ADV\0\u{1}HELTEC_WIRELESS_TRACKER_V2\0\u{1}T_WATCH_ULTRA\0\u{1}THINKNODE_M3\0\u{1}WISMESH_TAP_V2\0\u{1}RAK3401\0\u{1}RAK6421\0\u{1}THINKNODE_M4\0\u{1}THINKNODE_M6\0\u{1}MESHSTICK_1262\0\u{1}TBEAM_1_WATT\0\u{1}T5_S3_EPAPER_PRO\0\u{1}TBEAM_BPF\0\u{1}MINI_EPAPER_S3\0\u{1}TDISPLAY_S3_PRO\0\u{1}HELTEC_MESH_NODE_T096\0\u{1}MESH_TRACKER_X1\0\u{1}THINKNODE_M7\0\u{1}THINKNODE_M8\0\u{1}THINKNODE_M9\0\u{1}HELTEC_V4_R8\0\u{1}HELTEC_MESH_NODE_T1\0\u{1}STATION_G3\0\u{1}T_IMPULSE_PLUS\0\u{1}T_ECHO_CARD\0\u{1}SEEED_WIO_TRACKER_L2\0\u{1}CROWPANEL_P4\0\u{1}HELTEC_MESH_TOWER_V2\0\u{1}MESHNOLOGY_W10\0\u{1}HELTEC_RC32\0\u{1}HELTEC_RC52\0\u{1}HELTEC_RCC6\0\u{1}SEEED_WIO_TRACKER_L1_PRO_1W\0\u{1}MESHNOLOGY_W12\0\u{1}MESHPAGER_X2\0\u{1}T_CONNECT_PRO\0\u{1}AXIOMETA_GENESIS_MINI\0\u{1}MAKERFABS_NOMAD_TERMINAL\0\u{1}THINKNODE_MX\0\u{1}NODARA\0\u{1}HELTEC_MESH_POCKET_V2\0\u{2}g\u{1}PRIVATE_HW\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNSET\0\u{1}TLORA_V2\0\u{1}TLORA_V1\0\u{1}TLORA_V2_1_1P6\0\u{1}TBEAM\0\u{1}HELTEC_V2_0\0\u{1}TBEAM_V0P7\0\u{1}T_ECHO\0\u{1}TLORA_V1_1P3\0\u{1}RAK4631\0\u{1}HELTEC_V2_1\0\u{1}HELTEC_V1\0\u{1}LILYGO_TBEAM_S3_CORE\0\u{1}RAK11200\0\u{1}NANO_G1\0\u{1}TLORA_V2_1_1P8\0\u{1}TLORA_T3_S3\0\u{1}NANO_G1_EXPLORER\0\u{1}NANO_G2_ULTRA\0\u{1}LORA_TYPE\0\u{1}WIPHONE\0\u{1}WIO_WM1110\0\u{1}RAK2560\0\u{1}HELTEC_HRU_3601\0\u{1}HELTEC_WIRELESS_BRIDGE\0\u{1}STATION_G1\0\u{1}RAK11310\0\u{1}MAKERFABS_TRACKER\0\u{1}MAKERFABS_RESERVED\0\u{1}CANARYONE\0\u{1}RP2040_LORA\0\u{1}STATION_G2\0\u{1}LORA_RELAY_V1\0\u{1}T_ECHO_PLUS\0\u{1}PPR\0\u{1}GENIEBLOCKS\0\u{1}NRF52_UNKNOWN\0\u{1}PORTDUINO\0\u{1}ANDROID_SIM\0\u{1}DIY_V1\0\u{1}NRF52840_PCA10059\0\u{1}DR_DEV\0\u{1}M5STACK\0\u{1}HELTEC_V3\0\u{1}HELTEC_WSL_V3\0\u{1}BETAFPV_2400_TX\0\u{1}BETAFPV_900_NANO_TX\0\u{1}RPI_PICO\0\u{1}HELTEC_WIRELESS_TRACKER\0\u{1}HELTEC_WIRELESS_PAPER\0\u{1}T_DECK\0\u{1}T_WATCH_S3\0\u{1}PICOMPUTER_S3\0\u{1}HELTEC_HT62\0\u{1}EBYTE_ESP32_S3\0\u{1}ESP32_S3_PICO\0\u{1}CHATTER_2\0\u{1}HELTEC_WIRELESS_PAPER_V1_0\0\u{1}HELTEC_WIRELESS_TRACKER_V1_0\0\u{1}UNPHONE\0\u{1}TD_LORAC\0\u{1}CDEBYTE_EORA_S3\0\u{1}TWC_MESH_V4\0\u{1}NRF52_PROMICRO_DIY\0\u{1}RADIOMASTER_900_BANDIT_NANO\0\u{1}HELTEC_CAPSULE_SENSOR_V3\0\u{1}HELTEC_VISION_MASTER_T190\0\u{1}HELTEC_VISION_MASTER_E213\0\u{1}HELTEC_VISION_MASTER_E290\0\u{1}HELTEC_MESH_NODE_T114\0\u{1}SENSECAP_INDICATOR\0\u{1}TRACKER_T1000_E\0\u{1}RAK3172\0\u{1}WIO_E5\0\u{1}RADIOMASTER_900_BANDIT\0\u{1}ME25LS01_4Y10TD\0\u{1}RP2040_FEATHER_RFM95\0\u{1}M5STACK_COREBASIC\0\u{1}M5STACK_CORE2\0\u{1}RPI_PICO2\0\u{1}M5STACK_CORES3\0\u{1}SEEED_XIAO_S3\0\u{1}MS24SF1\0\u{1}TLORA_C6\0\u{1}WISMESH_TAP\0\u{1}ROUTASTIC\0\u{1}MESH_TAB\0\u{1}MESHLINK\0\u{1}XIAO_NRF52_KIT\0\u{1}THINKNODE_M1\0\u{1}THINKNODE_M2\0\u{1}T_ETH_ELITE\0\u{1}HELTEC_SENSOR_HUB\0\u{1}MUZI_BASE\0\u{1}HELTEC_MESH_POCKET\0\u{1}SEEED_SOLAR_NODE\0\u{1}NOMADSTAR_METEOR_PRO\0\u{1}CROWPANEL\0\u{1}LINK_32\0\u{1}SEEED_WIO_TRACKER_L1\0\u{1}SEEED_WIO_TRACKER_L1_EINK\0\u{1}MUZI_R1_NEO\0\u{1}T_DECK_PRO\0\u{1}T_LORA_PAGER\0\u{1}M5STACK_RESERVED\0\u{1}WISMESH_TAG\0\u{1}RAK3312\0\u{1}THINKNODE_M5\0\u{1}HELTEC_MESH_SOLAR\0\u{1}T_ECHO_LITE\0\u{1}HELTEC_V4\0\u{1}M5STACK_C6L\0\u{1}M5STACK_CARDPUTER_ADV\0\u{1}HELTEC_WIRELESS_TRACKER_V2\0\u{1}T_WATCH_ULTRA\0\u{1}THINKNODE_M3\0\u{1}WISMESH_TAP_V2\0\u{1}RAK3401\0\u{1}RAK6421\0\u{1}THINKNODE_M4\0\u{1}THINKNODE_M6\0\u{1}MESHSTICK_1262\0\u{1}TBEAM_1_WATT\0\u{1}T5_S3_EPAPER_PRO\0\u{1}TBEAM_BPF\0\u{1}MINI_EPAPER_S3\0\u{1}TDISPLAY_S3_PRO\0\u{1}HELTEC_MESH_NODE_T096\0\u{1}MESH_TRACKER_X1\0\u{1}THINKNODE_M7\0\u{1}THINKNODE_M8\0\u{1}THINKNODE_M9\0\u{1}HELTEC_V4_R8\0\u{1}HELTEC_MESH_NODE_T1\0\u{1}STATION_G3\0\u{1}T_IMPULSE_PLUS\0\u{1}T_ECHO_CARD\0\u{1}SEEED_WIO_TRACKER_L2\0\u{1}CROWPANEL_P4\0\u{1}HELTEC_MESH_TOWER_V2\0\u{1}MESHNOLOGY_W10\0\u{1}HELTEC_RC32\0\u{1}HELTEC_RC52\0\u{1}HELTEC_RCC6\0\u{1}SEEED_WIO_TRACKER_L1_PRO_1W\0\u{1}MESHNOLOGY_W12\0\u{1}MESHPAGER_X2\0\u{1}T_CONNECT_PRO\0\u{1}AXIOMETA_GENESIS_MINI\0\u{1}MAKERFABS_NOMAD_TERMINAL\0\u{1}THINKNODE_MX\0\u{1}NODARA\0\u{1}HELTEC_MESH_POCKET_V2\0\u{1}MESHNOLOGY_W15\0\u{1}M5STACK_SOLAR_NODE\0\u{2}d\u{1}VIRTUAL_NODE\0\u{1}PRIVATE_HW\0")
 }
 
 nonisolated extension Meshtastic_Constants: SwiftProtobuf._ProtoNameProviding {
@@ -6193,93 +6678,167 @@ nonisolated extension Meshtastic_BoundingBox: SwiftProtobuf.Message, SwiftProtob
 
 nonisolated extension Meshtastic_Waypoint: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".Waypoint"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}latitude_i\0\u{3}longitude_i\0\u{1}expire\0\u{3}locked_to\0\u{1}name\0\u{1}description\0\u{1}icon\0\u{3}geofence_radius\0\u{3}bounding_box\0\u{3}notify_on_enter\0\u{3}notify_on_exit\0\u{3}notify_favorites_only\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}latitude_i\0\u{3}longitude_i\0\u{1}expire\0\u{3}locked_to\0\u{1}name\0\u{1}description\0\u{1}icon\0\u{3}geofence_radius\0\u{3}bounding_box\0\u{3}notify_on_enter\0\u{3}notify_on_exit\0\u{3}notify_favorites_only\0\u{3}local_only\0\u{3}inside_position_precision\0")
+
+  fileprivate class _StorageClass {
+    var _id: UInt32 = 0
+    var _latitudeI: Int32? = nil
+    var _longitudeI: Int32? = nil
+    var _expire: UInt32 = 0
+    var _lockedTo: UInt32 = 0
+    var _name: String = String()
+    var _description_p: String = String()
+    var _icon: UInt32 = 0
+    var _geofenceRadius: UInt32 = 0
+    var _boundingBox: Meshtastic_BoundingBox? = nil
+    var _notifyOnEnter: Bool = false
+    var _notifyOnExit: Bool = false
+    var _notifyFavoritesOnly: Bool = false
+    var _localOnly: Bool = false
+    var _insidePositionPrecision: UInt32? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _id = source._id
+      _latitudeI = source._latitudeI
+      _longitudeI = source._longitudeI
+      _expire = source._expire
+      _lockedTo = source._lockedTo
+      _name = source._name
+      _description_p = source._description_p
+      _icon = source._icon
+      _geofenceRadius = source._geofenceRadius
+      _boundingBox = source._boundingBox
+      _notifyOnEnter = source._notifyOnEnter
+      _notifyOnExit = source._notifyOnExit
+      _notifyFavoritesOnly = source._notifyFavoritesOnly
+      _localOnly = source._localOnly
+      _insidePositionPrecision = source._insidePositionPrecision
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.id) }()
-      case 2: try { try decoder.decodeSingularSFixed32Field(value: &self._latitudeI) }()
-      case 3: try { try decoder.decodeSingularSFixed32Field(value: &self._longitudeI) }()
-      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.expire) }()
-      case 5: try { try decoder.decodeSingularUInt32Field(value: &self.lockedTo) }()
-      case 6: try { try decoder.decodeSingularStringField(value: &self.name) }()
-      case 7: try { try decoder.decodeSingularStringField(value: &self.description_p) }()
-      case 8: try { try decoder.decodeSingularFixed32Field(value: &self.icon) }()
-      case 9: try { try decoder.decodeSingularUInt32Field(value: &self.geofenceRadius) }()
-      case 10: try { try decoder.decodeSingularMessageField(value: &self._boundingBox) }()
-      case 11: try { try decoder.decodeSingularBoolField(value: &self.notifyOnEnter) }()
-      case 12: try { try decoder.decodeSingularBoolField(value: &self.notifyOnExit) }()
-      case 13: try { try decoder.decodeSingularBoolField(value: &self.notifyFavoritesOnly) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularUInt32Field(value: &_storage._id) }()
+        case 2: try { try decoder.decodeSingularSFixed32Field(value: &_storage._latitudeI) }()
+        case 3: try { try decoder.decodeSingularSFixed32Field(value: &_storage._longitudeI) }()
+        case 4: try { try decoder.decodeSingularUInt32Field(value: &_storage._expire) }()
+        case 5: try { try decoder.decodeSingularUInt32Field(value: &_storage._lockedTo) }()
+        case 6: try { try decoder.decodeSingularStringField(value: &_storage._name) }()
+        case 7: try { try decoder.decodeSingularStringField(value: &_storage._description_p) }()
+        case 8: try { try decoder.decodeSingularFixed32Field(value: &_storage._icon) }()
+        case 9: try { try decoder.decodeSingularUInt32Field(value: &_storage._geofenceRadius) }()
+        case 10: try { try decoder.decodeSingularMessageField(value: &_storage._boundingBox) }()
+        case 11: try { try decoder.decodeSingularBoolField(value: &_storage._notifyOnEnter) }()
+        case 12: try { try decoder.decodeSingularBoolField(value: &_storage._notifyOnExit) }()
+        case 13: try { try decoder.decodeSingularBoolField(value: &_storage._notifyFavoritesOnly) }()
+        case 14: try { try decoder.decodeSingularBoolField(value: &_storage._localOnly) }()
+        case 15: try { try decoder.decodeSingularUInt32Field(value: &_storage._insidePositionPrecision) }()
+        default: break
+        }
       }
     }
   }
 
   func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if self.id != 0 {
-      try visitor.visitSingularUInt32Field(value: self.id, fieldNumber: 1)
-    }
-    try { if let v = self._latitudeI {
-      try visitor.visitSingularSFixed32Field(value: v, fieldNumber: 2)
-    } }()
-    try { if let v = self._longitudeI {
-      try visitor.visitSingularSFixed32Field(value: v, fieldNumber: 3)
-    } }()
-    if self.expire != 0 {
-      try visitor.visitSingularUInt32Field(value: self.expire, fieldNumber: 4)
-    }
-    if self.lockedTo != 0 {
-      try visitor.visitSingularUInt32Field(value: self.lockedTo, fieldNumber: 5)
-    }
-    if !self.name.isEmpty {
-      try visitor.visitSingularStringField(value: self.name, fieldNumber: 6)
-    }
-    if !self.description_p.isEmpty {
-      try visitor.visitSingularStringField(value: self.description_p, fieldNumber: 7)
-    }
-    if self.icon != 0 {
-      try visitor.visitSingularFixed32Field(value: self.icon, fieldNumber: 8)
-    }
-    if self.geofenceRadius != 0 {
-      try visitor.visitSingularUInt32Field(value: self.geofenceRadius, fieldNumber: 9)
-    }
-    try { if let v = self._boundingBox {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
-    } }()
-    if self.notifyOnEnter != false {
-      try visitor.visitSingularBoolField(value: self.notifyOnEnter, fieldNumber: 11)
-    }
-    if self.notifyOnExit != false {
-      try visitor.visitSingularBoolField(value: self.notifyOnExit, fieldNumber: 12)
-    }
-    if self.notifyFavoritesOnly != false {
-      try visitor.visitSingularBoolField(value: self.notifyFavoritesOnly, fieldNumber: 13)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if _storage._id != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._id, fieldNumber: 1)
+      }
+      try { if let v = _storage._latitudeI {
+        try visitor.visitSingularSFixed32Field(value: v, fieldNumber: 2)
+      } }()
+      try { if let v = _storage._longitudeI {
+        try visitor.visitSingularSFixed32Field(value: v, fieldNumber: 3)
+      } }()
+      if _storage._expire != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._expire, fieldNumber: 4)
+      }
+      if _storage._lockedTo != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._lockedTo, fieldNumber: 5)
+      }
+      if !_storage._name.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._name, fieldNumber: 6)
+      }
+      if !_storage._description_p.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._description_p, fieldNumber: 7)
+      }
+      if _storage._icon != 0 {
+        try visitor.visitSingularFixed32Field(value: _storage._icon, fieldNumber: 8)
+      }
+      if _storage._geofenceRadius != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._geofenceRadius, fieldNumber: 9)
+      }
+      try { if let v = _storage._boundingBox {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
+      } }()
+      if _storage._notifyOnEnter != false {
+        try visitor.visitSingularBoolField(value: _storage._notifyOnEnter, fieldNumber: 11)
+      }
+      if _storage._notifyOnExit != false {
+        try visitor.visitSingularBoolField(value: _storage._notifyOnExit, fieldNumber: 12)
+      }
+      if _storage._notifyFavoritesOnly != false {
+        try visitor.visitSingularBoolField(value: _storage._notifyFavoritesOnly, fieldNumber: 13)
+      }
+      if _storage._localOnly != false {
+        try visitor.visitSingularBoolField(value: _storage._localOnly, fieldNumber: 14)
+      }
+      try { if let v = _storage._insidePositionPrecision {
+        try visitor.visitSingularUInt32Field(value: v, fieldNumber: 15)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   static func ==(lhs: Meshtastic_Waypoint, rhs: Meshtastic_Waypoint) -> Bool {
-    if lhs.id != rhs.id {return false}
-    if lhs._latitudeI != rhs._latitudeI {return false}
-    if lhs._longitudeI != rhs._longitudeI {return false}
-    if lhs.expire != rhs.expire {return false}
-    if lhs.lockedTo != rhs.lockedTo {return false}
-    if lhs.name != rhs.name {return false}
-    if lhs.description_p != rhs.description_p {return false}
-    if lhs.icon != rhs.icon {return false}
-    if lhs.geofenceRadius != rhs.geofenceRadius {return false}
-    if lhs._boundingBox != rhs._boundingBox {return false}
-    if lhs.notifyOnEnter != rhs.notifyOnEnter {return false}
-    if lhs.notifyOnExit != rhs.notifyOnExit {return false}
-    if lhs.notifyFavoritesOnly != rhs.notifyFavoritesOnly {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._id != rhs_storage._id {return false}
+        if _storage._latitudeI != rhs_storage._latitudeI {return false}
+        if _storage._longitudeI != rhs_storage._longitudeI {return false}
+        if _storage._expire != rhs_storage._expire {return false}
+        if _storage._lockedTo != rhs_storage._lockedTo {return false}
+        if _storage._name != rhs_storage._name {return false}
+        if _storage._description_p != rhs_storage._description_p {return false}
+        if _storage._icon != rhs_storage._icon {return false}
+        if _storage._geofenceRadius != rhs_storage._geofenceRadius {return false}
+        if _storage._boundingBox != rhs_storage._boundingBox {return false}
+        if _storage._notifyOnEnter != rhs_storage._notifyOnEnter {return false}
+        if _storage._notifyOnExit != rhs_storage._notifyOnExit {return false}
+        if _storage._notifyFavoritesOnly != rhs_storage._notifyFavoritesOnly {return false}
+        if _storage._localOnly != rhs_storage._localOnly {return false}
+        if _storage._insidePositionPrecision != rhs_storage._insidePositionPrecision {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -7637,7 +8196,7 @@ nonisolated extension Meshtastic_LockdownStatus.State: SwiftProtobuf._ProtoNameP
 
 nonisolated extension Meshtastic_ClientNotification: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".ClientNotification"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}reply_id\0\u{1}time\0\u{1}level\0\u{1}message\0\u{4}\u{7}key_verification_number_inform\0\u{3}key_verification_number_request\0\u{3}key_verification_final\0\u{3}duplicated_public_key\0\u{3}low_entropy_key\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}reply_id\0\u{1}time\0\u{1}level\0\u{1}message\0\u{1}type\0\u{4}\u{6}key_verification_number_inform\0\u{3}key_verification_number_request\0\u{3}key_verification_final\0\u{3}duplicated_public_key\0\u{3}low_entropy_key\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -7649,6 +8208,7 @@ nonisolated extension Meshtastic_ClientNotification: SwiftProtobuf.Message, Swif
       case 2: try { try decoder.decodeSingularFixed32Field(value: &self.time) }()
       case 3: try { try decoder.decodeSingularEnumField(value: &self.level) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.message) }()
+      case 5: try { try decoder.decodeSingularEnumField(value: &self.type) }()
       case 11: try {
         var v: Meshtastic_KeyVerificationNumberInform?
         var hadOneofValue = false
@@ -7736,6 +8296,9 @@ nonisolated extension Meshtastic_ClientNotification: SwiftProtobuf.Message, Swif
     if !self.message.isEmpty {
       try visitor.visitSingularStringField(value: self.message, fieldNumber: 4)
     }
+    if self.type != .unset {
+      try visitor.visitSingularEnumField(value: self.type, fieldNumber: 5)
+    }
     switch self.payloadVariant {
     case .keyVerificationNumberInform?: try {
       guard case .keyVerificationNumberInform(let v)? = self.payloadVariant else { preconditionFailure() }
@@ -7767,10 +8330,15 @@ nonisolated extension Meshtastic_ClientNotification: SwiftProtobuf.Message, Swif
     if lhs.time != rhs.time {return false}
     if lhs.level != rhs.level {return false}
     if lhs.message != rhs.message {return false}
+    if lhs.type != rhs.type {return false}
     if lhs.payloadVariant != rhs.payloadVariant {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
+}
+
+nonisolated extension Meshtastic_ClientNotification.NotificationType: SwiftProtobuf._ProtoNameProviding {
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNSET\0\u{1}POSITION_SHARING_DISABLED\0\u{1}TRACEROUTE_RATE_LIMITED\0\u{1}TRACEROUTE_BROADCAST_REJECTED\0\u{1}DUTY_CYCLE_LIMIT_EXCEEDED\0\u{1}POSITION_SENT_SLEEPING\0\u{1}TELEMETRY_SENT_SLEEPING\0\u{1}KEY_VERIFICATION_NUMBER_INFORM\0\u{1}KEY_VERIFICATION_NUMBER_REQUEST\0\u{1}KEY_VERIFICATION_FINAL_INCOMING\0\u{1}KEY_VERIFICATION_FINAL_OUTGOING\0\u{1}KEY_VERIFICATION_LICENSED_UNAVAILABLE\0\u{1}DUPLICATED_PUBLIC_KEY\0\u{1}LOW_ENTROPY_KEY_REGENERATED\0\u{1}LOW_ENTROPY_KEY_RESTORE_REJECTED\0\u{1}LICENSED_MODE_ACTIVATED\0\u{1}LICENSED_IDENTITY_WILL_CHANGE\0\u{1}LICENSED_IDENTITY_CHANGED\0\u{1}PROTECTED_NODE_LIMIT_REACHED\0\u{1}ROUTER_REBROADCAST_NONE_REJECTED\0\u{1}PACKET_SIGNATURE_POLICY_UNAVAILABLE\0\u{1}MANAGED_MODE_REQUIRES_ADMIN_KEY\0\u{1}PUBLIC_CHANNEL_POSITION_PRECISION_REDUCED\0\u{1}CHANNEL_BLANK_PSK\0\u{1}CHANNEL_NAME_PRESET_MISTYPE\0\u{1}CHANNEL_PRESET_NON_DEFAULT_KEY\0\u{1}CHANNEL_NAME_MATCHES_OLD_PRESET\0\u{1}CHANNEL_NAME_WONT_AUTO_RESOLVE\0\u{1}CHANNEL_NAME_ISSUES\0\u{1}CHANNEL_PSK_ISSUES\0\u{1}CHANNEL_NAME_AND_PSK_ISSUES\0\u{1}LORA_REGION_UNRECOGNIZED\0\u{1}LORA_REGION_REQUIRES_LICENSE\0\u{1}LORA_REGION_UNSUPPORTED_BY_RADIO\0\u{1}LORA_PRESET_REGION_SWAP\0\u{1}LORA_PRESET_INVALID_FOR_REGION\0\u{1}LORA_BANDWIDTH_EXCEEDS_REGION\0\u{1}LORA_CHANNEL_NUM_INVALID\0\u{1}SERIAL_CONSOLE_OVERRIDE_INVALID\0\u{1}MQTT_SERVER_UNREACHABLE\0\u{1}MQTT_PROXY_TO_CLIENT_REQUIRED\0\u{1}MQTT_DEFAULT_SERVER_PORT_INVALID\0\u{1}CHANNEL_NAME_PRESET_MISTYPE_CLEAR_NAME\0\u{1}OTA_INVALID_HASH\0\u{1}OTA_LOADER_PARTITION_MISSING\0\u{1}OTA_LOADER_INVALID\0\u{1}OTA_MODE_UNSUPPORTED\0\u{1}OTA_REBOOTING\0\u{1}OTA_PARTITION_SWITCH_FAILED\0\u{1}UNSIGNED_IDENTITY_UPDATE_IGNORED\0")
 }
 
 nonisolated extension Meshtastic_KeyVerificationNumberInform: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -8218,7 +8786,7 @@ nonisolated extension Meshtastic_Neighbor: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Meshtastic_DeviceMetadata: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".DeviceMetadata"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}firmware_version\0\u{3}device_state_version\0\u{1}canShutdown\0\u{1}hasWifi\0\u{1}hasBluetooth\0\u{1}hasEthernet\0\u{1}role\0\u{3}position_flags\0\u{3}hw_model\0\u{1}hasRemoteHardware\0\u{1}hasPKC\0\u{3}excluded_modules\0\u{4}\u{2}has_xeddsa\0\u{2}\u{2}display\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}firmware_version\0\u{3}device_state_version\0\u{1}canShutdown\0\u{1}hasWifi\0\u{1}hasBluetooth\0\u{1}hasEthernet\0\u{1}role\0\u{3}position_flags\0\u{3}hw_model\0\u{1}hasRemoteHardware\0\u{1}hasPKC\0\u{3}excluded_modules\0\u{4}\u{2}has_xeddsa\0\u{2}\u{2}display\0\u{3}ble_address\0\u{4}\u{2}bootloader_version\0")
 
   fileprivate class _StorageClass {
     var _firmwareVersion: String = String()
@@ -8235,6 +8803,8 @@ nonisolated extension Meshtastic_DeviceMetadata: SwiftProtobuf.Message, SwiftPro
     var _excludedModules: UInt32 = 0
     var _hasXeddsa_p: Bool = false
     var _display: Meshtastic_DisplayInfo? = nil
+    var _bleAddress: String = String()
+    var _bootloaderVersion: UInt32 = 0
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -8259,6 +8829,8 @@ nonisolated extension Meshtastic_DeviceMetadata: SwiftProtobuf.Message, SwiftPro
       _excludedModules = source._excludedModules
       _hasXeddsa_p = source._hasXeddsa_p
       _display = source._display
+      _bleAddress = source._bleAddress
+      _bootloaderVersion = source._bootloaderVersion
     }
   }
 
@@ -8291,6 +8863,8 @@ nonisolated extension Meshtastic_DeviceMetadata: SwiftProtobuf.Message, SwiftPro
         case 12: try { try decoder.decodeSingularUInt32Field(value: &_storage._excludedModules) }()
         case 14: try { try decoder.decodeSingularBoolField(value: &_storage._hasXeddsa_p) }()
         case 16: try { try decoder.decodeSingularMessageField(value: &_storage._display) }()
+        case 17: try { try decoder.decodeSingularStringField(value: &_storage._bleAddress) }()
+        case 19: try { try decoder.decodeSingularUInt32Field(value: &_storage._bootloaderVersion) }()
         default: break
         }
       }
@@ -8345,6 +8919,12 @@ nonisolated extension Meshtastic_DeviceMetadata: SwiftProtobuf.Message, SwiftPro
       try { if let v = _storage._display {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 16)
       } }()
+      if !_storage._bleAddress.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._bleAddress, fieldNumber: 17)
+      }
+      if _storage._bootloaderVersion != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._bootloaderVersion, fieldNumber: 19)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -8368,6 +8948,8 @@ nonisolated extension Meshtastic_DeviceMetadata: SwiftProtobuf.Message, SwiftPro
         if _storage._excludedModules != rhs_storage._excludedModules {return false}
         if _storage._hasXeddsa_p != rhs_storage._hasXeddsa_p {return false}
         if _storage._display != rhs_storage._display {return false}
+        if _storage._bleAddress != rhs_storage._bleAddress {return false}
+        if _storage._bootloaderVersion != rhs_storage._bootloaderVersion {return false}
         return true
       }
       if !storagesAreEqual {return false}
