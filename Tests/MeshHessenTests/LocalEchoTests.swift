@@ -141,7 +141,6 @@ struct LocalEchoTests {
         let service = VirtualNodeService()
         let localPackets = LockedCounter()
         await service.setLocalPacketHandler { _ in localPackets.increment() }
-        let events = await service.events()
 
         var started = false
         var port: UInt16 = 0
@@ -160,11 +159,11 @@ struct LocalEchoTests {
         let client = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
         client.start(queue: DispatchQueue(label: "LocalEchoTests.client"))
         defer { client.cancel() }
-        var connected = false
-        for await event in events {
-            if case .clientConnected = event { connected = true; break }
+        // Bounded wait: a missed connect fails this test instead of hanging the suite.
+        for _ in 0..<300 where await service.connectedClients().isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
         }
-        try #require(connected)
+        try #require(await service.connectedClients().count == 1)
 
         let before = await service.cacheSnapshot()
         var packet = Meshtastic_MeshPacket()
