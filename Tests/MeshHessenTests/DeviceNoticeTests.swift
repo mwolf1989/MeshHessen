@@ -175,8 +175,11 @@ struct DeviceNoticeTests {
         #expect(intercepted == [.keyVerificationNumberRequest])
         #expect(notices.current == nil)
 
-        notices.interceptor = nil
         notices.receive(request, now: start)
+        #expect(notices.current == nil)
+
+        notices.interceptor = nil
+        notices.receive(request, now: start.addingTimeInterval(1))
         #expect(notices.current?.title == "Key verification: enter the number")
     }
 
