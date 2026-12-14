@@ -26056,6 +26056,46 @@
           }
         }
       }
+    },
+    "Me (source)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich (Quelle)"
+          }
+        }
+      }
+    },
+    "→ Towards (request)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "→ Hinweg (Anfrage)"
+          }
+        }
+      }
+    },
+    "← Back (reply)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "← Rückweg (Antwort)"
+          }
+        }
+      }
+    },
+    "No SNR reported for this hop" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für diesen Hop wurde kein SNR gemeldet"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
