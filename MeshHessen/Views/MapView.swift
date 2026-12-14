@@ -112,6 +112,7 @@ struct MapView: View {
                     onRemoteAdmin: showRemoteAdmin,
                     onRequestInfo: requestInfo,
                     onTogglePath: togglePath,
+                    onNodeManagement: manageNode,
                     onSetOwnPosition: setOwnPosition,
                     onCreateWaypoint: { coordinate in
                         waypointDraft = .init(coordinate: coordinate)
@@ -154,6 +155,7 @@ struct MapView: View {
                     onRemoteAdmin: showRemoteAdmin,
                     onRequestInfo: requestInfo,
                     onTogglePath: togglePath,
+                    onNodeManagement: manageNode,
                     onSetOwnPosition: setOwnPosition,
                     onCreateWaypoint: { coordinate in
                         waypointDraft = .init(coordinate: coordinate)
@@ -405,6 +407,11 @@ struct MapView: View {
     private func toggleFavorite(_ nodeId: UInt32) {
         guard let node = appState.node(forId: nodeId) else { return }
         Task { _ = await coordinator.protocol_.setFavorite(!node.isFavorite, nodeId: nodeId) }
+    }
+
+    private func manageNode(_ nodeId: UInt32, _ action: NodeManagementMenuAction) {
+        guard let node = appState.node(forId: nodeId) else { return }
+        coordinator.performNodeManagement(action, on: node)
     }
 
     private func togglePin(_ nodeId: UInt32) {
@@ -1012,6 +1019,7 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
     let onRemoteAdmin: (UInt32) -> Void
     let onRequestInfo: (NodeInfoRequestType, UInt32) -> Void
     let onTogglePath: (UInt32) -> Void
+    let onNodeManagement: (UInt32, NodeManagementMenuAction) -> Void
     let onSetOwnPosition: (CLLocationCoordinate2D) -> Void
     let onCreateWaypoint: (CLLocationCoordinate2D) -> Void
     let onShowWaypoint: (UInt32) -> Void
@@ -1542,6 +1550,7 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
             menu.addItem(colors)
 
             addMenuItem(String(localized: "Set Note"), .setNote(annotation.nodeId), to: menu)
+            addNodeManagementItems(for: node, nodeId: annotation.nodeId, to: menu)
             menu.addItem(.separator())
             addMenuItem(String(localized: "Set as My Position"), .setAsMyPosition(annotation.nodeId), to: menu)
             if LocationLogger.shared.hasPositionLog(for: annotation.nodeId) {
@@ -1570,6 +1579,19 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
             menu.popUp(positioning: nil, at: point, in: map)
         }
 
+        /// Verify / ignore / delete; hidden for the own node.
+        private func addNodeManagementItems(for node: NodeInfo?, nodeId: UInt32, to menu: NSMenu) {
+            guard node?.isOwnNode != true, nodeId != parent.appState.myNodeInfo?.nodeId else { return }
+            menu.addItem(.separator())
+            addMenuItem(String(localized: "Verify Key…"), .nodeManagement(nodeId, .verifyKey), to: menu)
+            addMenuItem(
+                node?.isIgnored == true ? String(localized: "Stop Ignoring") : String(localized: "Ignore Node"),
+                .nodeManagement(nodeId, .toggleIgnore),
+                to: menu
+            )
+            addMenuItem(String(localized: "Delete from Node DB…"), .nodeManagement(nodeId, .remove), to: menu)
+        }
+
         @discardableResult
         private func addMenuItem(_ title: String, _ action: MapContextAction.Kind, to menu: NSMenu) -> NSMenuItem {
             let item = NSMenuItem(title: title, action: #selector(contextMenuAction(_:)), keyEquivalent: "")
@@ -1594,6 +1616,7 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
             case .setNote(let nodeId): promptForNote(nodeId: nodeId)
             case .setAsMyPosition(let nodeId): setAsMyPosition(nodeId: nodeId)
             case .togglePath(let nodeId): parent.onTogglePath(nodeId)
+            case .nodeManagement(let nodeId, let action): parent.onNodeManagement(nodeId, action)
             case .setOwnPosition(let coordinate): parent.onSetOwnPosition(coordinate)
             case .createWaypoint(let coordinate): parent.onCreateWaypoint(coordinate)
             case .showWaypoint(let id): parent.onShowWaypoint(id)
@@ -1889,6 +1912,7 @@ private final class MapContextAction: NSObject {
         case setNote(UInt32)
         case setAsMyPosition(UInt32)
         case togglePath(UInt32)
+        case nodeManagement(UInt32, NodeManagementMenuAction)
         case setOwnPosition(CLLocationCoordinate2D)
         case createWaypoint(CLLocationCoordinate2D)
         case showWaypoint(UInt32)
