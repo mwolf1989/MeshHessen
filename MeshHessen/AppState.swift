@@ -1,6 +1,14 @@
 import Foundation
 import SwiftUI
 
+/// A short message shown at the top of the main window that clears itself.
+struct TransientNotice: Identifiable, Equatable {
+    let id = UUID()
+    var title: String
+    var text: String
+    var detail: String?
+}
+
 /// Central application state — injected as environment object
 @Observable
 @MainActor
@@ -88,6 +96,21 @@ final class AppState {
     func registerRequestEcho(_ event: RequestEchoEvent) {
         requestEchoUnread += 1
         lastRequestEcho = event
+    }
+
+    // MARK: - Transient notice
+    /// Minimal notice surface (plan 033); plan 036 may fold it into device notices.
+    var transientNotice: TransientNotice?
+
+    /// Shows `notice` and clears it after `duration`, unless a newer notice replaced it.
+    func showTransientNotice(_ notice: TransientNotice, for duration: Duration = .seconds(8)) {
+        transientNotice = notice
+        let id = notice.id
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: duration)
+            guard let self, self.transientNotice?.id == id else { return }
+            self.transientNotice = nil
+        }
     }
 
     // MARK: - Map

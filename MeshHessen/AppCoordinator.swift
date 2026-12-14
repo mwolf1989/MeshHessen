@@ -113,6 +113,9 @@ final class AppCoordinator {
         protocol_.onClientNotification = { [weak self] note in
             self?.firmwareClientNotificationHandler?(note.message)
         }
+        protocol_.onRequestRefused = { [weak self] destination, kind, error in
+            self?.showRequestRefused(destination: destination, kind: kind, error: error)
+        }
 
         Task { @MainActor [weak self] in
             await self?.configureAuxiliaryServiceHandlers()
@@ -411,7 +414,7 @@ final class AppCoordinator {
         _ isFavorite: Bool,
         nodeId: UInt32,
         on target: AdminTarget
-    ) async throws -> Bool {
+    ) async throws -> AdminWriteOutcome {
         try await protocol_.setFavorite(
             isFavorite,
             nodeId: nodeId,
@@ -469,6 +472,11 @@ final class AppCoordinator {
             timeout: timeout,
             progress: progress
         )
+    }
+
+    /// What the target answered to the sections of the last remote save (nil after a local save).
+    var lastRemoteWriteReport: AdminWriteReport? {
+        protocol_.lastRemoteWriteReport
     }
 
     @discardableResult
@@ -533,7 +541,7 @@ final class AppCoordinator {
     }
 
     @discardableResult
-    func performAdminAction(_ action: AdminNodeAction, on target: AdminTarget) async throws -> Bool {
+    func performAdminAction(_ action: AdminNodeAction, on target: AdminTarget) async throws -> AdminWriteOutcome {
         let timeout = Duration.seconds(SettingsService.shared.remoteAdminTimeoutSeconds)
         let resetsLocalNodeDatabase = !target.isRemote && action.resetsNodeDatabase
         if !target.isRemote, action.expectsLocalDisconnect {
@@ -544,11 +552,11 @@ final class AppCoordinator {
         }
 
         do {
-            let sent = try await protocol_.performAdminAction(action, on: target, timeout: timeout)
+            let outcome = try await protocol_.performAdminAction(action, on: target, timeout: timeout)
             if resetsLocalNodeDatabase {
                 resetLocalNodeDatabaseMirror()
             }
-            return sent
+            return outcome
         } catch {
             if resetsLocalNodeDatabase {
                 clearExpectedSettingsWriteDisconnect()
@@ -1021,6 +1029,17 @@ final class AppCoordinator {
     /// Called by the protocol's link watchdog when the device stopped answering
     /// although the port/socket still looks open. Tears the link down without
     /// marking it user-requested, then takes the regular auto-reconnect path.
+    /// One of our own requests came back with a NAK (e.g. RATE_LIMIT_EXCEEDED
+    /// for a too-early traceroute on firmware 2.8.3).
+    private func showRequestRefused(destination: UInt32, kind: String, error: RoutingError) {
+        let name = appState.node(forId: destination)?.name ?? String(format: "!%08x", destination)
+        appState.showTransientNotice(TransientNotice(
+            title: String(localized: "Request to \(name) refused"),
+            text: error.explanation,
+            detail: "\(kind) [\(error.wireName)]"
+        ))
+    }
+
     private func handleLinkStale() {
         guard !userRequestedDisconnect, !firmwareUpdateInProgress, let connection = activeConnection else { return }
         AppLogger.shared.log("[Coordinator] Link stale on \(connection.type.rawValue) — reconnecting")

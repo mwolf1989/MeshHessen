@@ -180,20 +180,23 @@ struct AdminConfigurationParityTests {
 
     @Test("Rejected remote-admin requests carry a remediation hint")
     func remoteAdminHints() {
-        let hinted: [RoutingError] = [.adminPublicKeyUnauthorized, .pkiFailed, .pkiUnknownPubkey, .maxRetransmit, .noRoute]
+        let hinted: [RoutingError] = [.pkiFailed, .pkiUnknownPubkey, .maxRetransmit, .noRoute]
         for error in hinted {
             #expect(error.adminHint != nil, "missing hint for \(error)")
         }
-        #expect(RoutingError.adminPublicKeyUnauthorized.adminHint != RoutingError.pkiFailed.adminHint)
         #expect(RoutingError.pkiFailed.adminHint == RoutingError.pkiUnknownPubkey.adminHint)
         #expect(RoutingError.maxRetransmit.adminHint == RoutingError.noRoute.adminHint)
         #expect(RoutingError.tooLarge.adminHint == nil)
         #expect(RoutingError.none.adminHint == nil)
+        // Plan 033: the explanation itself now says the key is not an admin key.
+        #expect(RoutingError.adminPublicKeyUnauthorized.adminHint == nil)
 
         let description = MeshtasticProtocolService.DeviceConfigError
             .routingFailed(.adminPublicKeyUnauthorized)
             .errorDescription ?? ""
-        #expect(description.hasSuffix(RoutingError.adminPublicKeyUnauthorized.adminHint ?? "<missing>"))
+        #expect(description.hasSuffix(RoutingError.adminPublicKeyUnauthorized.describe))
+        let pki = MeshtasticProtocolService.DeviceConfigError.routingFailed(.pkiFailed).errorDescription ?? ""
+        #expect(pki.hasSuffix(RoutingError.pkiFailed.adminHint ?? "<missing>"))
         let plain = MeshtasticProtocolService.DeviceConfigError.routingFailed(.tooLarge).errorDescription ?? ""
         #expect(!plain.contains("\n"))
     }

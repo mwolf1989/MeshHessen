@@ -34,6 +34,10 @@ final class MeshtasticProtocolService {
         case writeFailed(String)
         case verificationFailed([String])
         case verificationTimedOut
+        /// A remote write the target refused; nothing after it was sent.
+        case writeRefused(section: String, error: RoutingError)
+        /// Remote save: the target refused these sections; the others may have been applied.
+        case writesRefused([(section: String, error: RoutingError)])
 
         var errorDescription: String? {
             switch self {
@@ -46,7 +50,7 @@ final class MeshtasticProtocolService {
             case .invalidTarget:
                 return String(localized: "The administration target is invalid.")
             case .routingFailed(let error):
-                let message = String(localized: "The administration request failed: \(error.display).")
+                let message = String(localized: "The node refused: \(error.describe)")
                 guard let hint = error.adminHint else { return message }
                 return message + "\n\n" + hint
             case .adminTimedOut(let operation):
@@ -63,7 +67,20 @@ final class MeshtasticProtocolService {
                 )
             case .verificationTimedOut:
                 return String(localized: "The saved configuration could not be verified after reconnecting.")
+            case .writeRefused(let section, let error):
+                return String(localized: "The node refused: \(section)") + "\n\n" + Self.refusalText(error)
+            case .writesRefused(let refused):
+                let lines = refused.map { "• \($0.section): \(Self.refusalText($0.error))" }
+                return String(localized: "The node refused parts of the configuration:")
+                    + "\n\n" + lines.joined(separator: "\n") + "\n\n"
+                    + String(localized: "The remaining parts may have been applied – reload the values and check.")
             }
+        }
+
+        /// Plain-language reason plus the remediation that fits it (Windows `RefusalText`).
+        private static func refusalText(_ error: RoutingError) -> String {
+            guard let hint = error.adminHint else { return error.describe }
+            return error.describe + "\n" + hint
         }
     }
 
@@ -81,6 +98,10 @@ final class MeshtasticProtocolService {
     /// Firmware-originated notices (`FromRadio.clientNotification`), e.g. rejected
     /// sends, duty-cycle limits or key-verification prompts.
     var onClientNotification: ((Meshtastic_ClientNotification) -> Void)?
+    /// One of our own requests (traceroute, info request) was refused with a
+    /// routing NAK: destination, kind, reason. Since firmware 2.8.3 a too-early
+    /// request comes back as RATE_LIMIT_EXCEEDED instead of being dropped.
+    var onRequestRefused: ((UInt32, String, RoutingError) -> Void)?
     /// Raw display-mirror chunks (firmware 2.8); reassembly lives in `DisplayMirrorAssembler`.
     var onDisplayFrame: ((Meshtastic_DisplayFrame) -> Void)?
     var onDisplayPalette: ((Meshtastic_DisplayPalette) -> Void)?
@@ -180,11 +201,26 @@ final class MeshtasticProtocolService {
     private var remoteSessionPasskeyDates: [UInt32: Date] = [:]
     private var localSessionPasskeyDate: Date?
 
+    /// What the target answered to the sections of the last remote save; nil
+    /// after a local save. The read-back check stays the authority on values.
+    private(set) var lastRemoteWriteReport: AdminWriteReport?
+
+    /// Own requests whose NAK is reported through `onRequestRefused`
+    /// (Windows `TrackRequest`); entries live five minutes.
+    private var trackedRequests: [UInt32: (dest: UInt32, kind: String, at: Date)] = [:]
+    private static let trackedRequestLifetime: TimeInterval = 5 * 60
+
     struct AdminRoutingFailureTracker {
         private var pendingDestinations: [UInt32: UInt32] = [:]
         private var zeroSourceRequestIDs: Set<UInt32> = []
         private var failures: [UInt32: RoutingError] = [:]
         private var acknowledgements: Set<UInt32> = []
+        /// Requests a relay already repeated (ACK from a node other than the target).
+        private var relayed: Set<UInt32> = []
+        /// First decisive answer per request for confirmed writes (Windows
+        /// `WaitForAckOutcomeAsync`): the target's ACK, or any error except a
+        /// MAX_RETRANSMIT after a relay ACK — the packet is already travelling then.
+        private var outcomes: [UInt32: AdminWriteOutcome] = [:]
 
         mutating func register(
             requestID: UInt32,
@@ -199,6 +235,8 @@ final class MeshtasticProtocolService {
             }
             failures.removeValue(forKey: requestID)
             acknowledgements.remove(requestID)
+            relayed.remove(requestID)
+            outcomes.removeValue(forKey: requestID)
         }
 
         @discardableResult
@@ -210,14 +248,27 @@ final class MeshtasticProtocolService {
             guard let destination = pendingDestinations[requestID] else { return false }
             if error != .none {
                 failures[requestID] = error
+                if outcomes[requestID] == nil,
+                   !(error == .maxRetransmit && relayed.contains(requestID)) {
+                    outcomes[requestID] = .rejected(error)
+                }
                 return true
             }
             if sourceNodeID == destination
                 || (sourceNodeID == 0 && zeroSourceRequestIDs.contains(requestID)) {
                 acknowledgements.insert(requestID)
+                if outcomes[requestID] == nil {
+                    outcomes[requestID] = .acknowledged
+                }
                 return true
             }
+            relayed.insert(requestID)
             return false
+        }
+
+        /// The confirmed-write answer so far; nil while still pending.
+        func outcome(for requestID: UInt32) -> AdminWriteOutcome? {
+            outcomes[requestID]
         }
 
         mutating func takeFailure(for requestID: UInt32) -> RoutingError? {
@@ -233,6 +284,8 @@ final class MeshtasticProtocolService {
             zeroSourceRequestIDs.remove(requestID)
             failures.removeValue(forKey: requestID)
             acknowledgements.remove(requestID)
+            relayed.remove(requestID)
+            outcomes.removeValue(forKey: requestID)
         }
     }
 
@@ -1462,7 +1515,13 @@ final class MeshtasticProtocolService {
         // (field number 3, varint type) that isn't in our slim proto.
         // Parse it from the raw payload to determine success vs. error code.
         let errorCode = parseRoutingErrorReason(from: data.payload)
-        let routingError = RoutingError(rawValue: errorCode) ?? .none
+        let routingError = RoutingError.from(code: errorCode)
+        if routingError == .unknown {
+            AppLogger.shared.log(
+                "[ACK] Unknown routing error code \(errorCode) for requestId=\(data.requestID)",
+                debug: true
+            )
+        }
         let matchedAdminRequest = adminRoutingTracker.record(
             requestID: data.requestID,
             sourceNodeID: packet.from,
@@ -1473,6 +1532,13 @@ final class MeshtasticProtocolService {
                 "[Admin] Routing NACK correlated with packetID=\(data.requestID): \(routingError.display)",
                 debug: true
             )
+        }
+        if routingError != .none, let refused = takeTrackedRequest(data.requestID) {
+            pendingTraceroutes.removeValue(forKey: data.requestID)
+            AppLogger.shared.log(
+                "[Request] \(refused.kind) to \(String(format: "!%08x", refused.dest)) refused: \(routingError.wireName)"
+            )
+            onRequestRefused?(refused.dest, refused.kind, routingError)
         }
         let storageContext: MessageStorageContext? = {
             if packet.from != 0 && packet.from != myNodeId {
@@ -2686,9 +2752,11 @@ final class MeshtasticProtocolService {
             targetName: targetName
         )
         pendingTraceroutes[packetId] = pending
+        trackRequest(packetId, dest: targetNodeId, kind: "Traceroute")
 
         guard await sendToRadio(packet: packet) else {
             pendingTraceroutes.removeValue(forKey: packetId)
+            _ = takeTrackedRequest(packetId)
             return false
         }
 
@@ -3143,16 +3211,20 @@ final class MeshtasticProtocolService {
         return snapshot
     }
 
-    /// Writes the exact diff in one firmware edit transaction. A failed category
-    /// aborts before commit so a partially loaded snapshot can never reset other
-    /// settings to protobuf defaults.
+    /// Writes the exact diff in one firmware edit transaction. Locally a failed
+    /// category aborts before commit so a partially loaded snapshot can never
+    /// reset other settings to protobuf defaults. Remote saves wait for the
+    /// target's answers instead (see `saveRemoteConfiguration`); `ackTimeout`
+    /// overrides the remote write timeout (default `remoteWriteAckTimeout`).
     @discardableResult
     func saveCompleteConfiguration(
         _ snapshot: MeshConfigurationSnapshot,
         replacing original: MeshConfigurationSnapshot,
         to target: AdminTarget = .local,
-        timeout: Duration = .seconds(30)
+        timeout: Duration = .seconds(30),
+        ackTimeout: Duration? = nil
     ) async throws -> MeshConfigurationDiff {
+        lastRemoteWriteReport = nil
         let diff = MeshConfigurationDiff.between(snapshot, and: original)
         guard !diff.isEmpty else { return diff }
         guard connectionService?.isConnected == true else {
@@ -3160,6 +3232,17 @@ final class MeshtasticProtocolService {
         }
         guard let destination = target.destination(localNodeID: myNodeId) else {
             throw DeviceConfigError.invalidTarget
+        }
+        let writes = configurationWrites(for: diff, of: snapshot)
+        if target.isRemote {
+            try await saveRemoteConfiguration(
+                writes,
+                target: target,
+                destination: destination,
+                timeout: timeout,
+                ackTimeout: ackTimeout ?? Self.remoteWriteAckTimeout(for: timeout)
+            )
+            return diff
         }
         let key = try await ensureAdminSession(for: target, destination: destination, timeout: timeout)
 
@@ -3180,45 +3263,64 @@ final class MeshtasticProtocolService {
         begin.beginEditSettings = true
         try await write(begin, label: String(localized: "Begin Edit"))
 
+        for entry in writes {
+            try await write(entry.message, label: entry.label)
+        }
+
+        var commit = Meshtastic_AdminMessage()
+        commit.commitEditSettings = true
+        try await write(commit, label: String(localized: "Commit"))
+        sessionPasskey = Data()
+        localSessionPasskeyDate = nil
+        return diff
+    }
+
+    /// The section writes of a save, in transaction order (without begin/commit).
+    private func configurationWrites(
+        for diff: MeshConfigurationDiff,
+        of snapshot: MeshConfigurationSnapshot
+    ) -> [(label: String, message: Meshtastic_AdminMessage)] {
+        var writes: [(label: String, message: Meshtastic_AdminMessage)] = []
+
         for category in diff.changedConfigCategories {
             // SessionkeyConfig carries no editable values; the actual key is in
             // AdminMessage.sessionPasskey and must not be set as normal config.
             guard category != .session else { continue }
             var message = Meshtastic_AdminMessage()
             message.setConfig = snapshot.config(for: category)
-            try await write(message, label: category.title)
+            writes.append((category.title, message))
         }
 
         for category in diff.changedModuleCategories {
             var message = Meshtastic_AdminMessage()
             message.setModuleConfig = snapshot.moduleConfig(for: category)
-            try await write(message, label: category.title)
+            writes.append((category.title, message))
         }
 
         if diff.ownerChanged {
             var message = Meshtastic_AdminMessage()
             message.setOwner = snapshot.owner
-            try await write(message, label: String(localized: "Owner"))
+            writes.append((String(localized: "Owner"), message))
         }
 
         if diff.channelsChanged {
             for channel in snapshot.channels.sorted(by: { $0.index < $1.index }) {
                 var message = Meshtastic_AdminMessage()
                 message.setChannel = channel
-                try await write(message, label: String(localized: "Channel \(channel.index)"))
+                writes.append((String(localized: "Channel \(channel.index)"), message))
             }
         }
 
         if diff.cannedMessageTextChanged {
             var message = Meshtastic_AdminMessage()
             message.setCannedMessageModuleMessages = snapshot.cannedMessageText
-            try await write(message, label: String(localized: "Canned messages"))
+            writes.append((String(localized: "Canned messages"), message))
         }
 
         if diff.ringtoneChanged {
             var message = Meshtastic_AdminMessage()
             message.setRingtoneMessage = snapshot.ringtone
-            try await write(message, label: String(localized: "Ringtone"))
+            writes.append((String(localized: "Ringtone"), message))
         }
 
         if diff.fixedPositionChanged {
@@ -3228,19 +3330,126 @@ final class MeshtasticProtocolService {
             } else {
                 message.removeFixedPosition = true
             }
-            try await write(message, label: String(localized: "Fixed position"))
+            writes.append((String(localized: "Fixed position"), message))
         }
+        return writes
+    }
+
+    /// Remote save with confirmed writes (Windows `SaveButton_Click`): the
+    /// begin-edit is awaited (a refusal ends the save before anything else is
+    /// sent; an expired session key is renewed once), then every section and the
+    /// commit go out at a 200 ms pace and their answers are judged together into
+    /// `lastRemoteWriteReport`. Any refused section throws `writesRefused`.
+    private func saveRemoteConfiguration(
+        _ writes: [(label: String, message: Meshtastic_AdminMessage)],
+        target: AdminTarget,
+        destination: UInt32,
+        timeout: Duration,
+        ackTimeout: Duration
+    ) async throws {
+        var begin = Meshtastic_AdminMessage()
+        begin.beginEditSettings = true
+        let beginLabel = String(localized: "Starting the change")
+        let (beginOutcome, key) = try await sendConfirmedRemoteAdminWrite(
+            begin,
+            label: beginLabel,
+            target: target,
+            destination: destination,
+            timeout: timeout,
+            ackTimeout: Self.beginEditAckTimeout(for: ackTimeout)
+        )
+        if case .rejected(let error) = beginOutcome {
+            clearRemoteAdminSession(for: destination)
+            throw DeviceConfigError.writeRefused(section: beginLabel, error: error)
+        }
+        // An unanswered begin does not stop the save (Windows does the same):
+        // the answer may just be lost; the read-back check follows.
 
         var commit = Meshtastic_AdminMessage()
         commit.commitEditSettings = true
-        try await write(commit, label: String(localized: "Commit"))
-        if target.isRemote {
-            clearRemoteAdminSession(for: destination)
-        } else {
-            sessionPasskey = Data()
-            localSessionPasskeyDate = nil
+        let batch = writes + [(String(localized: "The commit"), commit)]
+        var pending: [(label: String, requestID: UInt32, deadline: ContinuousClock.Instant)] = []
+        for (index, entry) in batch.enumerated() {
+            var message = entry.message
+            message.sessionPasskey = key
+            guard let requestID = await sendAdminPacket(
+                message,
+                toNodeID: destination,
+                wantResponse: false,
+                ackTimeout: ackTimeout
+            ) else {
+                for sent in pending { adminRoutingTracker.finish(sent.requestID) }
+                clearRemoteAdminSession(for: destination)
+                throw DeviceConfigError.writeFailed(entry.label)
+            }
+            pending.append((entry.label, requestID, ContinuousClock.now.advanced(by: ackTimeout)))
+            if index < batch.count - 1 {
+                try await Task.sleep(for: Self.remoteWritePacing)
+            }
         }
-        return diff
+
+        let outcomes = try await awaitAdminOutcomes(pending.map { ($0.requestID, $0.deadline) })
+        clearRemoteAdminSession(for: destination)
+
+        var report = AdminWriteReport()
+        for (entry, outcome) in zip(pending, outcomes) {
+            switch outcome {
+            case .acknowledged: report.acknowledged.append(entry.label)
+            case .rejected(let error): report.rejected.append((entry.label, error))
+            case .unanswered: report.unanswered.append(entry.label)
+            }
+        }
+        AppLogger.shared.log(
+            "[Admin] Remote save to \(String(format: "!%08x", destination)): "
+                + "\(report.acknowledged.count) acknowledged, \(report.rejected.count) refused, "
+                + "\(report.unanswered.count) unanswered of \(pending.count)"
+        )
+        lastRemoteWriteReport = report
+        if !report.rejected.isEmpty {
+            throw DeviceConfigError.writesRefused(report.rejected)
+        }
+    }
+
+    /// Pause between the writes of a remote save (Windows `QueueWriteAsync`).
+    private static let remoteWritePacing: Duration = .milliseconds(200)
+
+    /// One remote admin write that waits for the target's answer. An
+    /// ADMIN_BAD_SESSION_KEY (the target keeps a key for 300 s, easily exceeded
+    /// while editing) renews the session key once and repeats the write.
+    private func sendConfirmedRemoteAdminWrite(
+        _ message: Meshtastic_AdminMessage,
+        label: String,
+        target: AdminTarget,
+        destination: UInt32,
+        wantResponse: Bool = false,
+        timeout: Duration,
+        ackTimeout: Duration
+    ) async throws -> (outcome: AdminWriteOutcome, key: Data) {
+        func attempt(with key: Data) async throws -> AdminWriteOutcome {
+            var authenticated = message
+            authenticated.sessionPasskey = key
+            guard let requestID = await sendAdminPacket(
+                authenticated,
+                toNodeID: destination,
+                wantResponse: wantResponse,
+                ackTimeout: ackTimeout
+            ) else {
+                throw DeviceConfigError.writeFailed(label)
+            }
+            return try await awaitAdminOutcome(requestID: requestID, timeout: ackTimeout)
+        }
+
+        var key = try await ensureAdminSession(for: target, destination: destination, timeout: timeout)
+        var outcome = try await attempt(with: key)
+        if outcome == .rejected(.adminBadSessionKey) {
+            AppLogger.shared.log(
+                "[Admin] Session key refused by \(String(format: "!%08x", destination)) — renewing and retrying"
+            )
+            clearRemoteAdminSession(for: destination)
+            key = try await ensureAdminSession(for: target, destination: destination, timeout: timeout)
+            outcome = try await attempt(with: key)
+        }
+        return (outcome, key)
     }
 
     // MARK: - Configuration backup / restore (local node)
@@ -3305,17 +3514,36 @@ final class MeshtasticProtocolService {
         return candidates.compactMap { $0 }.first { !$0.isEmpty }
     }
 
+    /// Sends a single admin action. Remote targets: waits for the target's
+    /// answer (a refusal throws `routingFailed`). Local targets keep the short
+    /// wait — a local reboot or reset usually restarts before answering — and
+    /// report `.acknowledged` unless a NAK came.
     @discardableResult
     func performAdminAction(
         _ action: AdminNodeAction,
         on target: AdminTarget = .local,
-        timeout: Duration = .seconds(30)
-    ) async throws -> Bool {
+        timeout: Duration = .seconds(30),
+        ackTimeout: Duration? = nil
+    ) async throws -> AdminWriteOutcome {
         guard connectionService?.isConnected == true else {
             throw DeviceConfigError.notConnected
         }
         guard let destination = target.destination(localNodeID: myNodeId) else {
             throw DeviceConfigError.invalidTarget
+        }
+        if target.isRemote {
+            let (outcome, _) = try await sendConfirmedRemoteAdminWrite(
+                action.adminMessage(),
+                label: String(localized: "Administrative action"),
+                target: target,
+                destination: destination,
+                timeout: timeout,
+                ackTimeout: ackTimeout ?? Self.remoteWriteAckTimeout(for: timeout)
+            )
+            if case .rejected(let error) = outcome {
+                throw DeviceConfigError.routingFailed(error)
+            }
+            return outcome
         }
         let key = try await ensureAdminSession(for: target, destination: destination, timeout: timeout)
         var message = action.adminMessage()
@@ -3328,7 +3556,7 @@ final class MeshtasticProtocolService {
             throw DeviceConfigError.writeFailed(String(localized: "Administrative action"))
         }
         try await waitForAdminRoutingOutcome(requestID: requestID)
-        return true
+        return .acknowledged
     }
 
     /// Windows parity quick setup: SHORT_SLOW, EU_868 (forced: the profile is only
@@ -4136,16 +4364,34 @@ final class MeshtasticProtocolService {
         if type == .userInfo {
             _ = nodeInfoRequestThrottle.shouldRequest(node: destinationId, force: true, burstGuard: false)
         }
-        return await sendInfoRequest(type, to: destinationId, channel: channel)
+        return await sendInfoRequest(type, to: destinationId, channel: channel, trackingKind: type.displayName)
+    }
+
+    // MARK: - Refused own requests
+
+    private func trackRequest(_ packetID: UInt32, dest: UInt32, kind: String) {
+        let now = Date()
+        trackedRequests = trackedRequests.filter {
+            now.timeIntervalSince($0.value.at) <= Self.trackedRequestLifetime
+        }
+        trackedRequests[packetID] = (dest, kind, now)
+    }
+
+    private func takeTrackedRequest(_ packetID: UInt32) -> (dest: UInt32, kind: String)? {
+        guard let entry = trackedRequests.removeValue(forKey: packetID) else { return nil }
+        return (entry.dest, entry.kind)
     }
 
     /// Sends an info request. A user-info request carries our own `User` (with our
     /// public key) so the node can reply PKI-encrypted and learns our key.
+    /// With `trackingKind` a routing NAK for it is reported via `onRequestRefused`;
+    /// automatic requests pass nil (Windows does not track those either).
     @discardableResult
     private func sendInfoRequest(
         _ type: NodeInfoRequestType,
         to destinationId: UInt32,
-        channel: UInt32?
+        channel: UInt32?,
+        trackingKind: String? = nil
     ) async -> Bool {
         guard myNodeId != 0, destinationId != 0 else { return false }
 
@@ -4175,9 +4421,14 @@ final class MeshtasticProtocolService {
         packet.hopStart = 7
         packet.decoded = data
 
+        if let trackingKind {
+            trackRequest(packet.id, dest: destinationId, kind: trackingKind)
+        }
         let sent = await sendToRadio(packet: packet)
         if sent {
             AppLogger.shared.log("[Protocol] \(type.rawValue) request sent to \(nodeDisplayName(destinationId))", debug: true)
+        } else if trackingKind != nil {
+            _ = takeTrackedRequest(packet.id)
         }
         return sent
     }
@@ -4357,41 +4608,46 @@ final class MeshtasticProtocolService {
     /// For a remote target the command is authenticated with that node's own
     /// session key and routed to it instead of mutating the locally connected
     /// radio.
+    /// Remote targets wait for the target's answer (a refusal throws
+    /// `routingFailed`); the local target keeps the unconfirmed local command.
     @discardableResult
     func setFavorite(
         _ isFavorite: Bool,
         nodeId: UInt32,
         on target: AdminTarget,
-        timeout: Duration = .seconds(30)
-    ) async throws -> Bool {
+        timeout: Duration = .seconds(30),
+        ackTimeout: Duration? = nil
+    ) async throws -> AdminWriteOutcome {
         guard nodeId != 0,
               let destination = target.destination(localNodeID: myNodeId)
         else { throw DeviceConfigError.invalidTarget }
+        let label = String(localized: "Remote favorite")
         if !target.isRemote {
-            return await setFavorite(isFavorite, nodeId: nodeId)
+            guard await setFavorite(isFavorite, nodeId: nodeId) else {
+                throw DeviceConfigError.writeFailed(label)
+            }
+            return .acknowledged
         }
 
-        let key = try await ensureAdminSession(
-            for: target,
-            destination: destination,
-            timeout: timeout
-        )
         var admin = Meshtastic_AdminMessage()
         if isFavorite {
             admin.setFavoriteNode = nodeId
         } else {
             admin.removeFavoriteNode = nodeId
         }
-        admin.sessionPasskey = key
-        guard let requestID = await sendAdminPacket(
+        let (outcome, _) = try await sendConfirmedRemoteAdminWrite(
             admin,
-            toNodeID: destination,
-            wantResponse: true
-        ) else {
-            return false
+            label: label,
+            target: target,
+            destination: destination,
+            wantResponse: true,
+            timeout: timeout,
+            ackTimeout: ackTimeout ?? Self.remoteWriteAckTimeout(for: timeout)
+        )
+        if case .rejected(let error) = outcome {
+            throw DeviceConfigError.routingFailed(error)
         }
-        try await waitForAdminRoutingOutcome(requestID: requestID)
-        return true
+        return outcome
     }
 
     @discardableResult
@@ -4805,11 +5061,15 @@ final class MeshtasticProtocolService {
         return packet
     }
 
+    /// Sends one admin packet and registers it for routing correlation. The
+    /// registration is dropped after 60 s, or later when a confirmed write waits
+    /// longer (`ackTimeout` + 10 s), so the answer can still be matched.
     @discardableResult
     private func sendAdminPacket(
         _ admin: Meshtastic_AdminMessage,
         toNodeID: UInt32,
-        wantResponse: Bool
+        wantResponse: Bool,
+        ackTimeout: Duration? = nil
     ) async -> UInt32? {
         guard let data = try? admin.serializedData() else { return nil }
         guard myNodeId != 0, toNodeID != 0, toNodeID != UInt32.max else { return nil }
@@ -4853,8 +5113,9 @@ final class MeshtasticProtocolService {
             adminRoutingTracker.finish(packetID)
             return nil
         }
+        let autoFinish = max(Duration.seconds(60), (ackTimeout ?? .zero) + .seconds(10))
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(60))
+            try? await Task.sleep(for: autoFinish)
             self?.adminRoutingTracker.finish(packetID)
         }
         return packetID
@@ -4888,6 +5149,49 @@ final class MeshtasticProtocolService {
         throw DeviceConfigError.routingFailed(error)
     }
 
+    /// How long a remote target gets to answer a write: the configured timeout,
+    /// but at least 20 s — a relayed answer takes its time (Windows `WriteAckTimeout`).
+    nonisolated static func remoteWriteAckTimeout(for configured: Duration) -> Duration {
+        max(configured, .seconds(20))
+    }
+
+    /// The begin-edit is waited for before anything else is sent, so it gets at most 15 s.
+    nonisolated static func beginEditAckTimeout(for writeAckTimeout: Duration) -> Duration {
+        min(.seconds(15), writeAckTimeout)
+    }
+
+    /// Waits for the target's answer to one confirmed write.
+    private func awaitAdminOutcome(requestID: UInt32, timeout: Duration) async throws -> AdminWriteOutcome {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        return try await awaitAdminOutcomes([(requestID, deadline)])[0]
+    }
+
+    /// Waits for several confirmed writes at once; each has its own deadline
+    /// (its send time plus the ack timeout). Silence until the deadline is `.unanswered`.
+    private func awaitAdminOutcomes(
+        _ requests: [(requestID: UInt32, deadline: ContinuousClock.Instant)]
+    ) async throws -> [AdminWriteOutcome] {
+        var results = [AdminWriteOutcome?](repeating: nil, count: requests.count)
+        defer {
+            for request in requests { adminRoutingTracker.finish(request.requestID) }
+        }
+        while true {
+            let now = ContinuousClock.now
+            for (index, request) in requests.enumerated() where results[index] == nil {
+                if let outcome = adminRoutingTracker.outcome(for: request.requestID) {
+                    results[index] = outcome
+                } else if now >= request.deadline {
+                    results[index] = .unanswered
+                }
+            }
+            if results.allSatisfy({ $0 != nil }) { return results.compactMap { $0 } }
+            try Task.checkCancellation()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    /// Local writes: wait briefly and tolerate silence — a local commit often
+    /// reboots the device before it answers. A NAK still throws.
     private func waitForAdminRoutingOutcome(
         requestID: UInt32,
         timeout: Duration = .seconds(1)

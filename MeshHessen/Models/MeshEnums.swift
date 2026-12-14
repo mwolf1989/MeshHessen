@@ -22,8 +22,19 @@ enum RoutingError: Int, CaseIterable, Identifiable {
     case adminBadSessionKey = 36
     case adminPublicKeyUnauthorized = 37
     case rateLimitExceeded = 38
+    case pkiSendFailPublicKey = 39
+    /// A code this app does not know yet (newer firmware). Never on the wire.
+    case unknown = -1
 
     var id: Int { rawValue }
+
+    /// Maps a wire `Routing.Error` code: 0 is success, a known code its case,
+    /// anything else `.unknown` — never `.none`, or a NAK would read as delivered.
+    static func from(code: Int) -> RoutingError {
+        guard code != 0 else { return .none }
+        guard code >= 0, let error = RoutingError(rawValue: code) else { return .unknown }
+        return error
+    }
 
     var display: String {
         switch self {
@@ -44,7 +55,84 @@ enum RoutingError: Int, CaseIterable, Identifiable {
         case .adminBadSessionKey:           return String(localized: "Bad admin session key")
         case .adminPublicKeyUnauthorized:   return String(localized: "Admin key unauthorized")
         case .rateLimitExceeded:            return String(localized: "Rate limit exceeded")
+        case .pkiSendFailPublicKey:         return String(localized: "Recipient's public key missing")
+        case .unknown:                      return String(localized: "Unknown error")
         }
+    }
+
+    /// Protobuf enum name as the firmware log prints it, e.g. `MAX_RETRANSMIT`.
+    var wireName: String {
+        switch self {
+        case .none:                         return "NONE"
+        case .noRoute:                      return "NO_ROUTE"
+        case .gotNak:                       return "GOT_NAK"
+        case .timeout:                      return "TIMEOUT"
+        case .noInterface:                  return "NO_INTERFACE"
+        case .maxRetransmit:                return "MAX_RETRANSMIT"
+        case .noChannel:                    return "NO_CHANNEL"
+        case .tooLarge:                     return "TOO_LARGE"
+        case .noResponse:                   return "NO_RESPONSE"
+        case .dutyCycleLimit:               return "DUTY_CYCLE_LIMIT"
+        case .badRequest:                   return "BAD_REQUEST"
+        case .notAuthorized:                return "NOT_AUTHORIZED"
+        case .pkiFailed:                    return "PKI_FAILED"
+        case .pkiUnknownPubkey:             return "PKI_UNKNOWN_PUBKEY"
+        case .adminBadSessionKey:           return "ADMIN_BAD_SESSION_KEY"
+        case .adminPublicKeyUnauthorized:   return "ADMIN_PUBLIC_KEY_UNAUTHORIZED"
+        case .rateLimitExceeded:            return "RATE_LIMIT_EXCEEDED"
+        case .pkiSendFailPublicKey:         return "PKI_SEND_FAIL_PUBLIC_KEY"
+        case .unknown:                      return "UNKNOWN"
+        }
+    }
+
+    /// Plain-language reason (Windows `StrNak*`); empty for `.none`.
+    var explanation: String {
+        switch self {
+        case .none:
+            return ""
+        case .noRoute:
+            return String(localized: "No route to the recipient is known.")
+        case .gotNak:
+            return String(localized: "A node on the way refused the delivery.")
+        case .timeout:
+            return String(localized: "Timed out – no answer.")
+        case .noInterface:
+            return String(localized: "The node could not transmit the packet – transmitting is switched off or the region is not set.")
+        case .maxRetransmit:
+            return String(localized: "No acknowledgement despite all retries – the recipient is unreachable or the link is congested.")
+        case .noChannel:
+            return String(localized: "The recipient could not decrypt the packet: channel or key do not match. For a direct message it usually still holds an old key of yours (e.g. after a factory reset or reflash) – it has to delete your node and learn it again.")
+        case .tooLarge:
+            return String(localized: "The packet is too large for the radio link.")
+        case .noResponse:
+            return String(localized: "The recipient got the request but did not answer it.")
+        case .dutyCycleLimit:
+            return String(localized: "Duty cycle limit reached – the node may not transmit right now. Try again later.")
+        case .badRequest:
+            return String(localized: "The node rejected the request as invalid.")
+        case .notAuthorized:
+            return String(localized: "Not authorized.")
+        case .pkiFailed:
+            return String(localized: "Encrypting for the recipient failed (PKI).")
+        case .pkiUnknownPubkey:
+            return String(localized: "The recipient does not know your key yet. Your node has sent it its node info – simply send again.")
+        case .adminBadSessionKey:
+            return String(localized: "The admin session key has expired or is invalid – repeat the operation.")
+        case .adminPublicKeyUnauthorized:
+            return String(localized: "Your key is not stored as an admin key on the target node.")
+        case .rateLimitExceeded:
+            return String(localized: "Too many requests in a short time – the node dropped this one. Wait a moment.")
+        case .pkiSendFailPublicKey:
+            return String(localized: "The node has no public key of the recipient and sent nothing. Request the recipient's user info first.")
+        case .unknown:
+            return String(localized: "The node reported an error this app does not know yet.")
+        }
+    }
+
+    /// "explanation [WIRE_NAME]" (Windows `RoutingErrorText.Describe`); empty for `.none`.
+    var describe: String {
+        guard self != .none else { return "" }
+        return "\(explanation) [\(wireName)]"
     }
 
     var color: Color {
@@ -56,11 +144,10 @@ enum RoutingError: Int, CaseIterable, Identifiable {
         }
     }
 
-    /// Remediation shown with a rejected remote-admin request (Windows parity).
+    /// Remediation shown with a rejected remote-admin request (Windows parity),
+    /// only where `explanation` does not already say it.
     var adminHint: String? {
         switch self {
-        case .adminPublicKeyUnauthorized:
-            return String(localized: "The remote node does not list this node's public key as an admin key.")
         case .pkiFailed, .pkiUnknownPubkey:
             return String(localized: "The remote node's public key is unknown or outdated. Request its node info and try again.")
         case .maxRetransmit, .noRoute:
@@ -73,12 +160,32 @@ enum RoutingError: Int, CaseIterable, Identifiable {
     var canRetry: Bool {
         switch self {
         case .none, .noChannel, .tooLarge, .notAuthorized, .pkiFailed,
-             .pkiUnknownPubkey, .adminBadSessionKey, .adminPublicKeyUnauthorized:
+             .pkiUnknownPubkey, .adminBadSessionKey, .adminPublicKeyUnauthorized,
+             .pkiSendFailPublicKey:
             return false
         default:
             return true
         }
     }
+}
+
+// MARK: - Admin write outcome
+
+/// What the target node answered to one admin write (Windows `AckOutcome`).
+enum AdminWriteOutcome: Equatable, Sendable {
+    /// The target itself acknowledged the write.
+    case acknowledged
+    /// The target or the route refused it with a routing error.
+    case rejected(RoutingError)
+    /// No answer from the target within the timeout.
+    case unanswered
+}
+
+/// The target's answers to the sections of one remote save.
+struct AdminWriteReport {
+    var acknowledged: [String] = []
+    var rejected: [(section: String, error: RoutingError)] = []
+    var unanswered: [String] = []
 }
 
 // MARK: - Device Roles
