@@ -102,6 +102,6 @@ struct MessageFormatToolbar: View {
     }
 
     private func apply(_ newText: String) {
-        text = MessageItem.truncatingToPayloadLimit(newText)
+        text = newText
     }
 }

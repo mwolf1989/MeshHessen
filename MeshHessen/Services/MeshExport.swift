@@ -123,6 +123,7 @@ enum MeshExport {
                 switch msg.deliveryState {
                 case .none: return "none"
                 case .pending: return "pending"
+                case .forwarded: return "forwarded"
                 case .acknowledged: return "acknowledged"
                 case .failed(let reason): return "failed: \(reason)"
                 }

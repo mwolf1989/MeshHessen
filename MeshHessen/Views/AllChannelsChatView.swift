@@ -119,10 +119,6 @@ struct AllChannelsChatView: View {
                     TextField("Message…", text: $messageText, axis: .vertical)
                         .lineLimit(1...6)
                         .focused($inputFocused)
-                        .onChange(of: messageText) { _, value in
-                            let limited = MessageItem.truncatingToPayloadLimit(value)
-                            if limited != value { messageText = limited }
-                        }
                         .onKeyPress(.return, phases: .down) { press in
                             if press.modifiers.contains(.shift) {
                                 messageText += "\n"
@@ -138,10 +134,7 @@ struct AllChannelsChatView: View {
                         .keyboardShortcut(.return, modifiers: .command)
                 }
 
-                Text("\(MessageItem.payloadByteCount(messageText))/\(MessageItem.maximumPayloadBytes) Bytes")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                MessageByteCounter(text: trimmedMessage, replyId: replyingTo?.packetId ?? 0)
             }
             .padding(10)
         }
@@ -197,7 +190,10 @@ struct AllChannelsChatView: View {
     }
 
     private var canSend: Bool {
-        !trimmedMessage.isEmpty && !isSending && appState.protocolReady
+        !trimmedMessage.isEmpty
+            && TextMessageBudget.fits(text: trimmedMessage, replyId: replyingTo?.packetId ?? 0)
+            && !isSending
+            && appState.protocolReady
     }
 
     private func channelDisplayName(for message: MessageItem) -> String {
@@ -214,9 +210,9 @@ struct AllChannelsChatView: View {
     }
 
     private func send() {
-        guard !trimmedMessage.isEmpty else { return }
         let text = trimmedMessage
         let replyPacketID = replyingTo?.packetId
+        guard !text.isEmpty, TextMessageBudget.fits(text: text, replyId: replyPacketID ?? 0) else { return }
         messageText = ""
         replyingTo = nil
         isSending = true
@@ -232,7 +228,7 @@ struct AllChannelsChatView: View {
 
     private func sendSOS() {
         let extra = trimmedMessage
-        let text = MessageItem.truncatingToPayloadLimit(AlertBell.text(extra))
+        let text = TextMessageBudget.truncating(AlertBell.text(extra))
         messageText = ""
         replyingTo = nil
         isSending = true

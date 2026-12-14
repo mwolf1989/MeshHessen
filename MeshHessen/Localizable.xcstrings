@@ -24406,6 +24406,86 @@
           }
         }
       }
+    },
+    "✓✓ Forwarded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "✓✓ Weitergeleitet"
+          }
+        }
+      }
+    },
+    "Forwarded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weitergeleitet"
+          }
+        }
+      }
+    },
+    "Relayed – another node has passed the message on, the recipient has not confirmed yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weitergeleitet – ein anderer Node hat die Nachricht weitergegeben, der Empfänger hat noch nicht bestätigt"
+          }
+        }
+      }
+    },
+    "heard on the air" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "per Funk gehört"
+          }
+        }
+      }
+    },
+    "only heard via MQTT, the radio keeps retrying" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nur über MQTT gehört, die Funk-Wiederholungen laufen weiter"
+          }
+        }
+      }
+    },
+    "only heard via the local network (UDP), the radio keeps retrying" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nur über das lokale Netz (UDP) gehört, die Funk-Wiederholungen laufen weiter"
+          }
+        }
+      }
+    },
+    "Message too long: %lld of %lld bytes – umlauts, Hebrew and Cyrillic take 2 bytes per character, emoji 4" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachricht zu lang: %1$lld von %2$lld Bytes – Umlaute, Hebräisch und Kyrillisch zählen 2 Bytes je Zeichen, Emojis 4"
+          }
+        }
+      }
+    },
+    "Bytes of this message / maximum per packet. Umlauts, Hebrew and Cyrillic take 2 bytes per character, emoji 4; a reply costs 5 bytes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bytes dieser Nachricht / Maximum pro Paket. Umlaute, Hebräisch und Kyrillisch zählen 2 Bytes je Zeichen, Emojis 4; eine Antwort kostet 5 Bytes"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

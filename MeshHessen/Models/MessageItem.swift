@@ -1,5 +1,7 @@
 import Foundation
 
+import SwiftProtobuf
+
 /// Identifies the conversation bucket in which a message is stored.
 /// Meshtastic packet IDs are not globally unique, so the bucket is part of
 /// the durable identity used for deduplication.
@@ -72,12 +74,16 @@ struct MessagePage: Sendable {
 enum MessageDeliveryState: Equatable, Sendable {
     case none
     case pending
+    /// A relay passed the message on (implicit ACK from our own node); the
+    /// addressee has not confirmed it yet. Persisted as `"forwarded"`.
+    case forwarded
     case acknowledged
     case failed(String)
 
     /// Merge potentially duplicated or out-of-order routing responses.
     /// A successful acknowledgement is terminal and must never be replaced by
-    /// a later timeout/NACK from another transport path.
+    /// a later timeout/NACK from another transport path. `.forwarded` only
+    /// gives way to `.acknowledged` or `.failed`.
     func merging(_ incoming: MessageDeliveryState) -> MessageDeliveryState {
         switch (self, incoming) {
         case (.acknowledged, _):
@@ -86,11 +92,111 @@ enum MessageDeliveryState: Equatable, Sendable {
             return incoming
         case (.failed, _):
             return self
+        case (.forwarded, .failed):
+            return incoming
+        case (.forwarded, _):
+            return self
         case (.pending, .none):
             return self
         default:
             return incoming
         }
+    }
+}
+
+/// How a relay's copy of our packet was overheard, from the implicit ACK's
+/// `transport_mechanism` (firmware 2.8.3+). Only a LoRa copy ends the radio's retries.
+enum RelayBearer: Sendable, Equatable {
+    /// Not reported (firmware before 2.8.3, or not an implicit ACK).
+    case unknown
+    case lora
+    case mqtt
+    case udp
+
+    init(_ transport: Meshtastic_MeshPacket.TransportMechanism) {
+        switch transport {
+        case .transportLora, .transportLoraAlt1, .transportLoraAlt2, .transportLoraAlt3:
+            self = .lora
+        case .transportMqtt:
+            self = .mqtt
+        case .transportMulticastUdp, .transportUnicastUdp:
+            self = .udp
+        default:
+            self = .unknown
+        }
+    }
+}
+
+/// A routing ACK/NAK for one of our packets. `fromId` is who answered: the
+/// addressee (a receipt) or our own node (implicit relay ACK, own NAKs).
+/// `relayNode` is the relayer's last id byte. Windows `DeliveryUpdate`.
+struct DeliveryEvent: Sendable {
+    var fromId: UInt32
+    var error: RoutingError
+    var relayNode: UInt32 = 0
+    var bearer: RelayBearer = .unknown
+
+    var isAck: Bool { error == .none }
+}
+
+/// Size budget of a text message (Windows `TextMessageBudget`). The firmware refuses a
+/// packet whose encoded `Data` exceeds DATA_PAYLOAD_LEN (233 bytes) with TOO_LARGE; Android
+/// checks exactly that bound. Characters are not bytes: umlauts, Hebrew and Cyrillic take
+/// 2 bytes, most emoji 4.
+enum TextMessageBudget {
+    /// `DATA_PAYLOAD_LEN`: the encoded `Data` proto must fit this.
+    static let maxPayloadBytes = 233
+    /// Portnum (tag + value) + payload tag + two-byte length varint (text ≥ 128 bytes).
+    private static let portAndLengthBytes = 5
+    /// `reply_id` is fixed32: tag + 4 bytes.
+    private static let replyIdBytes = 5
+
+    /// UTF-8 bytes of the text itself.
+    static func bytes(of text: String) -> Int {
+        text.utf8.count
+    }
+
+    /// Text bytes that fit one packet: 228, or 223 for a reply.
+    static func maxTextBytes(replyId: UInt32 = 0) -> Int {
+        maxPayloadBytes - portAndLengthBytes - (replyId != 0 ? replyIdBytes : 0)
+    }
+
+    /// The `Data` payload of a text message, optionally replying to another packet. No emoji
+    /// marker is set, so replies stay distinct from reactions.
+    static func textMessageData(text: String, replyToPacketId: UInt32? = nil) -> Meshtastic_Data {
+        var data = Meshtastic_Data()
+        data.portnum = .textMessageApp
+        data.payload = Data(text.utf8)
+        if let replyToPacketId, replyToPacketId != 0 {
+            data.replyID = replyToPacketId
+        }
+        return data
+    }
+
+    /// Exact size of the encoded `Data` the client would send.
+    static func encodedSize(text: String, replyId: UInt32 = 0) -> Int {
+        (try? textMessageData(text: text, replyToPacketId: replyId).serializedData().count) ?? Int.max
+    }
+
+    static func fits(text: String, replyId: UInt32 = 0) -> Bool {
+        encodedSize(text: text, replyId: replyId) <= maxPayloadBytes
+    }
+
+    /// Cuts generated text (SOS / alert bell) to the budget at a Character boundary, so an
+    /// emoji or composed grapheme is never split into invalid UTF-8. Never used on user input.
+    static func truncating(_ text: String, replyId: UInt32 = 0) -> String {
+        let limit = maxTextBytes(replyId: replyId)
+        guard bytes(of: text) > limit else { return text }
+
+        var result = ""
+        var byteCount = 0
+        for character in text {
+            let characterBytes = String(character).utf8.count
+            guard byteCount + characterBytes <= limit else { break }
+            result.append(character)
+            byteCount += characterBytes
+        }
+        return result
     }
 }
 
@@ -106,7 +212,6 @@ enum AckProof: Int, Sendable {
 
 /// A single message in a channel or DM conversation
 struct MessageItem: Identifiable, Sendable {
-    static let maximumPayloadBytes = 200
     static let unknownChannelIndex = -1
 
     /// Stable local identity. Messages without a usable mesh packet ID use
@@ -133,6 +238,10 @@ struct MessageItem: Identifiable, Sendable {
     var deliveryState: MessageDeliveryState = .none
     /// Signed-ACK verdict for the acknowledgement. In memory only (not persisted).
     var ackProof: AckProof = .absent
+    /// Last id byte of the node that relayed our message (0 = unknown). In memory only.
+    var relayNode: UInt32 = 0
+    /// How the relay's copy was overheard. In memory only.
+    var relayBearer: RelayBearer = .unknown
 
     /// RF metadata captured with the packet. `nil` means unavailable (for
     /// example for MQTT traffic or imported legacy history).
@@ -188,6 +297,36 @@ struct MessageItem: Identifiable, Sendable {
     /// Whether this message has any reactions
     var hasReactions: Bool { !reactionsByEmoji.isEmpty }
 
+    /// Applies a routing ACK/NAK to one of our own messages, with the Android rules
+    /// (Windows `MessageItem.ApplyDelivery`): only an ACK from the addressed node is a
+    /// receipt; any other ACK (the firmware's implicit ACK once a relay repeated the
+    /// packet) means forwarded; a broadcast is delivered by any ACK. MAX_RETRANSMIT
+    /// after a relay ACK is ignored, every other NAK fails the message. A receipt is
+    /// final; a late receipt recovers a failed message. Returns true when applied.
+    @discardableResult
+    mutating func applyDelivery(_ event: DeliveryEvent, myNodeId: UInt32) -> Bool {
+        guard fromId == myNodeId else { return false }
+        let broadcast = !isDirect
+        let receipt = event.isAck && (broadcast || event.fromId == toId)
+        guard deliveryState != .acknowledged else { return false }
+
+        if event.isAck {
+            if !receipt, event.relayNode != 0 { relayNode = event.relayNode }
+            // A DM's receipt comes from the peer and says nothing about a relay.
+            // Once heard on LoRa the retries are over, so LoRa wins over MQTT/UDP.
+            if broadcast || !receipt, event.bearer != .unknown, relayBearer != .lora {
+                relayBearer = event.bearer
+            }
+            deliveryState = receipt ? .acknowledged : .forwarded
+            return true
+        }
+        if event.error == .maxRetransmit, deliveryState == .forwarded {
+            return false
+        }
+        deliveryState = .failed(event.error.describe)
+        return true
+    }
+
     /// The placeholder turned into the decrypted text message. Identity, timestamps
     /// and RF metadata are kept so the bubble is updated in place, not duplicated.
     func applyingLateDecryption(
@@ -240,28 +379,6 @@ struct MessageItem: Identifiable, Sendable {
             normalized.channelName = Self.unknownChannelName(hash: hash)
         }
         return normalized
-    }
-
-    /// UTF-8 byte count used by Meshtastic's text-payload limit.
-    static func payloadByteCount(_ text: String) -> Int {
-        text.utf8.count
-    }
-
-    /// Truncates at a Character boundary so a pasted emoji or composed
-    /// grapheme is never split into invalid UTF-8.
-    static func truncatingToPayloadLimit(_ text: String) -> String {
-        guard payloadByteCount(text) > maximumPayloadBytes else { return text }
-
-        var result = ""
-        var byteCount = 0
-        for character in text {
-            let characterText = String(character)
-            let characterBytes = characterText.utf8.count
-            guard byteCount + characterBytes <= maximumPayloadBytes else { break }
-            result.append(character)
-            byteCount += characterBytes
-        }
-        return result
     }
 
     private static func persistedUnknownChannelHash(in name: String) -> Int? {

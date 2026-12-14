@@ -90,6 +90,8 @@ final class MeshtasticProtocolService {
     private let telemetryDatabase: TelemetryDatabaseService
 
     var connectionService: (any ConnectionService)?
+    /// Key store for the contact pushed before a DM; tests inject a temporary one.
+    var nodeKeyService: NodeKeyService = .shared
     var onFromRadioPayloadReceived: ((Data) -> Void)?
     var onMqttProxyMessageReceived: ((Meshtastic_MqttClientProxyMessage) -> Void)?
     var onMqttConfigurationReceived: ((Meshtastic_ModuleConfig.MQTTConfig) -> Void)?
@@ -137,6 +139,9 @@ final class MeshtasticProtocolService {
     private var sessionCloseSent = false
     private var configComplete = false
     private var sessionPasskey = Data()
+    /// When each DM recipient's contact was last pushed to our node (at most once per 10 min).
+    private var localContactPushed: [UInt32: Date] = [:]
+    private static let localContactPushInterval: TimeInterval = 600
 
     private var tempChannels = ChannelSnapshotAccumulator()
     private var isCollectingChannelSnapshot = false
@@ -336,6 +341,7 @@ final class MeshtasticProtocolService {
         configComplete = false
         sessionPasskey = Data()
         localSessionPasskeyDate = nil
+        localContactPushed.removeAll()
         remoteSessionPasskeys.removeAll()
         remoteSessionPasskeyDates.removeAll()
         adminResponses.removeAll()
@@ -1557,13 +1563,7 @@ final class MeshtasticProtocolService {
     /// Builds a regular text payload, optionally referencing another packet.
     /// An emoji marker is deliberately not set so replies remain distinct from reactions.
     nonisolated static func makeTextMessageData(text: String, replyToPacketId: UInt32? = nil) -> Meshtastic_Data {
-        var data = Meshtastic_Data()
-        data.portnum = .textMessageApp
-        data.payload = Data(text.utf8)
-        if let replyToPacketId, replyToPacketId != 0 {
-            data.replyID = replyToPacketId
-        }
-        return data
+        TextMessageBudget.textMessageData(text: text, replyToPacketId: replyToPacketId)
     }
 
     // MARK: - Routing / ACK
@@ -1605,56 +1605,31 @@ final class MeshtasticProtocolService {
             )
             onRequestRefused?(refused.dest, refused.kind, routingError)
         }
-        let storageContext: MessageStorageContext? = {
-            if packet.from != 0 && packet.from != myNodeId {
-                return .directMessage(partnerNodeId: packet.from)
-            }
-            guard let message = appState?.findMessageByPacketId(data.requestID) else {
-                let channelIndex = resolvedChannelIndex(for: packet.channel)
-                return channelIndex >= 0 ? .channel(channelIndex) : nil
-            }
-            if message.isDirect {
-                let partnerNodeId = message.fromId == myNodeId ? message.toId : message.fromId
-                return .directMessage(partnerNodeId: partnerNodeId)
-            }
-            return .channel(message.channelIndex)
-        }()
-
-        // For DMs (unicast): ignore the local ACK from our own node — only
-        // mark as acknowledged when the actual destination node responds.
-        // The firmware sends a local routing ACK when it accepts the ToRadio
-        // packet, but that doesn't mean the recipient received it.
-        // For broadcasts/channel messages: accept the local ACK since no
-        // destination node will send a separate ACK.
-        let isFromSelf = packet.from == myNodeId
-        if isFromSelf && routingError == .none {
-            let isDirect = appState?.findMessageByPacketId(data.requestID, context: storageContext)?.isDirect ?? false
-            if isDirect {
-                AppLogger.shared.log(
-                    "[ACK] Local ACK for requestId=\(data.requestID) (ignoring — waiting for destination ACK)",
-                    debug: SettingsService.shared.debugMessages
-                )
-                return
-            }
-            // Broadcast: fall through — accept local ACK as delivery confirmation
+        // Only our own message counts (packet ids are not unique across senders);
+        // its conversation comes from the message, not from who answered.
+        let ownMessage = appState?.findOwnMessage(packetId: data.requestID, myNodeId: myNodeId)
+        let storageContext: MessageStorageContext? = ownMessage.map { message in
+            message.isDirect ? .directMessage(partnerNodeId: message.toId) : .channel(message.channelIndex)
         }
-
-        let deliveryState: MessageDeliveryState
-        if routingError == .none {
-            deliveryState = .acknowledged
-        } else {
-            deliveryState = .failed(routingError.display)
-        }
-
-        appState?.updateDeliveryState(
+        // Who answered decides: the addressee is a receipt, our own node's implicit
+        // ACK (a relay repeated the packet) means forwarded (Android/Windows rules).
+        let event = DeliveryEvent(
+            fromId: packet.from,
+            error: routingError,
+            relayNode: packet.relayNode,
+            bearer: RelayBearer(packet.transportMechanism)
+        )
+        appState?.applyDelivery(
             requestId: data.requestID,
-            state: deliveryState,
+            event: event,
+            myNodeId: myNodeId,
             context: storageContext,
             ackProof: Self.ackProof(from: packet.ackProofStatus)
         )
         coreDataStore?.updateDeliveryState(
             requestId: data.requestID,
-            state: deliveryState,
+            event: event,
+            myNodeId: myNodeId,
             storageContext: storageContext
         )
 
@@ -1664,12 +1639,15 @@ final class MeshtasticProtocolService {
 
         if routingError == .none {
             AppLogger.shared.log(
-                "[ACK] Routing ACK for requestId=\(data.requestID) from \(String(format: "!%08x", packet.from))",
+                "[ACK] Routing ACK for requestId=\(data.requestID) from \(String(format: "!%08x", packet.from))"
+                    + (packet.relayNode != 0 ? String(format: " (relay …%02x)", packet.relayNode) : "")
+                    + (event.bearer != .unknown ? " via \(event.bearer)" : ""),
                 debug: SettingsService.shared.debugMessages
             )
         } else {
             AppLogger.shared.log(
-                "[ACK] Routing NACK for requestId=\(data.requestID): \(routingError.display) (canRetry=\(routingError.canRetry))",
+                "[ACK] Routing NACK for requestId=\(data.requestID) from \(String(format: "!%08x", packet.from)): "
+                    + "\(routingError.wireName) (canRetry=\(routingError.canRetry))",
                 debug: SettingsService.shared.debugMessages
             )
         }
@@ -4611,6 +4589,9 @@ final class MeshtasticProtocolService {
             MessageLogger.shared.logDirectMessage(outgoing, partnerName: nodeDisplayName(toNodeId), partnerNodeId: toNodeId)
         }
 
+        if !isBroadcast {
+            await ensureLocalContactForDM(toNodeId)
+        }
         let sent = await sendToRadio(packet: packet)
         if !sent {
             let failState: MessageDeliveryState = .failed(String(localized: "Not connected"))
@@ -4623,6 +4604,96 @@ final class MeshtasticProtocolService {
                 state: failState,
                 storageContext: storageContext
             )
+        }
+    }
+
+    // MARK: - DM contact push
+
+    /// The node's identity for `add_contact`, or nil without a 32-byte public key (a keyless
+    /// contact is never sent). Names: live node, then the key store, then the placeholder.
+    /// Key: the key store, then the live node. Windows `BuildSharedContact`; `hwModel` is skipped.
+    nonisolated static func sharedContact(
+        nodeId: UInt32,
+        node: NodeInfo?,
+        storedNames: (shortName: String, longName: String)?,
+        publicKey: Data?
+    ) -> Meshtastic_SharedContact? {
+        let key = publicKey.flatMap { $0.isEmpty ? nil : $0 } ?? node?.publicKey ?? Data()
+        guard key.count == 32 else { return nil }
+
+        func nonBlank(_ value: String?) -> String? {
+            guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return value
+        }
+        let liveName = node.flatMap { NodeInfo.isPlaceholderName($0.name, for: nodeId) ? nil : $0.name }
+        let longName = nonBlank(node?.longName)
+            ?? nonBlank(liveName)
+            ?? nonBlank(storedNames?.longName)
+            ?? NodeInfo.placeholderName(for: nodeId)
+        let shortName = nonBlank(node?.shortName)
+            ?? nonBlank(storedNames?.shortName)
+            ?? String(format: "%04x", nodeId & 0xFFFF)
+
+        var user = Meshtastic_User()
+        user.id = String(format: "!%08x", nodeId)
+        user.longName = longName
+        user.shortName = shortName
+        user.publicKey = key
+
+        var contact = Meshtastic_SharedContact()
+        contact.nodeNum = nodeId
+        contact.user = user
+        return contact
+    }
+
+    /// Before a DM: make sure our own node holds the recipient's identity and public key, as
+    /// Android and Windows do. Without it a DM to a node the radio evicted goes out with the
+    /// channel key (readable on the primary channel) or fails with PKI_SEND_FAIL. Firmware
+    /// 2.7.12+ gets `add_contact`; older or unknown firmware favourites the node so it is not
+    /// evicted. Best effort: never throws and never stops the DM. Windows `EnsureLocalContactForDmAsync`.
+    private func ensureLocalContactForDM(_ dest: UInt32) async {
+        guard dest != 0, dest != UInt32.max, myNodeId != 0, dest != myNodeId else { return }
+        let destText = String(format: "!%08x", dest)
+        let now = Date()
+        if let last = localContactPushed[dest], now.timeIntervalSince(last) < Self.localContactPushInterval {
+            return
+        }
+        localContactPushed[dest] = now
+
+        if FirmwareCapabilities.supportsAddContact(localFirmwareVersion()) {
+            guard let contact = Self.sharedContact(
+                nodeId: dest,
+                node: appState?.node(forId: dest),
+                storedNames: nodeKeyService.storedNames(for: dest),
+                publicKey: nodeKeyService.publicKey(for: dest)
+            ) else {
+                AppLogger.shared.log(
+                    "[DM] No public key known for \(destText) — nothing to push to our node "
+                        + "(it decides: PKI if it holds the key, else channel)"
+                )
+                return
+            }
+            var admin = Meshtastic_AdminMessage()
+            admin.addContact = contact
+            // Only a key already held; waiting for one would delay the DM (Windows sends without).
+            if !sessionPasskey.isEmpty {
+                admin.sessionPasskey = sessionPasskey
+            }
+            guard await sendAdminPacket(admin, toNodeID: myNodeId, wantResponse: false) != nil else {
+                AppLogger.shared.log("[DM] add_contact for \(destText) could not be sent")
+                return
+            }
+            AppLogger.shared.log("[DM] add_contact \(destText) (\(contact.user.shortName)) pushed to our node before the DM")
+            // ToRadio is handled in order; a breath for the NodeDB write before the DM is encrypted.
+            try? await Task.sleep(for: .milliseconds(100))
+        } else if appState?.node(forId: dest)?.isFavorite == true {
+            AppLogger.shared.log("[DM] Firmware < 2.7.12 or unknown: \(destText) is already a favourite", debug: true)
+        } else if await setFavorite(true, nodeId: dest) {
+            AppLogger.shared.log(
+                "[DM] Firmware < 2.7.12 or unknown: favourited \(destText) on our node (legacy eviction guard, as Android does)"
+            )
+        } else {
+            AppLogger.shared.log("[DM] Firmware < 2.7.12 or unknown: favouriting \(destText) failed (no session key)")
         }
     }
 
@@ -4653,7 +4724,7 @@ final class MeshtasticProtocolService {
 
     func sendSOSAlert(_ customText: String? = nil, channelIndex: Int = 0) async {
         let extra = customText.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? ""
-        let msg = MessageItem.truncatingToPayloadLimit(AlertBell.text(extra))
+        let msg = TextMessageBudget.truncating(AlertBell.text(extra))
         await sendTextMessage(msg, channelIndex: channelIndex)
     }
 

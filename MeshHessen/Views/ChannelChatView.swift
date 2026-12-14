@@ -29,8 +29,9 @@ struct ChannelChatView: View {
     private var isSearchActive: Bool { !normalizedSearchText.isEmpty }
 
     private var canSend: Bool {
-        !messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && MessageItem.payloadByteCount(messageText) <= MessageItem.maximumPayloadBytes
+        let text = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !text.isEmpty
+            && TextMessageBudget.fits(text: text, replyId: replyingTo?.packetId ?? 0)
             && !isSending
     }
 
@@ -159,12 +160,6 @@ struct ChannelChatView: View {
                         .lineLimit(1...6)
                         .frame(maxWidth: .infinity)
                         .focused($inputFocused)
-                        .onChange(of: messageText) { _, newValue in
-                            let limited = MessageItem.truncatingToPayloadLimit(newValue)
-                            if limited != newValue {
-                                messageText = limited
-                            }
-                        }
                         .onKeyPress(.return, phases: .down) { press in
                             if press.modifiers.contains(.shift) {
                                 messageText += "\n"
@@ -182,10 +177,10 @@ struct ChannelChatView: View {
                     .keyboardShortcut(.return, modifiers: .command)
                 }
 
-                Text("\(MessageItem.payloadByteCount(messageText))/\(MessageItem.maximumPayloadBytes) Bytes")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                MessageByteCounter(
+                    text: messageText.trimmingCharacters(in: .whitespacesAndNewlines),
+                    replyId: replyingTo?.packetId ?? 0
+                )
             }
             .padding(10)
         }
@@ -290,9 +285,8 @@ struct ChannelChatView: View {
 
     private func sendMessage() {
         let text = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty,
-              MessageItem.payloadByteCount(text) <= MessageItem.maximumPayloadBytes else { return }
         let replyToPacketId = replyingTo?.packetId
+        guard !text.isEmpty, TextMessageBudget.fits(text: text, replyId: replyToPacketId ?? 0) else { return }
         messageText = ""
         replyingTo = nil
         isSending = true
@@ -309,7 +303,7 @@ struct ChannelChatView: View {
 
     private func sendSOSAlert() {
         let additionalText = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let alertText = MessageItem.truncatingToPayloadLimit(AlertBell.text(additionalText))
+        let alertText = TextMessageBudget.truncating(AlertBell.text(additionalText))
         messageText = ""
         replyingTo = nil
         isSending = true
