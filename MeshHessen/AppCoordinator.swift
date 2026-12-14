@@ -995,9 +995,27 @@ final class AppCoordinator {
     /// Removes a DM chat from the lists only; its messages stay. A message the radio
     /// hears after now brings it back.
     func hideDirectMessageChat(_ nodeId: UInt32) {
-        SettingsService.shared.hideDirectMessageChat(nodeId)
-        if appState.activeInlineDMNodeId == nodeId { appState.activeInlineDMNodeId = nil }
+        Self.hideDirectMessageChat(nodeId, appState: appState, store: coreDataStore, settings: SettingsService.shared)
         AppLogger.shared.log("[History] DM chat \(String(format: "!%08x", nodeId)) hidden", debug: true)
+    }
+
+    /// Testable core of `hideDirectMessageChat(_:)`. A hidden chat counts as read, so the
+    /// unread badge does not point at a conversation the lists no longer show.
+    static func hideDirectMessageChat(
+        _ nodeId: UInt32,
+        appState: AppState,
+        store: MeshCoreDataStore,
+        settings: SettingsService,
+        now: Date = Date()
+    ) {
+        settings.hideDirectMessageChat(nodeId, at: now)
+        if let conversation = appState.dmConversations[nodeId], conversation.hasUnread {
+            conversation.hasUnread = false
+            store.setConversationUnread(partnerNodeId: nodeId, hasUnread: false)
+        }
+        appState.dmUnreadCounts[nodeId] = nil
+        appState.freshDirectMessageIds[nodeId] = nil
+        if appState.activeInlineDMNodeId == nodeId { appState.activeInlineDMNodeId = nil }
     }
 
     /// Deletes a DM chat on this Mac (history, legacy logs, the conversation) and sets the

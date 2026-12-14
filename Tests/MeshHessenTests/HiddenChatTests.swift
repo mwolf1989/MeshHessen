@@ -98,6 +98,32 @@ struct HiddenChatTests {
         #expect(store.messageExists(packetId: 101, senderId: other, context: .directMessage(partnerNodeId: other)))
     }
 
+    @Test("Hiding a chat marks it read")
+    func hideMarksRead() {
+        let (settings, cleanUp) = settings()
+        defer { cleanUp() }
+        let store = MeshCoreDataStore(persistenceController: PersistenceController(
+            managedObjectModel: TestModelFactory.makeModel(),
+            inMemory: true
+        ))
+        let state = AppState()
+        let partner: UInt32 = 0xA1
+        state.addOrUpdateDM(
+            MessageItem(packetId: 1, time: "", from: "N", fromId: partner, toId: 0x11,
+                        message: "hi", channelIndex: 0, channelName: ""),
+            myNodeId: 0x11
+        )
+        #expect(state.dmUnreadCount == 1)
+        state.activeInlineDMNodeId = partner
+
+        AppCoordinator.hideDirectMessageChat(partner, appState: state, store: store, settings: settings, now: Self.now)
+        #expect(state.dmUnreadCount == 0)
+        #expect(state.dmUnreadBadgeCount(for: partner) == nil)
+        #expect(state.activeInlineDMNodeId == nil)
+        #expect(state.dmConversations[partner]?.messages.count == 1)
+        #expect(settings.hiddenDirectMessagePartners[partner] == Self.now)
+    }
+
     // MARK: - Incoming DMs
 
     private func harness() throws -> (PacketTestHarness, SettingsService, () -> Void) {
@@ -165,6 +191,37 @@ struct HiddenChatTests {
         try harness.inject(dm("unknown", id: 0x702, rxTime: 0))
         #expect(harness.state.dmConversations[sender]?.messages.map(\.packetId) == [0x702])
         #expect(!settings.isDirectMessageChatHidden(sender))
+    }
+
+    private func encryptedDM(id: UInt32, rxTime: UInt32) -> Meshtastic_MeshPacket {
+        var packet = Meshtastic_MeshPacket()
+        packet.from = PacketTestHarness.sender
+        packet.to = PacketTestHarness.me
+        packet.id = id
+        packet.channel = 0
+        packet.rxTime = rxTime
+        packet.encrypted = Data(repeating: 0x5A, count: 32)
+        return packet
+    }
+
+    @Test("Encrypted placeholders pass the same gate")
+    func gateOnEncryptedPlaceholders() throws {
+        let (harness, settings, cleanUp) = try harness()
+        defer { cleanUp() }
+        let sender = PacketTestHarness.sender
+        let hiddenAt = Date().addingTimeInterval(-600)
+        settings.hideDirectMessageChat(sender, at: hiddenAt)
+
+        try harness.inject(encryptedDM(id: 0x901, rxTime: UInt32(hiddenAt.timeIntervalSince1970 - 60)))
+        #expect(harness.state.dmConversations[sender] == nil)
+        #expect(settings.isDirectMessageChatHidden(sender))
+
+        try harness.inject(encryptedDM(id: 0x902, rxTime: UInt32(hiddenAt.timeIntervalSince1970 + 60)))
+        let placeholder = try #require(harness.state.dmConversations[sender]?.messages.first)
+        #expect(placeholder.isEncrypted)
+        #expect(placeholder.packetId == 0x902)
+        #expect(!settings.isDirectMessageChatHidden(sender))
+        #expect(harness.state.isFreshDirectMessage(placeholder.id, partner: sender))
     }
 
     @Test("Channel messages from a hidden partner pass the gate")

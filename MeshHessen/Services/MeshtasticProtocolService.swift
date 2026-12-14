@@ -1434,7 +1434,12 @@ final class MeshtasticProtocolService {
         case .directMessageToUs(let showPlaceholder):
             // Hidden chat: decided before buffering, so a later decrypt cannot bring back
             // a message the gate dropped (its stand-in rx_time would be the receive time).
-            guard let isFresh = passHiddenChatGate(for: packet) else { return }
+            // A silently buffered info-request reply is not chat and leaves the gate alone.
+            var isFresh = false
+            if showPlaceholder {
+                guard let fresh = passHiddenChatGate(for: packet) else { return }
+                isFresh = fresh
+            }
             // Keep the ciphertext: it is decrypted once the sender's key arrives.
             message.cipher = ciphertext
             pendingPki.add(PendingPkiEntry(
@@ -1697,7 +1702,9 @@ final class MeshtasticProtocolService {
             hasAlertBell: hasAlertBell,
             replyToPacketId: data.replyID == 0 ? nil : data.replyID
         )
-        appState.addOrUpdateDM(message, myNodeId: myNodeId, partnerNodeId: entry.from)
+        // The chat was hidden after the placeholder arrived: update it quietly.
+        let isHidden = chatSettings.isDirectMessageChatHidden(entry.from)
+        appState.addOrUpdateDM(message, myNodeId: myNodeId, partnerNodeId: entry.from, markUnread: !isHidden)
         coreDataStore?.upsertMessage(
             message,
             isDirect: true,
@@ -1705,6 +1712,7 @@ final class MeshtasticProtocolService {
             partnerName: nodeDisplayName(entry.from)
         )
         messageLogger.logDirectMessage(message, partnerName: message.from, partnerNodeId: entry.from)
+        guard !isHidden else { return true }
         if hasAlertBell { triggerAlertBell(message) }
         MessageNotificationService.shared.handleIncoming(
             message,

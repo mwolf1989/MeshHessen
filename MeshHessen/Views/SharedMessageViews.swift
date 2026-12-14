@@ -409,6 +409,7 @@ struct QuoteNotFoundNotice: View {
 private struct ReplyContextView: View {
     let target: MessageItem?
     var onTap: (() -> Void)?
+    @State private var isHovering = false
 
     var body: some View {
         if let onTap {
@@ -416,7 +417,17 @@ private struct ReplyContextView: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onTap)
                 .onHover { inside in
-                    if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+                    if inside, !isHovering {
+                        NSCursor.pointingHand.push()
+                    } else if !inside, isHovering {
+                        NSCursor.pop()
+                    }
+                    isHovering = inside
+                }
+                .onDisappear {
+                    // A tap that navigates away ends the hover without an exit event.
+                    if isHovering { NSCursor.pop() }
+                    isHovering = false
                 }
                 .help("Jump to the quoted message")
                 .accessibilityAddTraits(.isButton)
