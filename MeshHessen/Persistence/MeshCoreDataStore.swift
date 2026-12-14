@@ -373,6 +373,34 @@ final class MeshCoreDataStore {
         return resetCount
     }
 
+    /// Hides one node from NodeDB hydration after it was removed from the radio's NodeDB.
+    /// Color, note, pin and history stay; the next `upsertNode(_:)` for it shows it again.
+    @discardableResult
+    func hideNodeFromNodeDatabaseMirror(nodeId: UInt32) -> Bool {
+        let context = persistenceController.newBackgroundContext()
+        var hidden = false
+
+        nodeDatabaseMutationLock.lock()
+        defer { nodeDatabaseMutationLock.unlock() }
+
+        context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "MHNodeEntity")
+            request.fetchLimit = 1
+            request.predicate = NSPredicate(format: "nodeNum == %lld", Int64(nodeId))
+            guard let object = try? context.fetch(request).first,
+                  object.value(forKey: "isInNodeDatabase") as? Bool != false
+            else { return }
+            object.setValue(false, forKey: "isInNodeDatabase")
+            hidden = true
+            self.save(context: context, label: "hide-node-from-node-database-mirror")
+        }
+
+        persistenceController.container.viewContext.performAndWait {
+            persistenceController.container.viewContext.refreshAllObjects()
+        }
+        return hidden
+    }
+
     // MARK: - Paged Message Fetch
 
     /// Cursor-based page of channel history. Results are returned oldest to

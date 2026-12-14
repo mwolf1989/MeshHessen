@@ -25496,6 +25496,66 @@
           }
         }
       }
+    },
+    "Delete from Node DB…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Node-DB löschen…"
+          }
+        }
+      }
+    },
+    "Delete from Node DB?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus der Node-DB löschen?"
+          }
+        }
+      }
+    },
+    "Delete %@ (%@) from the device's node DB and from this client?\n\nThe node reappears as soon as it is heard again. Telemetry history and messages are kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@) aus der Node-DB des Geräts und aus diesem Client löschen?\n\nDer Node erscheint wieder, sobald er das nächste Mal gehört wird. Telemetrie-Verlauf und Nachrichten bleiben erhalten."
+          }
+        }
+      }
+    },
+    "%@ deleted from the node DB" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ aus der Node-DB gelöscht"
+          }
+        }
+      }
+    },
+    "%@ could not be deleted from the node DB" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ konnte nicht aus der Node-DB gelöscht werden"
+          }
+        }
+      }
+    },
+    "Node DB" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node-DB"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

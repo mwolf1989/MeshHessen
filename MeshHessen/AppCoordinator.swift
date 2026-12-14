@@ -454,6 +454,24 @@ final class AppCoordinator {
         )
     }
 
+    // MARK: - Node management
+
+    /// Node waiting for the "Delete from Node DB" confirmation (dialog in `MainView`).
+    var pendingNodeRemoval: NodeInfo?
+
+    /// Deletes `node` from the radio's NodeDB and reports the result as a notice.
+    func removeNode(_ node: NodeInfo) async {
+        let name = node.name
+        let removed = await protocol_.removeNodeFromDevice(node.id)
+        deviceNotices.show(
+            severity: removed ? .info : .warning,
+            title: String(localized: "Node DB"),
+            text: removed
+                ? String(localized: "\(name) deleted from the node DB")
+                : String(localized: "\(name) could not be deleted from the node DB")
+        )
+    }
+
     // MARK: - Device Configuration
 
     func requestDeviceConfig() async throws -> MeshtasticProtocolService.DeviceConfigSnapshot {

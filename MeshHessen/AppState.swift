@@ -647,6 +647,13 @@ final class AppState {
         nodes.removeAll()
     }
 
+    /// Forgets one node after it was removed from the radio's NodeDB. Messages and
+    /// conversations stay; the node comes back when it is heard again.
+    func removeNode(_ nodeId: UInt32) {
+        nodes.removeValue(forKey: nodeId)
+        if mapFocusNodeId == nodeId { mapFocusNodeId = nil }
+    }
+
     /// Resets transient connection state. CoreData-backed data (nodes, channels,
     /// messages) is preserved so it can be rehydrated on reconnect.
     func resetForDisconnect() {

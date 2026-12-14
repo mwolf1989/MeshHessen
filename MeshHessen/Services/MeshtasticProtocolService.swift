@@ -4789,6 +4789,24 @@ final class MeshtasticProtocolService {
         return admin
     }
 
+    /// Deletes a node from the local radio's NodeDB (admin `remove_by_nodenum`, Android "Remove
+    /// node") and, once sent, from the node list. It reappears when heard again; telemetry,
+    /// messages and its stored key are kept. Refuses node 0 and our own node.
+    @discardableResult
+    func removeNodeFromDevice(_ nodeId: UInt32) async -> Bool {
+        guard nodeId != 0, nodeId != myNodeId else { return false }
+        await ensureSessionKey()
+        guard !sessionPasskey.isEmpty else { return false }
+
+        let admin = Self.nodeManagementAdmin(.remove, nodeId: nodeId, sessionPasskey: sessionPasskey)
+        guard await sendAdminMessage(admin) else { return false }
+        appState?.removeNode(nodeId)
+        pendingPositions.removeValue(forKey: nodeId)
+        coreDataStore?.hideNodeFromNodeDatabaseMirror(nodeId: nodeId)
+        AppLogger.shared.log("[Admin] RemoveByNodenum sent for \(String(format: "!%08x", nodeId))")
+        return true
+    }
+
     /// Adds or removes a favorite in the NodeDB of the selected admin target.
     /// For a remote target the command is authenticated with that node's own
     /// session key and routed to it instead of mutating the locally connected

@@ -159,6 +159,65 @@ struct NodeIgnoreRemoveTests {
         #expect(unignore.sessionPasskey == passkey)
     }
 
+    // MARK: - Step 2: remove from NodeDB
+
+    @Test("Hiding one node keeps the other nodes and its local data; a later upsert shows it again")
+    func hideSingleNodeFromMirror() async throws {
+        let store = MeshCoreDataStore(persistenceController: PersistenceController(
+            managedObjectModel: TestModelFactory.makeModel(),
+            inMemory: true
+        ))
+        let removed = NodeInfo(id: Self.nodeA, nodeId: "!000000a1", shortName: "DEL", longName: "Delete me")
+        removed.colorHex = "#FF0000"
+        removed.note = "keep me"
+        let kept = NodeInfo(id: Self.nodeB, nodeId: "!000000b2", shortName: "KEP", longName: "Keep me")
+        store.upsertNode(removed)
+        store.upsertNode(kept)
+        try await Task.sleep(for: .milliseconds(200))
+        store.updateNodePinState(nodeId: Self.nodeA, isPinned: true)
+        try await Task.sleep(for: .milliseconds(200))
+
+        #expect(store.hideNodeFromNodeDatabaseMirror(nodeId: Self.nodeA))
+        #expect(!store.hideNodeFromNodeDatabaseMirror(nodeId: Self.nodeA))   // already hidden
+
+        let afterRemoval = AppState()
+        let stats = store.hydrate(appState: afterRemoval)
+        #expect(stats.nodes == 1)
+        #expect(afterRemoval.node(forId: Self.nodeA) == nil)
+        #expect(afterRemoval.node(forId: Self.nodeB) != nil)
+
+        // Heard again: the live node gets its local customizations back.
+        let live = NodeInfo(id: Self.nodeA, nodeId: "!000000a1", shortName: "DEL", longName: "Back again")
+        afterRemoval.upsertNode(live)
+        _ = store.hydrate(appState: afterRemoval)
+        #expect(live.colorHex == "#FF0000")
+        #expect(live.note == "keep me")
+        #expect(live.isPinned)
+
+        store.upsertNode(live)
+        try await Task.sleep(for: .milliseconds(200))
+        let nextLaunch = AppState()
+        _ = store.hydrate(appState: nextLaunch)
+        #expect(nextLaunch.node(forId: Self.nodeA) != nil)
+        #expect(nextLaunch.node(forId: Self.nodeB) != nil)
+    }
+
+    @Test("AppState forgets a removed node but keeps its conversation")
+    func appStateRemoveNode() {
+        let state = AppState()
+        state.upsertNode(NodeInfo(id: Self.nodeA, nodeId: "!000000a1", shortName: "A", longName: "Alpha"))
+        state.upsertNode(NodeInfo(id: Self.nodeB, nodeId: "!000000b2", shortName: "B", longName: "Bravo"))
+        state.ensureDMConversation(for: Self.nodeA)
+        state.mapFocusNodeId = Self.nodeA
+
+        state.removeNode(Self.nodeA)
+        #expect(state.node(forId: Self.nodeA) == nil)
+        #expect(state.node(forId: Self.nodeB) != nil)
+        #expect(!state.filteredNodes.contains { $0.id == Self.nodeA })
+        #expect(state.dmConversations[Self.nodeA] != nil)
+        #expect(state.mapFocusNodeId == nil)
+    }
+
     @Test("The ignored filter hides ignored nodes but never the own node")
     func ignoredFilterKeepsOwnNode() {
         let plain = NodeInfo(id: 1, nodeId: "!00000001", shortName: "P", longName: "Plain")

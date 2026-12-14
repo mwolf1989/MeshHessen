@@ -370,6 +370,12 @@ struct NodesTabView: View {
                 }
             }
         }
+        if !node.isOwnNode, node.id != appState.myNodeInfo?.nodeId {
+            Divider()
+            Button("Delete from Node DB…", role: .destructive) {
+                coordinator.pendingNodeRemoval = node
+            }
+        }
         Divider()
         Menu("Sort By") {
             ForEach(NodeSortOrder.allCases) { sortOrder in
