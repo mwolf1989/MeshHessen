@@ -26056,6 +26056,206 @@
           }
         }
       }
+    },
+    "Favourite…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorit…"
+          }
+        }
+      }
+    },
+    "Name this address and keep it as a favourite" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Adresse benennen und als Favorit behalten"
+          }
+        }
+      }
+    },
+    "Search Network" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netzwerk durchsuchen"
+          }
+        }
+      }
+    },
+    "Search the local network for Meshtastic nodes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im lokalen Netzwerk nach Meshtastic-Nodes suchen"
+          }
+        }
+      }
+    },
+    "No favourites, recent or found hosts yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Favoriten, zuletzt genutzten oder gefundenen Hosts"
+          }
+        }
+      }
+    },
+    "Favourites, recently used and found hosts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favoriten, zuletzt genutzte und gefundene Hosts"
+          }
+        }
+      }
+    },
+    "Enter a host and port first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte zuerst Host und Port eingeben."
+          }
+        }
+      }
+    },
+    "Saved %@ as a favourite." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ als Favorit gespeichert."
+          }
+        }
+      }
+    },
+    "Removed %@ from the favourites." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ aus den Favoriten entfernt."
+          }
+        }
+      }
+    },
+    "Searching the local network…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suche im lokalen Netzwerk…"
+          }
+        }
+      }
+    },
+    "No Meshtastic node answered." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Meshtastic-Node hat geantwortet."
+          }
+        }
+      }
+    },
+    "Found %lld nodes — pick one from the host list." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Nodes gefunden – wähle einen aus der Host-Liste."
+          }
+        }
+      }
+    },
+    "Edit Favourite" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorit bearbeiten"
+          }
+        }
+      }
+    },
+    "Add Favourite" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorit hinzufügen"
+          }
+        }
+      }
+    },
+    "Address" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse"
+          }
+        }
+      }
+    },
+    "Name (e.g. Roof node)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name (z. B. Dach-Node)"
+          }
+        }
+      }
+    },
+    "Rename" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umbenennen"
+          }
+        }
+      }
+    },
+    "TCP hosts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TCP-Hosts"
+          }
+        }
+      }
+    },
+    "%lld favourites, %lld recent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Favoriten, %lld zuletzt genutzt"
+          }
+        }
+      }
+    },
+    "Clear recent hosts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuletzt genutzte Hosts löschen"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

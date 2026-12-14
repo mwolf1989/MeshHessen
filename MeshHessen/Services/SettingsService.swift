@@ -8,6 +8,8 @@ final class SettingsService {
 
     private static let telemetryChartMetricsKey = "telemetryChartMetrics"
     private static let nodeListFilterKey = "nodeListFilter.v1"
+    private static let tcpFavoriteHostsKey = "tcpFavoriteHosts.v1"
+    private static let tcpRecentHostsKey = "tcpRecentHosts.v1"
     private static let settingsSchemaVersion = 1
 
     private let defaults: UserDefaults
@@ -21,6 +23,7 @@ final class SettingsService {
     init(defaults: UserDefaults) {
         self.defaults = defaults
         Self.migrateLegacySettings(in: defaults)
+        Self.migrateLastTcpHost(in: defaults)
         self.fontSizeStep = defaults.integer(forKey: "fontSizeStep")
         self.nodeSortOrder = NodeSortOrder(
             rawValue: defaults.string(forKey: "nodeSortOrder") ?? ""
@@ -306,6 +309,75 @@ final class SettingsService {
     var lastBtDevice: String {
         get { lastBluetoothDeviceName }
         set { lastBluetoothDeviceName = newValue }
+    }
+
+    /// Network nodes the user named (★), sorted by name.
+    var tcpFavoriteHosts: [TcpEndpoint] {
+        get {
+            access(keyPath: \.tcpFavoriteHosts)
+            return Self.loadEndpoints(from: defaults, key: Self.tcpFavoriteHostsKey)
+        }
+        set {
+            withMutation(keyPath: \.tcpFavoriteHosts) {
+                Self.storeEndpoints(newValue, in: defaults, key: Self.tcpFavoriteHostsKey)
+            }
+        }
+    }
+
+    /// Addresses a TCP connection came up to (🕘), newest first, at most `TcpEndpointLists.maxRecent`.
+    var tcpRecentHosts: [TcpEndpoint] {
+        get {
+            access(keyPath: \.tcpRecentHosts)
+            return Self.loadEndpoints(from: defaults, key: Self.tcpRecentHostsKey)
+        }
+        set {
+            withMutation(keyPath: \.tcpRecentHosts) {
+                Self.storeEndpoints(newValue, in: defaults, key: Self.tcpRecentHostsKey)
+            }
+        }
+    }
+
+    /// A TCP connection to this address came up: move it to the top of the recent hosts.
+    func rememberTcpHost(_ host: String, port: Int) {
+        var recent = tcpRecentHosts
+        TcpEndpointLists.remember(&recent, TcpEndpoint(host: host, port: port))
+        tcpRecentHosts = recent
+    }
+
+    /// The connected node's name became known: show it next to its recent address.
+    func noteTcpNodeName(_ name: String, host: String, port: Int) {
+        var recent = tcpRecentHosts
+        guard TcpEndpointLists.noteName(&recent, host: host, port: port, name: name) else { return }
+        tcpRecentHosts = recent
+    }
+
+    private static func loadEndpoints(from defaults: UserDefaults, key: String) -> [TcpEndpoint] {
+        guard let data = defaults.data(forKey: key) else { return [] }
+        do {
+            return try JSONDecoder().decode([TcpEndpoint].self, from: data)
+        } catch {
+            AppLogger.shared.log("[Settings] \(key) decode failed: \(error)")
+            return []
+        }
+    }
+
+    private static func storeEndpoints(_ endpoints: [TcpEndpoint], in defaults: UserDefaults, key: String) {
+        do {
+            defaults.set(try JSONEncoder().encode(endpoints), forKey: key)
+        } catch {
+            AppLogger.shared.log("[Settings] \(key) encode failed: \(error)")
+        }
+    }
+
+    /// Seeds the recent hosts with the single address older versions stored.
+    private static func migrateLastTcpHost(in defaults: UserDefaults) {
+        guard defaults.object(forKey: tcpRecentHostsKey) == nil,
+              let host = defaults.string(forKey: "lastTcpHost")?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !host.isEmpty
+        else { return }
+        let storedPort = defaults.object(forKey: "lastTcpPort") != nil ? defaults.integer(forKey: "lastTcpPort") : 0
+        let port = (1...65_535).contains(storedPort) ? storedPort : TcpEndpoint.defaultPort
+        storeEndpoints([TcpEndpoint(host: host, port: port)], in: defaults, key: tcpRecentHostsKey)
     }
 
     var remoteAdminTimeoutSeconds: Int {

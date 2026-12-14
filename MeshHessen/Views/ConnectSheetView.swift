@@ -17,6 +17,11 @@ struct ConnectSheetView: View {
     // BLE scanner state
     @State private var selectedBLEDevice: DiscoveredBLEDevice?
     @State private var isBleScanActive = false
+    // TCP host list state
+    @State private var settings = SettingsService.shared
+    @State private var serviceBrowser = MeshtasticServiceBrowser()
+    @State private var tcpSearchStatus: String?
+    @State private var favoriteDraft: TcpFavoriteDraft?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -196,17 +201,136 @@ struct ConnectSheetView: View {
             HStack {
                 TextField("Host (e.g. 192.168.1.1)", text: $tcpHost)
                     .textFieldStyle(.roundedBorder)
+                tcpHostMenu
                 TextField("Port", text: $tcpPort)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 70)
             }
+            HStack(spacing: 8) {
+                Button {
+                    openFavoriteEditor()
+                } label: {
+                    Label("Favourite…", systemImage: isCurrentHostFavorite ? "star.fill" : "star")
+                }
+                .help("Name this address and keep it as a favourite")
+
+                Button {
+                    Task { await searchLocalNetwork() }
+                } label: {
+                    Label("Search Network", systemImage: "magnifyingglass")
+                }
+                .disabled(serviceBrowser.isSearching)
+                .help("Search the local network for Meshtastic nodes")
+
+                if serviceBrowser.isSearching {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                Spacer()
+            }
+            .buttonStyle(.bordered)
+            if let tcpSearchStatus {
+                Text(tcpSearchStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
+        .sheet(item: $favoriteDraft) { draft in
+            TcpFavoriteSheet(draft: draft) { alias in
+                saveFavorite(draft.endpoint, alias: alias)
+            } onRemove: {
+                removeFavorite(draft.endpoint)
+            }
+        }
+    }
+
+    private var tcpChoices: [TcpHostChoice] {
+        TcpEndpointLists.buildChoices(
+            favorites: settings.tcpFavoriteHosts,
+            recent: settings.tcpRecentHosts,
+            discovered: serviceBrowser.discovered
+        )
+    }
+
+    private var tcpHostMenu: some View {
+        Menu {
+            let choices = tcpChoices
+            if choices.isEmpty {
+                Text("No favourites, recent or found hosts yet")
+            } else {
+                ForEach(choices) { choice in
+                    Button(choice.label) {
+                        tcpHost = choice.host
+                        tcpPort = String(choice.port)
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "list.bullet")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Favourites, recently used and found hosts")
+    }
+
+    /// The address in the two fields, or nil while it is incomplete. A port typed into the
+    /// host field ("host:4404", "[v6]:4404") wins over the port field.
+    private var currentTcpEndpoint: TcpEndpoint? {
+        guard let parsed = TcpEndpoint.tryParseAddress(tcpHost) else { return nil }
+        if parsed.port != TcpEndpoint.defaultPort {
+            return TcpEndpoint(host: parsed.host, port: parsed.port)
+        }
+        guard let port = Int(tcpPort.trimmingCharacters(in: .whitespaces)), (1...65_535).contains(port) else {
+            return nil
+        }
+        return TcpEndpoint(host: parsed.host, port: port)
+    }
+
+    private var isCurrentHostFavorite: Bool {
+        guard let endpoint = currentTcpEndpoint else { return false }
+        return settings.tcpFavoriteHosts.contains { $0.sameAddress(endpoint) }
+    }
+
+    private func openFavoriteEditor() {
+        guard let endpoint = currentTcpEndpoint else {
+            tcpSearchStatus = String(localized: "Enter a host and port first.")
+            return
+        }
+        let favorite = settings.tcpFavoriteHosts.first { $0.sameAddress(endpoint) }
+        let suggestion = favorite?.name
+            ?? settings.tcpRecentHosts.first { $0.sameAddress(endpoint) }?.name
+            ?? serviceBrowser.discovered.first { $0.sameAddress(endpoint) }?.name
+            ?? ""
+        favoriteDraft = TcpFavoriteDraft(endpoint: endpoint, suggestedName: suggestion, isFavorite: favorite != nil)
+    }
+
+    private func saveFavorite(_ endpoint: TcpEndpoint, alias: String) {
+        var favorites = settings.tcpFavoriteHosts
+        var named = endpoint
+        named.name = alias.trimmingCharacters(in: .whitespacesAndNewlines)
+        TcpEndpointLists.setFavorite(&favorites, named)
+        settings.tcpFavoriteHosts = favorites
+        tcpSearchStatus = String(localized: "Saved \(endpoint.address) as a favourite.")
+    }
+
+    private func removeFavorite(_ endpoint: TcpEndpoint) {
+        var favorites = settings.tcpFavoriteHosts
+        TcpEndpointLists.removeFavorite(&favorites, endpoint)
+        settings.tcpFavoriteHosts = favorites
+        tcpSearchStatus = String(localized: "Removed \(endpoint.address) from the favourites.")
+    }
+
+    private func searchLocalNetwork() async {
+        tcpSearchStatus = String(localized: "Searching the local network…")
+        let found = await serviceBrowser.search()
+        tcpSearchStatus = found.isEmpty
+            ? String(localized: "No Meshtastic node answered.")
+            : String(localized: "Found \(found.count) nodes — pick one from the host list.")
     }
 
     // MARK: - Actions
 
     private func loadDefaults() {
-        let settings = SettingsService.shared
         selectedType = settings.lastConnectionType
         tcpHost = settings.lastTcpHost
         tcpPort = String(settings.lastTcpPort)
@@ -219,7 +343,6 @@ struct ConnectSheetView: View {
         errorMessage = nil
 
         // Save last used
-        let settings = SettingsService.shared
         settings.lastConnectionType = selectedType
 
         let params: ConnectionParameters
@@ -244,11 +367,12 @@ struct ConnectSheetView: View {
             params = .bluetooth(deviceAddress: device.id.uuidString, deviceName: device.name)
             AppLogger.shared.log("[UI] Connecting via Bluetooth: \(device.name) (\(device.id))", debug: true)
         case .tcp:
-            let port = Int(tcpPort) ?? 4403
-            settings.lastTcpHost = tcpHost
-            settings.lastTcpPort = port
-            params = .tcp(hostname: tcpHost, port: port)
-            AppLogger.shared.log("[UI] Connecting via TCP: \(tcpHost):\(port)", debug: true)
+            let endpoint = currentTcpEndpoint
+                ?? TcpEndpoint(host: tcpHost.trimmingCharacters(in: .whitespaces), port: Int(tcpPort) ?? 4403)
+            settings.lastTcpHost = endpoint.host
+            settings.lastTcpPort = endpoint.port
+            params = .tcp(hostname: endpoint.host, port: endpoint.port)
+            AppLogger.shared.log("[UI] Connecting via TCP: \(endpoint.address)", debug: true)
         }
 
         await coordinator.connect(type: selectedType, parameters: params)
@@ -265,6 +389,62 @@ struct ConnectSheetView: View {
             AppLogger.shared.log("[UI] Connection status unresolved: \(message)", debug: true)
             errorMessage = message
         }
+    }
+}
+
+// MARK: - Favourite editor
+
+/// What the ★ sheet edits: the address in the fields and the name to suggest.
+private struct TcpFavoriteDraft: Identifiable {
+    let endpoint: TcpEndpoint
+    let suggestedName: String
+    let isFavorite: Bool
+
+    var id: String { endpoint.address }
+}
+
+/// Names an address and keeps it as a favourite, or renames / removes an existing favourite
+/// (Windows `TcpFavoriteDialog`).
+private struct TcpFavoriteSheet: View {
+    let draft: TcpFavoriteDraft
+    let onSave: (String) -> Void
+    let onRemove: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var alias = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(draft.isFavorite ? "Edit Favourite" : "Add Favourite")
+                .font(.headline)
+            LabeledContent("Address") {
+                Text(draft.endpoint.address)
+                    .font(.body.monospaced())
+                    .textSelection(.enabled)
+            }
+            TextField("Name (e.g. Roof node)", text: $alias)
+                .textFieldStyle(.roundedBorder)
+            HStack {
+                if draft.isFavorite {
+                    Button("Remove", role: .destructive) {
+                        onRemove()
+                        dismiss()
+                    }
+                }
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.escape)
+                Button(draft.isFavorite ? "Rename" : "Save") {
+                    onSave(alias)
+                    dismiss()
+                }
+                .keyboardShortcut(.return)
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(20)
+        .frame(width: 360)
+        .onAppear { alias = draft.suggestedName }
     }
 }
 

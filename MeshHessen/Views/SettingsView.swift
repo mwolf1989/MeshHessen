@@ -259,13 +259,14 @@ private struct ConnectionSettingsPane: View {
                         .textFieldStyle(.roundedBorder)
                 }
 
-                LabeledContent("TCP host") {
+                LabeledContent("TCP hosts") {
                     HStack {
-                        TextField("192.168.1.1", text: $settings.lastTcpHost)
-                            .textFieldStyle(.roundedBorder)
-                        TextField("Port", value: $settings.lastTcpPort, format: .number)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 80)
+                        Text("\(settings.tcpFavoriteHosts.count) favourites, \(settings.tcpRecentHosts.count) recent")
+                            .foregroundStyle(.secondary)
+                        Button("Clear recent hosts") {
+                            settings.tcpRecentHosts = []
+                        }
+                        .disabled(settings.tcpRecentHosts.isEmpty)
                     }
                 }
 

@@ -1159,6 +1159,9 @@ final class AppCoordinator {
             cancelReconnect()
             cancelProtocolInitialization()
             AppLogger.shared.log("[Coordinator] Connected via \(type.rawValue)", debug: true)
+            if !isReconnect, case .tcp(let host, let port) = parameters {
+                SettingsService.shared.rememberTcpHost(host, port: port)
+            }
 
             protocolInitializationTask = Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -1172,6 +1175,9 @@ final class AppCoordinator {
 
                 self.appState.protocolReady = ready
                 if ready { self.flushPendingFavorites() }
+                if case .tcp(let host, let port) = parameters, let own = self.appState.myNodeInfo {
+                    SettingsService.shared.noteTcpNodeName(own.longName, host: host, port: port)
+                }
                 self.appState.protocolStatusMessage = ready
                     ? nil
                     : (self.appState.protocolStatusMessage ?? String(localized: "Connected, still syncing mesh data…"))
