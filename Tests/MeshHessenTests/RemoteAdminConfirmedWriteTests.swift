@@ -365,6 +365,71 @@ struct RemoteAdminConfirmedWriteTests {
     }
 }
 
+// MARK: - Refused own requests
+
+@MainActor
+@Suite("Refused own requests")
+struct RefusedRequestTests {
+    private let me = RemoteAdminHarness.me
+    private let destination: UInt32 = 0x42
+
+    @Test("A NAK for our own traceroute is reported once and ends the pending traceroute")
+    func tracerouteRefusedOnce() async throws {
+        let harness = RemoteAdminHarness.make()
+        defer { harness.cleanUp() }
+        try harness.setMyNode()
+        var refused: [(UInt32, String, RoutingError)] = []
+        harness.service.onRequestRefused = { refused.append(($0, $1, $2)) }
+
+        #expect(await harness.service.sendTraceroute(to: destination))
+        let sent = try #require(harness.connection.writtenPackets.last)
+        #expect(sent.id != 0)
+        #expect(harness.service.pendingTraceroutes[sent.id] != nil)
+
+        try harness.inject(routingFrom: me, requestID: sent.id, error: .rateLimitExceeded)
+        try harness.inject(routingFrom: me, requestID: sent.id, error: .rateLimitExceeded)
+        try harness.inject(routingFrom: me, requestID: 123_456, error: .rateLimitExceeded)
+
+        #expect(refused.count == 1)
+        #expect(refused.first?.0 == destination)
+        #expect(refused.first?.1 == "Traceroute")
+        #expect(refused.first?.2 == .rateLimitExceeded)
+        #expect(harness.service.pendingTraceroutes[sent.id] == nil)
+    }
+
+    @Test("A refused info request names its kind; an ACK is not a refusal")
+    func infoRequestRefused() async throws {
+        let harness = RemoteAdminHarness.make()
+        defer { harness.cleanUp() }
+        try harness.setMyNode()
+        var refused: [(UInt32, String, RoutingError)] = []
+        harness.service.onRequestRefused = { refused.append(($0, $1, $2)) }
+
+        #expect(await harness.service.requestNodeInfo(.position, from: destination))
+        let sent = try #require(harness.connection.writtenPackets.last)
+        try harness.inject(routingFrom: destination, requestID: sent.id, error: .none)
+        #expect(refused.isEmpty)
+        try harness.inject(routingFrom: me, requestID: sent.id, error: .rateLimitExceeded)
+
+        #expect(refused.count == 1)
+        #expect(refused.first?.1 == NodeInfoRequestType.position.displayName)
+    }
+
+    @Test("A newer notice is not cleared by an older notice's timer")
+    func transientNoticeTimer() async throws {
+        let state = AppState()
+        state.showTransientNotice(TransientNotice(title: "old", text: ""), for: .milliseconds(50))
+        let newer = TransientNotice(title: "new", text: "")
+        state.showTransientNotice(newer, for: .seconds(30))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(state.transientNotice?.id == newer.id)
+
+        state.showTransientNotice(TransientNotice(title: "short", text: ""), for: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(state.transientNotice == nil)
+    }
+}
+
 // MARK: - Harness
 
 /// Records every `ToRadio` the service writes and lets a test answer them.

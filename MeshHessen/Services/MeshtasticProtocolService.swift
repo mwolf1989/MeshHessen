@@ -98,6 +98,10 @@ final class MeshtasticProtocolService {
     /// Firmware-originated notices (`FromRadio.clientNotification`), e.g. rejected
     /// sends, duty-cycle limits or key-verification prompts.
     var onClientNotification: ((Meshtastic_ClientNotification) -> Void)?
+    /// One of our own requests (traceroute, info request) was refused with a
+    /// routing NAK: destination, kind, reason. Since firmware 2.8.3 a too-early
+    /// request comes back as RATE_LIMIT_EXCEEDED instead of being dropped.
+    var onRequestRefused: ((UInt32, String, RoutingError) -> Void)?
     /// Raw display-mirror chunks (firmware 2.8); reassembly lives in `DisplayMirrorAssembler`.
     var onDisplayFrame: ((Meshtastic_DisplayFrame) -> Void)?
     var onDisplayPalette: ((Meshtastic_DisplayPalette) -> Void)?
@@ -200,6 +204,11 @@ final class MeshtasticProtocolService {
     /// What the target answered to the sections of the last remote save; nil
     /// after a local save. The read-back check stays the authority on values.
     private(set) var lastRemoteWriteReport: AdminWriteReport?
+
+    /// Own requests whose NAK is reported through `onRequestRefused`
+    /// (Windows `TrackRequest`); entries live five minutes.
+    private var trackedRequests: [UInt32: (dest: UInt32, kind: String, at: Date)] = [:]
+    private static let trackedRequestLifetime: TimeInterval = 5 * 60
 
     struct AdminRoutingFailureTracker {
         private var pendingDestinations: [UInt32: UInt32] = [:]
@@ -1500,6 +1509,13 @@ final class MeshtasticProtocolService {
                 debug: true
             )
         }
+        if routingError != .none, let refused = takeTrackedRequest(data.requestID) {
+            pendingTraceroutes.removeValue(forKey: data.requestID)
+            AppLogger.shared.log(
+                "[Request] \(refused.kind) to \(String(format: "!%08x", refused.dest)) refused: \(routingError.wireName)"
+            )
+            onRequestRefused?(refused.dest, refused.kind, routingError)
+        }
         let storageContext: MessageStorageContext? = {
             if packet.from != 0 && packet.from != myNodeId {
                 return .directMessage(partnerNodeId: packet.from)
@@ -2710,9 +2726,11 @@ final class MeshtasticProtocolService {
             targetName: targetName
         )
         pendingTraceroutes[packetId] = pending
+        trackRequest(packetId, dest: targetNodeId, kind: "Traceroute")
 
         guard await sendToRadio(packet: packet) else {
             pendingTraceroutes.removeValue(forKey: packetId)
+            _ = takeTrackedRequest(packetId)
             return false
         }
 
@@ -4321,16 +4339,34 @@ final class MeshtasticProtocolService {
         if type == .userInfo {
             _ = nodeInfoRequestThrottle.shouldRequest(node: destinationId, force: true, burstGuard: false)
         }
-        return await sendInfoRequest(type, to: destinationId, channel: channel)
+        return await sendInfoRequest(type, to: destinationId, channel: channel, trackingKind: type.displayName)
+    }
+
+    // MARK: - Refused own requests
+
+    private func trackRequest(_ packetID: UInt32, dest: UInt32, kind: String) {
+        let now = Date()
+        trackedRequests = trackedRequests.filter {
+            now.timeIntervalSince($0.value.at) <= Self.trackedRequestLifetime
+        }
+        trackedRequests[packetID] = (dest, kind, now)
+    }
+
+    private func takeTrackedRequest(_ packetID: UInt32) -> (dest: UInt32, kind: String)? {
+        guard let entry = trackedRequests.removeValue(forKey: packetID) else { return nil }
+        return (entry.dest, entry.kind)
     }
 
     /// Sends an info request. A user-info request carries our own `User` (with our
     /// public key) so the node can reply PKI-encrypted and learns our key.
+    /// With `trackingKind` a routing NAK for it is reported via `onRequestRefused`;
+    /// automatic requests pass nil (Windows does not track those either).
     @discardableResult
     private func sendInfoRequest(
         _ type: NodeInfoRequestType,
         to destinationId: UInt32,
-        channel: UInt32?
+        channel: UInt32?,
+        trackingKind: String? = nil
     ) async -> Bool {
         guard myNodeId != 0, destinationId != 0 else { return false }
 
@@ -4360,9 +4396,14 @@ final class MeshtasticProtocolService {
         packet.hopStart = 7
         packet.decoded = data
 
+        if let trackingKind {
+            trackRequest(packet.id, dest: destinationId, kind: trackingKind)
+        }
         let sent = await sendToRadio(packet: packet)
         if sent {
             AppLogger.shared.log("[Protocol] \(type.rawValue) request sent to \(nodeDisplayName(destinationId))", debug: true)
+        } else if trackingKind != nil {
+            _ = takeTrackedRequest(packet.id)
         }
         return sent
     }
