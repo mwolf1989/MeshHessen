@@ -381,6 +381,30 @@ struct RequestEchoAggregationTests {
         #expect(journal.first?.lastSeen == t0.addingTimeInterval(660))
     }
 
+    @Test("A late backlog request starts its own row unless it is close to a stored burst")
+    func backlogRequestOlderThanBurst() {
+        let (database, directory) = makeDatabase()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let t0 = Self.now.addingTimeInterval(-7_200)
+        let live = t0.addingTimeInterval(3_600)
+
+        database.upsertRequestEcho(event(0x333, .position, at: live), expected: "yes")
+        // An hour older: its own row, the live row keeps its times.
+        database.upsertRequestEcho(event(0x333, .position, at: t0), expected: "yes")
+        // Five minutes before the live one: joins it and moves its start back.
+        database.upsertRequestEcho(event(0x333, .position, at: live.addingTimeInterval(-300)), expected: "yes")
+        database.waitForPendingWrites()
+
+        let rows = database.requestEchoJournal(since: t0.addingTimeInterval(-60)).filter { $0.nodeId == 0x333 }
+        #expect(rows.count == 2)
+        let liveRow = rows.first { $0.lastSeen == live }
+        #expect(liveRow?.count == 2)
+        #expect(liveRow?.firstSeen == live.addingTimeInterval(-300))
+        let oldRow = rows.first { $0.lastSeen == t0 }
+        #expect(oldRow?.count == 1)
+        #expect(oldRow?.firstSeen == t0)
+    }
+
     @Test("Bursts and stats aggregate like Windows")
     func windowsAggregation() {
         let (database, directory) = makeDatabase()

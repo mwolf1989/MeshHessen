@@ -2070,7 +2070,11 @@ final class TelemetryDatabaseService: @unchecked Sendable {
     func upsertRequestEcho(_ event: RequestEchoEvent, expected: String?) {
         enqueueWrite { service, db in
             let ts = event.timestamp.timeIntervalSince1970
+            // Backlog requests (plan 046) can arrive older than a stored burst: match a
+            // burst within the window on either side, so an old request never joins a
+            // newer row that it is not close to.
             let windowStart = ts - Self.requestEchoBurstWindow
+            let windowEnd = ts + Self.requestEchoBurstWindow
             let detail = event.detail.map(SQLiteBinding.text) ?? .null
             let route = event.routeText.map(SQLiteBinding.text) ?? .null
             let expectedBinding = expected.map(SQLiteBinding.text) ?? .null
@@ -2080,18 +2084,22 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                 type: event.type.rawValue,
                 detail: event.detail,
                 windowStart: windowStart,
+                windowEnd: windowEnd,
                 on: db
             )
             if let existing {
                 service.run(
                     """
                     UPDATE request_echo
-                    SET last_ts = MAX(last_ts, ?), count = count + 1, hops = ?, via_mqtt = ?,
+                    SET hops = CASE WHEN ? >= last_ts THEN ? ELSE hops END,
+                        via_mqtt = CASE WHEN ? >= last_ts THEN ? ELSE via_mqtt END,
+                        first_ts = MIN(first_ts, ?), last_ts = MAX(last_ts, ?), count = count + 1,
                         route = COALESCE(?, route), expected = COALESCE(?, expected)
                     WHERE id = ?
                     """,
                     bindings: [
-                        .double(ts), hops, .integer(event.viaMqtt ? 1 : 0),
+                        .double(ts), hops, .double(ts), .integer(event.viaMqtt ? 1 : 0),
+                        .double(ts), .double(ts),
                         route, expectedBinding, .integer(existing),
                     ],
                     on: db
@@ -2118,11 +2126,13 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         type: String,
         detail: String?,
         windowStart: Double,
+        windowEnd: Double,
         on db: OpaquePointer
     ) -> Int64? {
         let sql = """
             SELECT id FROM request_echo
-            WHERE node_id = ? AND req_type = ? AND COALESCE(detail, '') = ? AND last_ts >= ?
+            WHERE node_id = ? AND req_type = ? AND COALESCE(detail, '') = ?
+                AND last_ts >= ? AND first_ts <= ?
             ORDER BY last_ts DESC LIMIT 1
             """
         var statement: OpaquePointer?
@@ -2135,6 +2145,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         sqlite3_bind_text(statement, 2, type, -1, Self.transientDestructor)
         sqlite3_bind_text(statement, 3, detail ?? "", -1, Self.transientDestructor)
         sqlite3_bind_double(statement, 4, windowStart)
+        sqlite3_bind_double(statement, 5, windowEnd)
         guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
         return sqlite3_column_int64(statement, 0)
     }
