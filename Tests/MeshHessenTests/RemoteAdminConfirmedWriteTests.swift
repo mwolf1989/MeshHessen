@@ -71,6 +71,71 @@ struct RoutingErrorWiringTests {
     }
 }
 
+// MARK: - Tracked admin writes
+
+@Suite("Remote admin – write outcome tracker")
+struct AdminWriteOutcomeTrackerTests {
+    private let me: UInt32 = 0x11
+    private let target: UInt32 = 0x42
+
+    @Test("A relay's ACK is not the target's answer; the target's ACK is")
+    func relayThenTargetAck() {
+        var tracker = MeshtasticProtocolService.AdminRoutingFailureTracker()
+        tracker.register(requestID: 7, destination: target)
+        tracker.record(requestID: 7, sourceNodeID: me, error: .none)
+        #expect(tracker.outcome(for: 7) == nil)
+        tracker.record(requestID: 7, sourceNodeID: target, error: .none)
+        #expect(tracker.outcome(for: 7) == .acknowledged)
+    }
+
+    @Test("MAX_RETRANSMIT after a relay ACK is ignored; the write stays pending")
+    func relayThenMaxRetransmit() {
+        var tracker = MeshtasticProtocolService.AdminRoutingFailureTracker()
+        tracker.register(requestID: 7, destination: target)
+        tracker.record(requestID: 7, sourceNodeID: me, error: .none)
+        tracker.record(requestID: 7, sourceNodeID: me, error: .maxRetransmit)
+        #expect(tracker.outcome(for: 7) == nil)
+        // A later refusal by the target still counts.
+        tracker.record(requestID: 7, sourceNodeID: target, error: .adminBadSessionKey)
+        #expect(tracker.outcome(for: 7) == .rejected(.adminBadSessionKey))
+    }
+
+    @Test("MAX_RETRANSMIT without a relay ACK is a rejection")
+    func maxRetransmitWithoutRelay() {
+        var tracker = MeshtasticProtocolService.AdminRoutingFailureTracker()
+        tracker.register(requestID: 7, destination: target)
+        tracker.record(requestID: 7, sourceNodeID: me, error: .maxRetransmit)
+        #expect(tracker.outcome(for: 7) == .rejected(.maxRetransmit))
+    }
+
+    @Test("The target's refusal is reported with its reason")
+    func targetRefusal() {
+        var tracker = MeshtasticProtocolService.AdminRoutingFailureTracker()
+        tracker.register(requestID: 7, destination: target)
+        tracker.record(requestID: 7, sourceNodeID: target, error: .adminBadSessionKey)
+        #expect(tracker.outcome(for: 7) == .rejected(.adminBadSessionKey))
+    }
+
+    @Test("An answer for another packet changes nothing; finish forgets the request")
+    func otherPacketIgnored() {
+        var tracker = MeshtasticProtocolService.AdminRoutingFailureTracker()
+        tracker.register(requestID: 7, destination: target)
+        #expect(!tracker.record(requestID: 9999, sourceNodeID: target, error: .none))
+        #expect(tracker.outcome(for: 7) == nil)
+        tracker.record(requestID: 7, sourceNodeID: target, error: .none)
+        tracker.finish(7)
+        #expect(tracker.outcome(for: 7) == nil)
+    }
+
+    @Test("Remote write timeouts: at least 20 s, begin-edit at most 15 s")
+    func timeouts() {
+        #expect(MeshtasticProtocolService.remoteWriteAckTimeout(for: .seconds(10)) == .seconds(20))
+        #expect(MeshtasticProtocolService.remoteWriteAckTimeout(for: .seconds(45)) == .seconds(45))
+        #expect(MeshtasticProtocolService.beginEditAckTimeout(for: .seconds(45)) == .seconds(15))
+        #expect(MeshtasticProtocolService.beginEditAckTimeout(for: .milliseconds(300)) == .milliseconds(300))
+    }
+}
+
 // MARK: - Harness
 
 /// Records every `ToRadio` the service writes and lets a test answer them.

@@ -169,6 +169,18 @@ enum RoutingError: Int, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Admin write outcome
+
+/// What the target node answered to one admin write (Windows `AckOutcome`).
+enum AdminWriteOutcome: Equatable, Sendable {
+    /// The target itself acknowledged the write.
+    case acknowledged
+    /// The target or the route refused it with a routing error.
+    case rejected(RoutingError)
+    /// No answer from the target within the timeout.
+    case unanswered
+}
+
 // MARK: - Device Roles
 
 /// Meshtastic device role — determines routing and power behavior.

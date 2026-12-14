@@ -185,6 +185,12 @@ final class MeshtasticProtocolService {
         private var zeroSourceRequestIDs: Set<UInt32> = []
         private var failures: [UInt32: RoutingError] = [:]
         private var acknowledgements: Set<UInt32> = []
+        /// Requests a relay already repeated (ACK from a node other than the target).
+        private var relayed: Set<UInt32> = []
+        /// First decisive answer per request for confirmed writes (Windows
+        /// `WaitForAckOutcomeAsync`): the target's ACK, or any error except a
+        /// MAX_RETRANSMIT after a relay ACK — the packet is already travelling then.
+        private var outcomes: [UInt32: AdminWriteOutcome] = [:]
 
         mutating func register(
             requestID: UInt32,
@@ -199,6 +205,8 @@ final class MeshtasticProtocolService {
             }
             failures.removeValue(forKey: requestID)
             acknowledgements.remove(requestID)
+            relayed.remove(requestID)
+            outcomes.removeValue(forKey: requestID)
         }
 
         @discardableResult
@@ -210,14 +218,27 @@ final class MeshtasticProtocolService {
             guard let destination = pendingDestinations[requestID] else { return false }
             if error != .none {
                 failures[requestID] = error
+                if outcomes[requestID] == nil,
+                   !(error == .maxRetransmit && relayed.contains(requestID)) {
+                    outcomes[requestID] = .rejected(error)
+                }
                 return true
             }
             if sourceNodeID == destination
                 || (sourceNodeID == 0 && zeroSourceRequestIDs.contains(requestID)) {
                 acknowledgements.insert(requestID)
+                if outcomes[requestID] == nil {
+                    outcomes[requestID] = .acknowledged
+                }
                 return true
             }
+            relayed.insert(requestID)
             return false
+        }
+
+        /// The confirmed-write answer so far; nil while still pending.
+        func outcome(for requestID: UInt32) -> AdminWriteOutcome? {
+            outcomes[requestID]
         }
 
         mutating func takeFailure(for requestID: UInt32) -> RoutingError? {
@@ -233,6 +254,8 @@ final class MeshtasticProtocolService {
             zeroSourceRequestIDs.remove(requestID)
             failures.removeValue(forKey: requestID)
             acknowledgements.remove(requestID)
+            relayed.remove(requestID)
+            outcomes.removeValue(forKey: requestID)
         }
     }
 
@@ -4786,11 +4809,15 @@ final class MeshtasticProtocolService {
         return packet
     }
 
+    /// Sends one admin packet and registers it for routing correlation. The
+    /// registration is dropped after 60 s, or later when a confirmed write waits
+    /// longer (`ackTimeout` + 10 s), so the answer can still be matched.
     @discardableResult
     private func sendAdminPacket(
         _ admin: Meshtastic_AdminMessage,
         toNodeID: UInt32,
-        wantResponse: Bool
+        wantResponse: Bool,
+        ackTimeout: Duration? = nil
     ) async -> UInt32? {
         guard let data = try? admin.serializedData() else { return nil }
         guard myNodeId != 0, toNodeID != 0, toNodeID != UInt32.max else { return nil }
@@ -4834,8 +4861,9 @@ final class MeshtasticProtocolService {
             adminRoutingTracker.finish(packetID)
             return nil
         }
+        let autoFinish = max(Duration.seconds(60), (ackTimeout ?? .zero) + .seconds(10))
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(60))
+            try? await Task.sleep(for: autoFinish)
             self?.adminRoutingTracker.finish(packetID)
         }
         return packetID
@@ -4869,6 +4897,49 @@ final class MeshtasticProtocolService {
         throw DeviceConfigError.routingFailed(error)
     }
 
+    /// How long a remote target gets to answer a write: the configured timeout,
+    /// but at least 20 s — a relayed answer takes its time (Windows `WriteAckTimeout`).
+    nonisolated static func remoteWriteAckTimeout(for configured: Duration) -> Duration {
+        max(configured, .seconds(20))
+    }
+
+    /// The begin-edit is waited for before anything else is sent, so it gets at most 15 s.
+    nonisolated static func beginEditAckTimeout(for writeAckTimeout: Duration) -> Duration {
+        min(.seconds(15), writeAckTimeout)
+    }
+
+    /// Waits for the target's answer to one confirmed write.
+    private func awaitAdminOutcome(requestID: UInt32, timeout: Duration) async throws -> AdminWriteOutcome {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        return try await awaitAdminOutcomes([(requestID, deadline)])[0]
+    }
+
+    /// Waits for several confirmed writes at once; each has its own deadline
+    /// (its send time plus the ack timeout). Silence until the deadline is `.unanswered`.
+    private func awaitAdminOutcomes(
+        _ requests: [(requestID: UInt32, deadline: ContinuousClock.Instant)]
+    ) async throws -> [AdminWriteOutcome] {
+        var results = [AdminWriteOutcome?](repeating: nil, count: requests.count)
+        defer {
+            for request in requests { adminRoutingTracker.finish(request.requestID) }
+        }
+        while true {
+            let now = ContinuousClock.now
+            for (index, request) in requests.enumerated() where results[index] == nil {
+                if let outcome = adminRoutingTracker.outcome(for: request.requestID) {
+                    results[index] = outcome
+                } else if now >= request.deadline {
+                    results[index] = .unanswered
+                }
+            }
+            if results.allSatisfy({ $0 != nil }) { return results.compactMap { $0 } }
+            try Task.checkCancellation()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    /// Local writes: wait briefly and tolerate silence — a local commit often
+    /// reboots the device before it answers. A NAK still throws.
     private func waitForAdminRoutingOutcome(
         requestID: UInt32,
         timeout: Duration = .seconds(1)
