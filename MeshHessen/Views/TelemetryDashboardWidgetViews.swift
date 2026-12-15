@@ -33,7 +33,12 @@ struct TelemetryDashboardWidgetCard: View {
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Zero minimums: the content area takes exactly the space the card
+            // leaves for it. Without them, content taller than the card (e.g.
+            // a gauge on a 200 pt card) grew the card past its layout slot, so
+            // neighbouring cards overlapped (#105).
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .clipped()
         }
         .background(cardZoneColor?.opacity(hasActiveAlarm ? 0.08 : 0.05) ?? Color.clear)
         .background(.background)
@@ -434,7 +439,7 @@ private struct DashboardGauge: View {
         if let latest {
             let range = self.range
             let zoneColor = widget.zoneColor(for: latest.value)
-            VStack(spacing: 8) {
+            VStack(spacing: 4) {
                 DashboardZoneDial(
                     value: latest.value,
                     range: range,
@@ -442,7 +447,10 @@ private struct DashboardGauge: View {
                     tint: zoneColor ?? .accentColor,
                     valueColor: zoneColor ?? .primary
                 )
-                .frame(width: 112, height: 112)
+                // The dial shrinks to the height the texts below leave free,
+                // so the gauge fits even a minimum-size (200 pt) card.
+                .aspectRatio(1, contentMode: .fit)
+                .frame(maxWidth: 112, maxHeight: 112)
                 .padding(12)
                 .accessibilityLabel(widget.metric.displayName)
                 .accessibilityValue(Text(latest.value, format: .number.precision(.fractionLength(1))))
