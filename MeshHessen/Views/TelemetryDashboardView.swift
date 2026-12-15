@@ -151,11 +151,8 @@ struct TelemetryDashboardView: View {
 
     // MARK: - Layout Metrics
 
-    /// Horizontal gap between neighbouring widget cards in a row.
+    /// Gap between neighbouring widget cards (horizontal and vertical).
     private static let widgetSpacing: CGFloat = 20
-    /// Vertical gap between rows of widget cards. Larger than the horizontal
-    /// gap, because stacked cards (headers, shadows) read cramped at 20 pt.
-    private static let widgetRowSpacing: CGFloat = 32
     /// Margin between the widget area and the window edges.
     private static let dashboardPadding: CGFloat = 20
 
@@ -168,10 +165,7 @@ struct TelemetryDashboardView: View {
                     geometry.size.width - 2 * Self.dashboardPadding
                 )
                 ScrollView(.vertical) {
-                    TelemetryDashboardFlowLayout(
-                        spacing: Self.widgetSpacing,
-                        rowSpacing: Self.widgetRowSpacing
-                    ) {
+                    TelemetryDashboardFlowLayout(spacing: Self.widgetSpacing) {
                         ForEach(dashboard.widgets) { widget in
                             TelemetryDashboardWidgetCard(
                                 widget: widget,
@@ -735,14 +729,10 @@ private struct TelemetryWidgetEditor: View {
 }
 
 private struct TelemetryDashboardFlowLayout: Layout {
-    /// Gap between cards within a row.
     let spacing: CGFloat
-    /// Gap between rows.
-    let rowSpacing: CGFloat
 
-    init(spacing: CGFloat, rowSpacing: CGFloat? = nil) {
+    init(spacing: CGFloat) {
         self.spacing = spacing
-        self.rowSpacing = rowSpacing ?? spacing
     }
 
     func sizeThatFits(
@@ -785,7 +775,7 @@ private struct TelemetryDashboardFlowLayout: Layout {
             let size = subviews[index].sizeThatFits(.unspecified)
             if x > 0, x + size.width > availableWidth {
                 x = 0
-                y += rowHeight + rowSpacing
+                y += rowHeight + spacing
                 rowHeight = 0
             }
             items.append(LayoutItem(index: index, origin: CGPoint(x: x, y: y), size: size))
