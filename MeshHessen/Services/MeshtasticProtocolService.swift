@@ -2308,7 +2308,7 @@ final class MeshtasticProtocolService {
             .filter { $0.role != .disabled && $0.settings.downlinkEnabled }
             .sorted { $0.index < $1.index }
             .map {
-                ChannelCryptoService.effectiveName(
+                ChannelCrypto.effectiveName(
                     settingsName: $0.settings.name,
                     usePreset: lora?.usePreset ?? true,
                     modemPreset: lora?.modemPreset

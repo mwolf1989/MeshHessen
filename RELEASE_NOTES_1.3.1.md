@@ -5,7 +5,22 @@ Release date: 2026-12-21
 > [English version below](#english)
 
 MeshHessen 1.3.1 ist ein Bugfix-Release. Es behebt zwei Abstürze, hängende
-Verbindungen über TCP und MQTT und überlappende Kacheln im Dashboard.
+Verbindungen über TCP und MQTT, überlappende Kacheln im Dashboard und viele
+kleinere Fehler.
+
+## Das ändert sich
+
+- **Virtual Node**: „Admin-Befehle von Clients blockieren“ ist jetzt an, solange
+  du es nicht selbst eingestellt hast. Dann sehen verbundene Apps auch keine
+  privaten Schlüssel und Passwörter. Wer den Knoten über den Virtual Node
+  konfiguriert, schaltet die Sperre in den Einstellungen aus. Eine Anmeldung
+  gibt es weiterhin nicht: Nutze den Virtual Node nur in einem Netz, dem du
+  vertraust.
+- **MQTT-Proxy**: Abonniert werden nur noch Kanäle mit eingeschaltetem Downlink
+  und nicht mehr der gesamte Verkehr des Brokers.
+- **CSV-Export**: Texte, die mit `=`, `+`, `-` oder `@` beginnen, bekommen ein
+  Hochkomma vorangestellt. Sonst führt eine Tabellen-App sie als Formel aus.
+- **Kartenstil als Ersatz**: Die Einstellung hatte keine Wirkung und ist entfernt.
 
 ## Korrigiert
 
@@ -25,13 +40,51 @@ Verbindungen über TCP und MQTT und überlappende Kacheln im Dashboard.
   dadurch falsch gespeichert werden.
 - **Dashboard**: Kacheln überlappen sich nicht mehr, und die oberste rutscht
   nicht mehr unter die Toolbar (#105).
+- **Verbindungen**: Ein abgebrochener oder überholter Verbindungsversuch stört
+  die nächste Verbindung nicht mehr. Bluetooth verbindet sich nur noch mit dem
+  gewählten Gerät.
+- **Start**: Ein langer Nachrichtenverlauf und viele Knoten laden deutlich
+  schneller.
+- **Karte**: Unmögliche Positionen werden ignoriert, fehlende Kacheln nach einer
+  Woche neu angefragt, und die Vektorkarte lädt nach einem Absturz neu. Pakete
+  mit mehr als 65.535 Kacheln oder 4 GB lassen sich exportieren und importieren.
+- **Wegpunkte**: Gelöschte Wegpunkte kommen nicht zurück, und eine beschädigte
+  Datei verhindert das Speichern nicht mehr.
+- **Signalverlauf**: Werte weitergeleiteter Pakete und aus MQTT zählen nicht mehr
+  als Signal des Knotens. Vorhandene falsche Werte werden einmalig entfernt.
+- **Gerätekonfiguration**: Schlägt das Speichern fehl, bleibt der Knoten nicht im
+  Bearbeitungsmodus.
+- **Firmware-Update**: Sind mehrere Geräte im DFU-Modus in Reichweite, bricht das
+  Update ab, statt das stärkste Signal zu nehmen. Ein abgebrochenes WLAN-Update
+  verbindet sich nicht mehr zu früh neu.
+- **Kioskmodus**: Ein verweigerter Schlüsselbund-Zugriff öffnet die Sperre nicht
+  mehr. Nach fünf falschen Passwörtern gibt es eine Wartezeit, und ein gesperrtes
+  SOS gilt auch für Kurzbefehle.
+- **Nachrichten**: „Alle Kanäle“ zählt sichtbare Nachrichten nicht als ungelesen.
+  Mehrzeilige Nachrichten bleiben im Protokoll zusammen, und mehrere Fenster
+  spielen den Ton nur einmal.
+- **Fehlermeldungen**: Die App meldet eine Datenbank, die sich nicht öffnen lässt,
+  und eine fehlgeschlagene Update-Prüfung.
 
 ---
 
 ## English
 
-MeshHessen 1.3.1 is a bugfix release. It fixes two crashes, hanging TCP and
-MQTT connections, and overlapping dashboard tiles.
+MeshHessen 1.3.1 is a bugfix release. It fixes two crashes, hanging TCP and MQTT
+connections, overlapping dashboard tiles and many smaller problems.
+
+## What changes
+
+- **Virtual Node**: "Block admin commands from clients" is now on unless you have set it
+  yourself. Connected apps then cannot see private keys and passwords either.
+  To configure the node through the Virtual Node, turn the block off in the
+  settings. There is still no login: use the Virtual Node only in a network you
+  trust.
+- **MQTT proxy**: it subscribes only to channels with downlink enabled and no
+  longer to all traffic of the broker.
+- **CSV export**: text starting with `=`, `+`, `-` or `@` gets a leading
+  apostrophe. Otherwise a spreadsheet app runs it as a formula.
+- **Fallback map style**: the setting had no effect and is gone.
 
 ## Fixed
 
@@ -50,3 +103,25 @@ MQTT connections, and overlapping dashboard tiles.
   stored incorrectly.
 - **Dashboard**: tiles no longer overlap, and the top one no longer slides
   under the toolbar (#105).
+- **Connections**: a cancelled or outdated attempt no longer disturbs the next
+  connection. Bluetooth connects only to the chosen device.
+- **Start-up**: a long message history and many nodes load much faster.
+- **Map**: impossible positions are ignored, missing tiles are requested again
+  after a week, and the vector map reloads after a crash. Packages with more than
+  65,535 tiles or 4 GB can be exported and imported.
+- **Waypoints**: deleted waypoints stay deleted, and a damaged file no longer
+  prevents saving.
+- **Signal history**: values of relayed packets and from MQTT no longer count as
+  the node's signal. Wrong values already stored are removed once.
+- **Device configuration**: when saving fails, the node no longer stays in edit
+  mode.
+- **Firmware update**: with several devices in DFU mode in range, the update stops
+  instead of taking the strongest signal. A cancelled Wi-Fi update no longer
+  reconnects too early.
+- **Kiosk mode**: refusing Keychain access no longer opens the lock. After five
+  wrong passwords there is a delay, and a locked SOS also applies to Shortcuts.
+- **Messages**: "All Channels" no longer counts visible messages as unread.
+  Messages with several lines stay together in the log, and several windows play
+  the sound only once.
+- **Error messages**: the app reports a database that cannot be opened and a
+  failed update check.

@@ -31,11 +31,13 @@ enum RequestEchoRadarGeometry {
             totals[record.nodeId, default: 0] += record.count
             perType[record.nodeId, default: [:]][record.typeRaw, default: 0] += record.count
         }
-        return totals
-            .map { RequestEchoRadarStation(nodeId: $0.key, total: $0.value, perType: perType[$0.key] ?? [:]) }
-            .sorted { $0.total > $1.total || ($0.total == $1.total && $0.nodeId < $1.nodeId) }
-            .prefix(maxStations)
-            .map { $0 }
+        let stations = totals.map { nodeId, total in
+            RequestEchoRadarStation(nodeId: nodeId, total: total, perType: perType[nodeId] ?? [:])
+        }
+        let ranked = stations.sorted { lhs, rhs in
+            lhs.total == rhs.total ? lhs.nodeId < rhs.nodeId : lhs.total > rhs.total
+        }
+        return Array(ranked.prefix(maxStations))
     }
 
     /// Activity on a log scale: 0 … 1, 1 = busiest station.
