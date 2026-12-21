@@ -68,6 +68,9 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
     private var connectDiscoveryRssi: Int?
     private var writeContinuation: CheckedContinuation<Void, Error>?
     private var readContinuation: CheckedContinuation<Data, Error>?
+    /// Which write/read the stored continuations belong to. Guarded by `continuationLock`.
+    private var writeOperation: UUID?
+    private var readOperation: UUID?
     private let operationTurnLock = NSLock()
     private var operationTurnHeld = false
     private var operationTurnWaiters: [CheckedContinuation<Void, Error>] = []
@@ -130,25 +133,37 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
     }
 
     /// Atomically stores a new write continuation under the lock.
-    private func storeWriteContinuation(_ cont: CheckedContinuation<Void, Error>) {
-        continuationLock.withLock { writeContinuation = cont }
+    private func storeWriteContinuation(_ cont: CheckedContinuation<Void, Error>, operation: UUID) {
+        continuationLock.withLock {
+            writeContinuation = cont
+            writeOperation = operation
+        }
     }
 
     /// Atomically extracts and nils the write continuation so it can only be resumed once.
-    private func takeWriteContinuation() -> CheckedContinuation<Void, Error>? {
+    /// With `operation`, only the continuation of that write is taken, so the timeout of
+    /// a finished write cannot end a later one.
+    private func takeWriteContinuation(operation: UUID? = nil) -> CheckedContinuation<Void, Error>? {
         continuationLock.withLock {
+            if let operation, operation != writeOperation { return nil }
             let c = writeContinuation
             writeContinuation = nil
             return c
         }
     }
 
-    private func storeReadContinuation(_ cont: CheckedContinuation<Data, Error>) {
-        continuationLock.withLock { readContinuation = cont }
+    private func storeReadContinuation(_ cont: CheckedContinuation<Data, Error>, operation: UUID) {
+        continuationLock.withLock {
+            readContinuation = cont
+            readOperation = operation
+        }
     }
 
-    private func takeReadContinuation() -> CheckedContinuation<Data, Error>? {
+    /// With `operation`, only the continuation of that read is taken, so the timeout of
+    /// a finished read cannot end a later one.
+    private func takeReadContinuation(operation: UUID? = nil) -> CheckedContinuation<Data, Error>? {
         continuationLock.withLock {
+            if let operation, operation != readOperation { return nil }
             let c = readContinuation
             readContinuation = nil
             return c
@@ -305,10 +320,11 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
     }
 
     private func writeWithResponse(_ data: Data, to characteristic: CBCharacteristic, on peripheral: CBPeripheral) async throws {
+        let operation = UUID()
         let timeoutTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(10))
-            guard let self else { return }
-            if let cont = self.takeWriteContinuation() {
+            guard let self, !Task.isCancelled else { return }
+            if let cont = self.takeWriteContinuation(operation: operation) {
                 AppLogger.shared.log("[BLE] Write timed out after 10s", debug: true)
                 cont.resume(throwing: ConnectionError.timeout)
             }
@@ -324,17 +340,18 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
                     cont.resume(throwing: ConnectionError.notConnected)
                     return
                 }
-                self.storeWriteContinuation(cont)
+                self.storeWriteContinuation(cont, operation: operation)
                 peripheral.writeValue(data, for: characteristic, type: .withResponse)
             }
         }
     }
 
     private func readWithResponse(from characteristic: CBCharacteristic, on peripheral: CBPeripheral) async throws -> Data {
+        let operation = UUID()
         let timeoutTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
-            guard let self else { return }
-            if let cont = self.takeReadContinuation() {
+            guard let self, !Task.isCancelled else { return }
+            if let cont = self.takeReadContinuation(operation: operation) {
                 AppLogger.shared.log("[BLE] Read timed out after 5s", debug: true)
                 cont.resume(throwing: ConnectionError.timeout)
             }
@@ -350,7 +367,7 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
                     cont.resume(throwing: ConnectionError.notConnected)
                     return
                 }
-                self.storeReadContinuation(cont)
+                self.storeReadContinuation(cont, operation: operation)
                 peripheral.readValue(for: characteristic)
             }
         }

@@ -58,10 +58,12 @@ final class Router {
                 return value
             }
             .joined(separator: "/")
+        // Links come from outside the app and may repeat a parameter: the first value wins.
         let params = Dictionary(
-            uniqueKeysWithValues: (components.queryItems ?? []).compactMap { item in
+            (components.queryItems ?? []).compactMap { item in
                 item.value.map { (item.name, $0) }
-            }
+            },
+            uniquingKeysWith: { first, _ in first }
         )
 
         switch path {

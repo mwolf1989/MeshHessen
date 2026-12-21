@@ -24,6 +24,10 @@ final class MeshCoreDataStore {
     /// Node numbers whose node moved (plan 037). A node write queued before the move
     /// must not recreate the old row afterwards. Guarded by `nodeDatabaseMutationLock`.
     private var retiredNodeNumbers: Set<UInt32> = []
+    /// Numbers the node writes in call order. Guarded by `nodeDatabaseMutationLock`.
+    private var nodeWriteCounter: UInt64 = 0
+    /// Number of the newest write that ran, per node. Guarded by `nodeDatabaseMutationLock`.
+    private var lastNodeWrites: [UInt32: UInt64] = [:]
 
     /// Maximum number of messages to keep per channel / conversation.
     /// Older messages are trimmed during retention passes.
@@ -711,16 +715,24 @@ final class MeshCoreDataStore {
     }
 
     func upsertNode(_ node: NodeInfo) {
+        // `node` is live UI state: copy it here, on the caller's thread. The Core Data
+        // queue below must not read it while the main actor changes it.
+        let node = NodeRecord(node)
         let context = persistenceController.newBackgroundContext()
         nodeDatabaseMutationLock.lock()
         let generation = nodeDatabaseGeneration
+        nodeWriteCounter &+= 1
+        let writeNumber = nodeWriteCounter
         nodeDatabaseMutationLock.unlock()
 
         context.perform {
             self.nodeDatabaseMutationLock.lock()
             defer { self.nodeDatabaseMutationLock.unlock() }
             guard generation == self.nodeDatabaseGeneration,
-                  !self.retiredNodeNumbers.contains(node.id) else { return }
+                  !self.retiredNodeNumbers.contains(node.id),
+                  // Every write has its own context, so an older copy can run last.
+                  writeNumber > self.lastNodeWrites[node.id, default: 0] else { return }
+            self.lastNodeWrites[node.id] = writeNumber
 
             let request = NSFetchRequest<NSManagedObject>(entityName: "MHNodeEntity")
             request.fetchLimit = 1
@@ -733,7 +745,7 @@ final class MeshCoreDataStore {
             // A snapshot without a real user (NodeDB row by id only, empty User packet)
             // must not blank a stored name.
             let storedName = object.value(forKey: "displayName") as? String ?? ""
-            if Self.hasRealNames(node) || NodeInfo.isPlaceholderName(storedName, for: node.id) {
+            if node.hasRealNames || NodeInfo.isPlaceholderName(storedName, for: node.id) {
                 object.setValue(node.shortName, forKey: "shortName")
                 object.setValue(node.longName, forKey: "longName")
                 object.setValue(node.name, forKey: "displayName")
@@ -775,11 +787,70 @@ final class MeshCoreDataStore {
         }
     }
 
-    /// Whether the node carries names from a real user record, not only the placeholder.
-    static func hasRealNames(_ node: NodeInfo) -> Bool {
-        !node.shortName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || !node.longName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || !NodeInfo.isPlaceholderName(node.name, for: node.id)
+    /// The values of a node that `upsertNode(_:)` stores, copied from the live model.
+    private struct NodeRecord: Sendable {
+        let id: UInt32
+        let nodeId: String
+        let shortName: String
+        let longName: String
+        let name: String
+        let distance: String
+        let snr: String
+        let rssi: String
+        let lastSeen: String
+        let latitude: Double?
+        let longitude: Double?
+        let altitude: Int?
+        let colorHex: String
+        let note: String
+        let lastHeard: Int32
+        let snrFloat: Float
+        let rssiInt: Int32
+        let batteryLevel: UInt32
+        let battery: String
+        let voltage: Float
+        let channelUtilization: Float
+        let airUtilTx: Float
+        let distanceMeters: Double
+        let viaMqtt: Bool
+        let lastTracerouteHopCount: Int
+        let isPinned: Bool
+
+        init(_ node: NodeInfo) {
+            id = node.id
+            nodeId = node.nodeId
+            shortName = node.shortName
+            longName = node.longName
+            name = node.name
+            distance = node.distance
+            snr = node.snr
+            rssi = node.rssi
+            lastSeen = node.lastSeen
+            latitude = node.latitude
+            longitude = node.longitude
+            altitude = node.altitude
+            colorHex = node.colorHex
+            note = node.note
+            lastHeard = node.lastHeard
+            snrFloat = node.snrFloat
+            rssiInt = node.rssiInt
+            batteryLevel = node.batteryLevel
+            battery = node.battery
+            voltage = node.voltage
+            channelUtilization = node.channelUtilization
+            airUtilTx = node.airUtilTx
+            distanceMeters = node.distanceMeters
+            viaMqtt = node.viaMqtt
+            lastTracerouteHopCount = node.lastTracerouteHopCount
+            isPinned = node.isPinned
+        }
+
+        /// Whether the node carries names from a real user record, not only the placeholder.
+        var hasRealNames: Bool {
+            !shortName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || !longName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || !NodeInfo.isPlaceholderName(name, for: id)
+        }
     }
 
     func upsertChannel(_ channel: ChannelInfo) {

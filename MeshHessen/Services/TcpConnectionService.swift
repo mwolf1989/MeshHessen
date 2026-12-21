@@ -12,72 +12,121 @@ final class TcpConnectionService: ConnectionService {
     private var didNotifyDisconnected: Bool = false
 
     private var connection: NWConnection?
+
+    /// Longest wait for the node before a connection attempt counts as failed.
+    private static let connectTimeout: Duration = .seconds(10)
+
+    /// One connection attempt. Main actor only, so that the state handler and the
+    /// timeout cannot both resume the continuation.
+    @MainActor
+    private final class ConnectAttempt {
+        private var continuation: CheckedContinuation<Void, Error>?
+        /// Why Network.framework is still waiting, reported when the attempt times out.
+        var waitingError: Error?
+        private(set) var wasReady = false
+
+        var isPending: Bool { continuation != nil }
+
+        nonisolated init(_ continuation: CheckedContinuation<Void, Error>) {
+            self.continuation = continuation
+        }
+
+        func succeed() {
+            wasReady = true
+            continuation?.resume()
+            continuation = nil
+        }
+
+        func fail(_ error: Error) {
+            continuation?.resume(throwing: error)
+            continuation = nil
+        }
+    }
+
     func connect(parameters: ConnectionParameters) async throws {
-        guard case .tcp(let hostname, let port) = parameters else {
+        guard case .tcp(let hostname, let port) = parameters,
+              let portValue = UInt16(exactly: port),
+              let endpointPort = NWEndpoint.Port(rawValue: portValue) else {
             AppLogger.shared.log("[TCP] Invalid connection parameters", debug: true)
             throw ConnectionError.invalidParameters
         }
 
         AppLogger.shared.log("[TCP] Connecting to \(hostname):\(port)...", debug: true)
-        let host = NWEndpoint.Host(hostname)
-        let portNum = NWEndpoint.Port(integerLiteral: UInt16(port))
-        let conn = NWConnection(host: host, port: portNum, using: .tcp)
+        let conn = NWConnection(host: NWEndpoint.Host(hostname), port: endpointPort, using: .tcp)
         self.connection = conn
 
-        // Use a reference-type box so the closure can safely mutate 'resumed'
-        // across the Sendable boundary without data races.
-        final class ResumedBox: @unchecked Sendable { var value = false }
-        let resumedBox = ResumedBox()
-
-        return try await withCheckedThrowingContinuation { continuation in
-            conn.stateUpdateHandler = { [weak self] state in
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    let stateName = self.nwStateName(state)
-                    AppLogger.shared.log("[TCP] Connection state: \(stateName)", debug: true)
-                    switch state {
-                    case .setup:
-                        AppLogger.shared.log("[TCP] Setup", debug: true)
-                    case .ready:
-                        self.isConnected = true
-                        self.didNotifyDisconnected = false
-                        self.onConnectionStateChanged?(true)
-                        AppLogger.shared.log("[TCP] Connected to \(hostname):\(port)", debug: true)
-                        if !resumedBox.value {
-                            resumedBox.value = true
-                            continuation.resume()
-                        }
-                        self.startReceiving()
-                    case .failed(let error):
-                        self.isConnected = false
-                        self.connection = nil
-                        self.notifyDisconnectedOnce()
-                        AppLogger.shared.log("[TCP] Connection failed: \(error.localizedDescription)", debug: true)
-                        if !resumedBox.value {
-                            resumedBox.value = true
-                            continuation.resume(throwing: error)
-                        }
-                    case .cancelled:
-                        self.isConnected = false
-                        self.connection = nil
-                        self.notifyDisconnectedOnce()
-                        AppLogger.shared.log("[TCP] Connection cancelled", debug: true)
-                        if !resumedBox.value {
-                            resumedBox.value = true
-                            continuation.resume(throwing: ConnectionError.cancelled)
-                        }
-                    case .waiting(let error):
-                        AppLogger.shared.log("[TCP] Waiting: \(error.localizedDescription)", debug: true)
-                    case .preparing:
-                        AppLogger.shared.log("[TCP] Preparing connection...", debug: true)
-                    @unknown default:
-                        AppLogger.shared.log("[TCP] Unknown state: \(stateName)", debug: true)
-                    }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let attempt = ConnectAttempt(continuation)
+            conn.stateUpdateHandler = { state in
+                Task { @MainActor in
+                    self.handleState(state, of: conn, attempt: attempt)
                 }
             }
-
             conn.start(queue: .global(qos: .userInitiated))
+
+            Task { @MainActor in
+                try? await Task.sleep(for: Self.connectTimeout)
+                guard attempt.isPending else { return }
+                AppLogger.shared.log("[TCP] No connection to \(hostname):\(port) in time", debug: true)
+                self.abandon(conn, attempt: attempt, error: attempt.waitingError ?? ConnectionError.timeout)
+            }
         }
+    }
+
+    @MainActor
+    private func handleState(_ state: NWConnection.State, of conn: NWConnection, attempt: ConnectAttempt) {
+        AppLogger.shared.log("[TCP] Connection state: \(nwStateName(state))", debug: true)
+        switch state {
+        case .ready:
+            // A late "ready" after disconnect() or the timeout must not revive the connection.
+            guard connection === conn, attempt.isPending else { return }
+            isConnected = true
+            didNotifyDisconnected = false
+            onConnectionStateChanged?(true)
+            attempt.succeed()
+            startReceiving()
+        case .waiting(let error):
+            AppLogger.shared.log("[TCP] Waiting: \(error.localizedDescription)", debug: true)
+            guard attempt.isPending else { return }
+            attempt.waitingError = error
+            // Network.framework would wait without limit. "Refused" is a final answer; other
+            // reasons (network just coming up, local network prompt) get until the timeout.
+            if case .posix(.ECONNREFUSED) = error {
+                abandon(conn, attempt: attempt, error: error)
+            }
+        case .failed(let error):
+            AppLogger.shared.log("[TCP] Connection failed: \(error.localizedDescription)", debug: true)
+            connectionEnded(conn, attempt: attempt)
+            attempt.fail(error)
+            conn.cancel()
+        case .cancelled:
+            connectionEnded(conn, attempt: attempt)
+            attempt.fail(ConnectionError.cancelled)
+            // Break the retain cycle connection → handler → connection.
+            conn.stateUpdateHandler = nil
+        case .setup, .preparing:
+            break
+        @unknown default:
+            break
+        }
+    }
+
+    /// Gives up an attempt that never got ready; the caller of `connect` gets the error.
+    @MainActor
+    private func abandon(_ conn: NWConnection, attempt: ConnectAttempt, error: Error) {
+        if connection === conn { connection = nil }
+        attempt.fail(error)
+        conn.cancel()
+    }
+
+    /// Clears the state of `conn` unless `disconnect()` or a newer connection did already.
+    @MainActor
+    private func connectionEnded(_ conn: NWConnection, attempt: ConnectAttempt) {
+        guard connection === conn else { return }
+        isConnected = false
+        connection = nil
+        // A connection that never got ready is reported by `connect` throwing.
+        if attempt.wasReady { notifyDisconnectedOnce() }
     }
 
     func disconnect() {
