@@ -211,6 +211,18 @@ struct RouterTests {
         }
     }
 
+    @Test("A repeated parameter does not crash and the first value wins")
+    func repeatedParameter() {
+        let router = makeRouter()
+        let handled = router.route(url: url("meshhessen:///messages?channelId=1&channelId=2"))
+        #expect(handled)
+        if case .channels(let channelId, _) = router.navigationState.messages {
+            #expect(channelId == 1)
+        } else {
+            Issue.record("Expected .channels messages state")
+        }
+    }
+
     @Test("navigateToNodeDetail sets correct state")
     func navigateToNodeDetail() {
         let router = makeRouter()

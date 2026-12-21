@@ -191,20 +191,22 @@ actor MqttProxyService {
     }
 
     func stop() async {
+        let wasConnected = isConnected
         desiredConfiguration = nil
         generation = UUID()
         isConnected = false
         pingTask?.cancel()
         pingTask = nil
-
-        if let transport {
-            try? await transport.send(MQTT311Codec.disconnect)
-            transport.cancel()
-        }
-        self.transport = nil
-
         connectionTask?.cancel()
         connectionTask = nil
+
+        // Never wait for the broker here: a send on a dead link may not complete.
+        if wasConnected {
+            transport?.close(sending: MQTT311Codec.disconnect)
+        } else {
+            transport?.cancel()
+        }
+        transport = nil
         await updateState(.stopped)
     }
 
@@ -243,13 +245,14 @@ actor MqttProxyService {
             } catch is CancellationError {
                 break
             } catch {
+                // After stop() these fields may already belong to the next connection.
+                guard shouldRun(generation: generation) else { break }
                 isConnected = false
                 transport?.cancel()
                 transport = nil
                 pingTask?.cancel()
                 pingTask = nil
 
-                guard shouldRun(generation: generation) else { break }
                 await updateState(.waitingToReconnect(reason: error.localizedDescription))
                 do {
                     try await Task.sleep(for: .seconds(configuration.reconnectDelaySeconds))
@@ -262,6 +265,7 @@ actor MqttProxyService {
 
     private func runConnection(configuration: Configuration, generation: UUID) async throws {
         await updateState(.connecting(host: configuration.host, port: configuration.port))
+        guard shouldRun(generation: generation) else { throw CancellationError() }
         let transport = try MQTTNetworkTransport(configuration: configuration)
         self.transport = transport
         try await transport.start()
@@ -472,6 +476,11 @@ private final class MQTTNetworkTransport: @unchecked Sendable {
         let isComplete: Bool
     }
 
+    /// Longest wait for TCP and TLS before the attempt counts as failed.
+    private static let connectTimeout: DispatchTimeInterval = .seconds(15)
+    /// Longest wait for the last packet before the socket is closed anyway.
+    private static let closeTimeout: DispatchTimeInterval = .seconds(1)
+
     private let connection: NWConnection
     private let queue = DispatchQueue(label: "dev.marcelwolf.MeshHessen.mqtt-proxy")
 
@@ -492,6 +501,8 @@ private final class MQTTNetworkTransport: @unchecked Sendable {
         )
     }
 
+    /// Opens the connection. Throws when the broker is unreachable, so that the caller's
+    /// retry loop runs; the caller cancels the transport after an error.
     func start() async throws {
         try await withCheckedThrowingContinuation { continuation in
             let gate = MQTTConnectionStartGate(continuation: continuation)
@@ -501,6 +512,9 @@ private final class MQTTNetworkTransport: @unchecked Sendable {
                     gate.resume()
                 case .failed(let error):
                     gate.resume(throwing: error)
+                case .waiting(let error):
+                    // Host unreachable or refused: Network.framework would wait without limit.
+                    gate.resume(throwing: error)
                 case .cancelled:
                     gate.resume(throwing: CancellationError())
                 default:
@@ -508,6 +522,9 @@ private final class MQTTNetworkTransport: @unchecked Sendable {
                 }
             }
             connection.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + Self.connectTimeout) {
+                gate.resume(throwing: MqttProxyService.ProxyError.connectionUnavailable)
+            }
         }
     }
 
@@ -539,6 +556,17 @@ private final class MQTTNetworkTransport: @unchecked Sendable {
 
     func cancel() {
         connection.cancel()
+    }
+
+    /// Sends a last packet and closes, without making the caller wait.
+    func close(sending data: Data) {
+        let connection = self.connection
+        connection.send(content: data, completion: .contentProcessed { _ in
+            connection.cancel()
+        })
+        queue.asyncAfter(deadline: .now() + Self.closeTimeout) {
+            connection.cancel()
+        }
     }
 }
 

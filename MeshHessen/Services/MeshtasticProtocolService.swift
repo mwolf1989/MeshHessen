@@ -1847,10 +1847,7 @@ final class MeshtasticProtocolService {
     private func handleRoutingPacket(data: Meshtastic_Data, packet: Meshtastic_MeshPacket) {
         guard data.requestID != 0 else { return }
 
-        // The official Meshtastic Routing message includes an error_reason field
-        // (field number 3, varint type) that isn't in our slim proto.
-        // Parse it from the raw payload to determine success vs. error code.
-        let errorCode = parseRoutingErrorReason(from: data.payload)
+        let errorCode = Self.routingErrorCode(from: data.payload)
         let routingError = RoutingError.from(code: errorCode)
         if routingError == .unknown {
             AppLogger.shared.log(
@@ -1924,47 +1921,12 @@ final class MeshtasticProtocolService {
         }
     }
 
-    /// Parses the `error_reason` (field 3, varint) from a Routing protobuf payload.
-    /// Returns 0 (none/success) if the field is absent or the payload is empty.
-    private func parseRoutingErrorReason(from payload: Data) -> Int {
-        // Quick path: if payload is the Routing message with just
-        // error_reason (field 3, wire type 0 = varint), the tag byte is 0x18.
-        // We scan for this tag and read the varint value.
-        var idx = payload.startIndex
-        while idx < payload.endIndex {
-            // Read tag
-            let (tag, tagBytes) = decodeVarint(payload, from: idx)
-            guard tagBytes > 0 else { return 0 }
-            idx += tagBytes
-
-            let fieldNumber = tag >> 3
-            let wireType = tag & 0x07
-
-            if fieldNumber == 3 && wireType == 0 {
-                // Varint — this is error_reason
-                let (value, _) = decodeVarint(payload, from: idx)
-                return Int(value)
-            }
-
-            // Skip other fields
-            switch wireType {
-            case 0: // varint
-                let (_, vBytes) = decodeVarint(payload, from: idx)
-                guard vBytes > 0 else { return 0 }
-                idx += vBytes
-            case 1: // 64-bit
-                idx += 8
-            case 2: // length-delimited
-                let (length, lBytes) = decodeVarint(payload, from: idx)
-                guard lBytes > 0 else { return 0 }
-                idx += lBytes + Int(length)
-            case 5: // 32-bit
-                idx += 4
-            default:
-                return 0 // Unknown wire type
-            }
-        }
-        return 0
+    /// The `error_reason` of a Routing payload, 0 (success) when it is not set.
+    /// The payload comes from the mesh: one that does not decode returns -1, which maps
+    /// to `RoutingError.unknown`, so a damaged packet never reads as delivered.
+    nonisolated static func routingErrorCode(from payload: Data) -> Int {
+        guard let routing = try? Meshtastic_Routing(serializedBytes: payload) else { return -1 }
+        return routing.errorReason.rawValue
     }
 
     /// Decodes a protobuf varint at the given index. Returns (value, bytesConsumed).
@@ -4394,63 +4356,6 @@ final class MeshtasticProtocolService {
                 index += 4
             default:
                 return nil
-            }
-        }
-        return nil
-    }
-
-    /// Parse a fixed32 (wire type 5) at the given field number.
-    private func parseFixed32(_ data: Data, fieldNumber: UInt64) -> UInt32 {
-        var idx = data.startIndex
-        while idx < data.endIndex {
-            let (tag, tagBytes) = decodeVarint(data, from: idx)
-            guard tagBytes > 0 else { return 0 }
-            idx += tagBytes
-            let fn = tag >> 3
-            let wt = tag & 0x07
-            if fn == fieldNumber && wt == 5 {
-                guard idx + 4 <= data.endIndex else { return 0 }
-                return data[idx...].withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }
-            }
-            switch wt {
-            case 0: let (_, vb) = decodeVarint(data, from: idx); idx += max(vb, 1)
-            case 1: idx += 8
-            case 2: let (len, lb) = decodeVarint(data, from: idx); idx += lb + Int(len)
-            case 5: idx += 4
-            default: return 0
-            }
-        }
-        return 0
-    }
-
-    /// Parse a sfixed32 (wire type 5) at the given field number.
-    private func parseSFixed32(_ data: Data, fieldNumber: UInt64) -> Int32 {
-        Int32(bitPattern: parseFixed32(data, fieldNumber: fieldNumber))
-    }
-
-    /// Parse a string (wire type 2) at the given field number.
-    private func parseString(_ data: Data, fieldNumber: UInt64) -> String? {
-        var idx = data.startIndex
-        while idx < data.endIndex {
-            let (tag, tagBytes) = decodeVarint(data, from: idx)
-            guard tagBytes > 0 else { return nil }
-            idx += tagBytes
-            let fn = tag >> 3
-            let wt = tag & 0x07
-            if fn == fieldNumber && wt == 2 {
-                let (length, lb) = decodeVarint(data, from: idx)
-                guard lb > 0 else { return nil }
-                idx += lb
-                let end = idx + Int(length)
-                guard end <= data.endIndex else { return nil }
-                return String(data: data[idx..<end], encoding: .utf8)
-            }
-            switch wt {
-            case 0: let (_, vb) = decodeVarint(data, from: idx); idx += max(vb, 1)
-            case 1: idx += 8
-            case 2: let (len, lb) = decodeVarint(data, from: idx); idx += lb + Int(len)
-            case 5: idx += 4
-            default: return nil
             }
         }
         return nil
