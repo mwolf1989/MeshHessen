@@ -38,70 +38,9 @@ struct MainView: View {
     private let connectionTip = ConnectionTip()
     private let messagesTip = MessagesTip()
 
+    // The window is put together in steps: as one expression the compiler gives up on it.
     var body: some View {
-        windowContent
-            .fileExporter(
-                isPresented: $showExporter,
-                document: exportDocument,
-                contentType: .commaSeparatedText,
-                defaultFilename: exportFileName
-            ) { result in
-                if case .failure(let error) = result {
-                    AppLogger.shared.log("[Export] Failed: \(error.localizedDescription)")
-                }
-            }
-            .alert("Disconnect?", isPresented: $showDisconnectConfirmation) {
-                Button("Disconnect", role: .destructive) {
-                    Task { await coordinator.disconnect() }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Do you really want to disconnect from the connected device?")
-            }
-            .alert("Database could not be opened", isPresented: $showDatabaseError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(
-                    "Messages and nodes of this session will not be saved. Quit the app and check that there is enough free disk space.\n\n\(persistenceController.loadError?.localizedDescription ?? "")"
-                )
-            }
-            .confirmationDialog(
-                "Delete from Node DB?",
-                isPresented: Binding(
-                    get: { coordinator.pendingNodeRemoval != nil },
-                    set: { if !$0 { coordinator.pendingNodeRemoval = nil } }
-                ),
-                presenting: coordinator.pendingNodeRemoval
-            ) { node in
-                Button("Delete", role: .destructive) {
-                    Task { await coordinator.removeNode(node) }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: { node in
-                Text(
-                    "Delete \(node.name) (\(node.nodeId)) from the device's node DB and from this client?\n\nThe node reappears as soon as it is heard again. Telemetry history and messages are kept."
-                )
-            }
-            .alert(
-                "Node Public Key Changed",
-                isPresented: Binding(
-                    get: { !pendingNodeKeyMismatches.isEmpty },
-                    set: { _ in }
-                ),
-                presenting: pendingNodeKeyMismatches.first
-            ) { mismatch in
-                Button("Accept New Key", role: .destructive) {
-                    resolveNodeKeyMismatch(mismatch, accept: true)
-                }
-                Button("Keep Existing Key", role: .cancel) {
-                    resolveNodeKeyMismatch(mismatch, accept: false)
-                }
-            } message: { mismatch in
-                let name = mismatch.shortName.isEmpty ? String(format: "!%08x", mismatch.nodeId) : mismatch.shortName
-                Text(
-                    "The public key for \(name) changed. Verify this with the node owner before accepting.\n\nOld: \(mismatch.oldKey.base64EncodedString())\nNew: \(mismatch.newKey.base64EncodedString())"
-                )
-            }
+        windowWithDialogs
             .onReceive(NotificationCenter.default.publisher(for: .nodeKeyMismatchDetected)) { notification in
                 guard let mismatch = notification.object as? NodeKeyMismatch,
                       !pendingNodeKeyMismatches.contains(where: { $0.id == mismatch.id })
@@ -133,8 +72,85 @@ struct MainView: View {
             }
     }
 
-    /// Window layout with its sheets. Separate from `body`, which adds alerts and events:
-    /// as one expression it takes the compiler too long.
+    private var windowWithDialogs: some View {
+        windowWithAlerts
+            .confirmationDialog(
+                "Delete from Node DB?",
+                isPresented: isNodeRemovalPresented,
+                presenting: coordinator.pendingNodeRemoval
+            ) { node in
+                Button("Delete", role: .destructive) {
+                    Task { await coordinator.removeNode(node) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { node in
+                Text(
+                    "Delete \(node.name) (\(node.nodeId)) from the device's node DB and from this client?\n\nThe node reappears as soon as it is heard again. Telemetry history and messages are kept."
+                )
+            }
+            .alert(
+                "Node Public Key Changed",
+                isPresented: isKeyMismatchPresented,
+                presenting: pendingNodeKeyMismatches.first
+            ) { mismatch in
+                Button("Accept New Key", role: .destructive) {
+                    resolveNodeKeyMismatch(mismatch, accept: true)
+                }
+                Button("Keep Existing Key", role: .cancel) {
+                    resolveNodeKeyMismatch(mismatch, accept: false)
+                }
+            } message: { mismatch in
+                let name = mismatch.shortName.isEmpty ? String(format: "!%08x", mismatch.nodeId) : mismatch.shortName
+                Text(
+                    "The public key for \(name) changed. Verify this with the node owner before accepting.\n\nOld: \(mismatch.oldKey.base64EncodedString())\nNew: \(mismatch.newKey.base64EncodedString())"
+                )
+            }
+    }
+
+    private var windowWithAlerts: some View {
+        windowContent
+            .fileExporter(
+                isPresented: $showExporter,
+                document: exportDocument,
+                contentType: .commaSeparatedText,
+                defaultFilename: exportFileName
+            ) { result in
+                if case .failure(let error) = result {
+                    AppLogger.shared.log("[Export] Failed: \(error.localizedDescription)")
+                }
+            }
+            .alert("Disconnect?", isPresented: $showDisconnectConfirmation) {
+                Button("Disconnect", role: .destructive) {
+                    Task { await coordinator.disconnect() }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Do you really want to disconnect from the connected device?")
+            }
+            .alert("Database could not be opened", isPresented: $showDatabaseError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(
+                    "Messages and nodes of this session will not be saved. Quit the app and check that there is enough free disk space.\n\n\(persistenceController.loadError?.localizedDescription ?? "")"
+                )
+            }
+    }
+
+    private var isNodeRemovalPresented: Binding<Bool> {
+        Binding(
+            get: { coordinator.pendingNodeRemoval != nil },
+            set: { if !$0 { coordinator.pendingNodeRemoval = nil } }
+        )
+    }
+
+    private var isKeyMismatchPresented: Binding<Bool> {
+        Binding(
+            get: { !pendingNodeKeyMismatches.isEmpty },
+            set: { _ in }
+        )
+    }
+
+    /// Window layout with its sheets.
     private var windowContent: some View {
         ZStack(alignment: .top) {
             NavigationSplitView {
