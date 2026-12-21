@@ -139,7 +139,11 @@ struct TelemetryDashboardView: View {
                 Text("Auto: 30 s").tag(30)
                 Text("Auto: 60 s").tag(60)
             }
+            // The entries name the setting ("Auto: 30 s"); a visible label
+            // wrapped onto two lines inside the narrow picker (#105).
+            .labelsHidden()
             .frame(width: 125)
+            .help("Automatisch aktualisieren")
 
             Button("Aktualisieren", systemImage: "arrow.clockwise", action: refresh)
                 .labelStyle(.iconOnly)
