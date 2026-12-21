@@ -218,7 +218,11 @@ struct TriangulationTests {
 
     @Test("A fit running into the parameter bounds is flagged as clamped")
     func fitIntoBoundsIsClamped() {
-        let flat = (0..<20).map { index in (distKm: 0.5 + Double(index) * 0.8, rssi: -95 + Double(index % 2)) }
+        let flat = (0..<20).map { index -> (distKm: Double, rssi: Double) in
+            let distance: Double = 0.5 + Double(index) * 0.8
+            let rssi: Double = -95 + Double(index % 2)
+            return (distance, rssi)
+        }
         let calibration = Tri.fitCalibration(flat)
         if calibration.isFitted { #expect(calibration.clamped, "degenerate fit must be flagged") }
 
