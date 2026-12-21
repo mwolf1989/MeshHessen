@@ -1164,38 +1164,40 @@ final class MeshCoreDataStore {
         let request = NSFetchRequest<NSManagedObject>(entityName: "MHNodeEntity")
         request.sortDescriptors = [NSSortDescriptor(key: "lastHeard", ascending: false)]
         if let nodes = try? context.fetch(request) {
-            for object in nodes {
-                guard let node = makeNode(from: object) else { continue }
-                if let liveNode = appState.node(forId: node.id) {
-                    liveNode.colorHex = node.colorHex
-                    liveNode.note = node.note
-                    liveNode.isPinned = node.isPinned
-                    liveNode.lastTracerouteHopCount = node.lastTracerouteHopCount
-                    // The live node arrived without a user record: restore the stored
-                    // names through `upsertNode` so placeholder message senders follow.
-                    if NodeInfo.isPlaceholderName(liveNode.name, for: node.id),
-                       !NodeInfo.isPlaceholderName(node.name, for: node.id) {
-                        let named = NodeInfo(
-                            id: node.id,
-                            nodeId: liveNode.nodeId,
-                            shortName: node.shortName,
-                            longName: node.longName
-                        )
-                        named.name = node.name
-                        appState.upsertNode(named)
+            appState.batchNodeUpdates {
+                for object in nodes {
+                    guard let node = makeNode(from: object) else { continue }
+                    if let liveNode = appState.node(forId: node.id) {
+                        liveNode.colorHex = node.colorHex
+                        liveNode.note = node.note
+                        liveNode.isPinned = node.isPinned
+                        liveNode.lastTracerouteHopCount = node.lastTracerouteHopCount
+                        // The live node arrived without a user record: restore the stored
+                        // names through `upsertNode` so placeholder message senders follow.
+                        if NodeInfo.isPlaceholderName(liveNode.name, for: node.id),
+                           !NodeInfo.isPlaceholderName(node.name, for: node.id) {
+                            let named = NodeInfo(
+                                id: node.id,
+                                nodeId: liveNode.nodeId,
+                                shortName: node.shortName,
+                                longName: node.longName
+                            )
+                            named.name = node.name
+                            appState.upsertNode(named)
+                        }
+                        if liveNode.batteryLevel == 0, node.batteryLevel > 0 {
+                            liveNode.batteryLevel = node.batteryLevel
+                        }
+                        if liveNode.voltage == 0, node.voltage > 0 {
+                            liveNode.voltage = node.voltage
+                        }
+                    } else if object.value(forKey: "isInNodeDatabase") as? Bool != false {
+                        appState.upsertNode(node)
+                    } else {
+                        continue
                     }
-                    if liveNode.batteryLevel == 0, node.batteryLevel > 0 {
-                        liveNode.batteryLevel = node.batteryLevel
-                    }
-                    if liveNode.voltage == 0, node.voltage > 0 {
-                        liveNode.voltage = node.voltage
-                    }
-                } else if object.value(forKey: "isInNodeDatabase") as? Bool != false {
-                    appState.upsertNode(node)
-                } else {
-                    continue
+                    stats.nodes += 1
                 }
-                stats.nodes += 1
             }
         }
 
@@ -1246,6 +1248,14 @@ final class MeshCoreDataStore {
         ])
         messageRequest.fetchLimit = 10_000 // Safety cap for large databases
         var seenPersistenceKeys = Set<String>()
+        // Messages received before the history was loaded. Everything else is new to
+        // the state, so it is added without searching the lists for a copy.
+        var liveKeys = Set(appState.allMessages.map { $0.persistenceKey(in: .channel($0.channelIndex)) })
+        for (partnerNodeId, conversation) in appState.dmConversations {
+            liveKeys.formUnion(conversation.messages.map {
+                $0.persistenceKey(in: .directMessage(partnerNodeId: partnerNodeId))
+            })
+        }
 
         func apply(_ object: NSManagedObject) {
             guard var message = Self.makeMessage(from: object) else { return }
@@ -1266,20 +1276,21 @@ final class MeshCoreDataStore {
                 partnerNodeId: partnerNodeId,
                 channelIndex: message.channelIndex
             )
-            guard seenPersistenceKeys.insert(message.persistenceKey(in: storageContext)).inserted else {
-                return
-            }
+            let persistenceKey = message.persistenceKey(in: storageContext)
+            guard seenPersistenceKeys.insert(persistenceKey).inserted else { return }
+            let isKnownNew = !liveKeys.contains(persistenceKey)
 
             if isDirect {
                 appState.addOrUpdateDM(
                     message,
                     myNodeId: appState.myNodeInfo?.nodeId ?? 0,
                     partnerNodeId: partnerNodeId,
-                    markUnread: false
+                    markUnread: false,
+                    isKnownNew: isKnownNew
                 )
                 stats.directMessages += 1
             } else {
-                appState.appendMessage(message, markUnread: false)
+                appState.appendMessage(message, markUnread: false, isKnownNew: isKnownNew)
                 stats.channelMessages += 1
             }
         }

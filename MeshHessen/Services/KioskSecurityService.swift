@@ -187,6 +187,12 @@ final class KioskState {
     private let saltGenerator: any KioskSaltGenerating
     private let iterationCount: Int
     private let keyByteCount: Int
+    private let now: () -> Date
+    private var failedAttempts = 0
+    private var nextAttemptAllowed = Date.distantPast
+
+    private static let freeAttempts = 5
+    private static let maximumAttemptDelay: TimeInterval = 300
 
     init(
         settings: SettingsService,
@@ -194,8 +200,10 @@ final class KioskState {
         passwordDeriver: any KioskPasswordDeriving = PBKDF2SHA256PasswordDeriver(),
         saltGenerator: any KioskSaltGenerating = SecureKioskSaltGenerator(),
         iterationCount: Int = 100_000,
-        keyByteCount: Int = 32
+        keyByteCount: Int = 32,
+        now: @escaping () -> Date = Date.init
     ) {
+        self.now = now
         self.settings = settings
         self.credentialStore = credentialStore
         self.passwordDeriver = passwordDeriver
@@ -203,7 +211,16 @@ final class KioskState {
         self.iterationCount = iterationCount
         self.keyByteCount = keyByteCount
 
-        let credentialExists = (try? credentialStore.loadCredential()) != nil
+        // Only a credential that is really missing opens the recovery. When the Keychain cannot
+        // be read (access denied, still locked), the kiosk stays locked: otherwise refusing the
+        // Keychain prompt would be enough to get past the password.
+        let credentialExists: Bool
+        do {
+            credentialExists = try credentialStore.loadCredential() != nil
+        } catch {
+            AppLogger.shared.log("[Kiosk] Credential could not be read: \(error.localizedDescription)")
+            credentialExists = settings.kioskModeEnabled
+        }
         self.hasPassword = credentialExists
         self.recoveryRequired = settings.kioskModeEnabled && !credentialExists
         self.isLocked = settings.kioskModeEnabled && credentialExists
@@ -256,8 +273,25 @@ final class KioskState {
         isLocked = true
     }
 
+    /// Seconds until the next password is checked after repeated wrong ones: 10, 20, 40 … 300.
+    private var remainingAttemptDelay: Int {
+        max(0, Int(nextAttemptAllowed.timeIntervalSince(now()).rounded(.up)))
+    }
+
+    private func registerFailedAttempt() {
+        failedAttempts += 1
+        guard failedAttempts >= Self.freeAttempts else { return }
+        let exponent = min(failedAttempts - Self.freeAttempts, 5)
+        let delay = min(10 * pow(2, Double(exponent)), Self.maximumAttemptDelay)
+        nextAttemptAllowed = now().addingTimeInterval(delay)
+    }
+
     @discardableResult
     func unlock(with password: String) async -> Bool {
+        guard remainingAttemptDelay == 0 else {
+            errorMessage = String(localized: "Too many wrong passwords. Try again in \(remainingAttemptDelay) seconds.")
+            return false
+        }
         do {
             guard let data = try credentialStore.loadCredential() else {
                 hasPassword = false
@@ -282,10 +316,12 @@ final class KioskState {
             }.value
 
             guard Self.constantTimeEquals(candidate, record.verifier) else {
+                registerFailedAttempt()
                 errorMessage = String(localized: "Incorrect kiosk password.")
                 return false
             }
 
+            failedAttempts = 0
             isLocked = false
             errorMessage = nil
             return true

@@ -282,11 +282,18 @@ struct MapView: View {
         .task {
             await offlineManager.refresh()
             await loadStoredWaypoints()
-            persistProtocolWaypoints(coordinator.protocol_.waypoints)
             await loadPersistedDirectContacts()
         }
-        .onChange(of: coordinator.protocol_.waypoints) { _, newValue in
-            persistProtocolWaypoints(newValue)
+        .onChange(of: coordinator.protocol_.waypoints) { oldValue, newValue in
+            // A waypoint that is sent again shows up again, others stay hidden.
+            for (id, waypoint) in newValue where oldValue[id] != waypoint {
+                storedWaypoints[id] = waypoint
+                hiddenWaypointIDs.remove(id)
+            }
+            // Deleted by its sender.
+            for id in oldValue.keys where newValue[id] == nil {
+                storedWaypoints.removeValue(forKey: id)
+            }
         }
         .onChange(of: appState.mapFocusNodeId) { _, newValue in
             focus(on: newValue)
@@ -557,6 +564,7 @@ struct MapView: View {
                         errorMessage = String(localized: "The waypoint was removed locally but could not be deleted from the mesh.")
                     }
                 }
+                coordinator.protocol_.forgetWaypoint(id: id)
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -593,22 +601,6 @@ struct MapView: View {
             storedWaypoints = try await WaypointPersistenceService.shared.loadAll()
         } catch {
             errorMessage = error.localizedDescription
-        }
-    }
-
-    private func persistProtocolWaypoints(_ received: [UInt32: MeshWaypoint]) {
-        guard !received.isEmpty else { return }
-        for (id, waypoint) in received {
-            storedWaypoints[id] = waypoint
-            hiddenWaypointIDs.remove(id)
-        }
-        let snapshot = storedWaypoints
-        Task {
-            do {
-                try await WaypointPersistenceService.shared.replace(with: snapshot)
-            } catch {
-                errorMessage = error.localizedDescription
-            }
         }
     }
 

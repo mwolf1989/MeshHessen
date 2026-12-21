@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Testing
 
 @testable import MeshHessen
@@ -56,6 +57,7 @@ struct KioskSecurityTests {
         )
         try await configuration.setPassword("correct horse")
         settings.kioskModeEnabled = true
+        settings.virtualNodeBlockAdmin = false
 
         let restored = KioskState(
             settings: settings,
@@ -88,6 +90,53 @@ struct KioskSecurityTests {
         #expect(!state.isLocked)
         #expect(!state.hasPassword)
     }
+
+    @Test("A Keychain that cannot be read keeps the kiosk locked")
+    @MainActor
+    func unreadableCredential() async throws {
+        let defaults = try IsolatedKioskDefaults()
+        defer { defaults.cleanUp() }
+        let settings = SettingsService(defaults: defaults.defaults)
+        settings.kioskModeEnabled = true
+
+        let state = KioskState(settings: settings, credentialStore: UnreadableKioskCredentialStore())
+
+        #expect(state.isLocked)
+        #expect(!state.recoveryRequired)
+        #expect(await state.unlock(with: "anything") == false)
+        #expect(state.isLocked)
+    }
+
+    @Test("Repeated wrong passwords have to wait, then the right one works")
+    @MainActor
+    func attemptDelay() async throws {
+        let defaults = try IsolatedKioskDefaults()
+        defer { defaults.cleanUp() }
+        let settings = SettingsService(defaults: defaults.defaults)
+        var time = Date(timeIntervalSince1970: 1_800_000_000)
+        let state = KioskState(
+            settings: settings,
+            credentialStore: InMemoryKioskCredentialStore(),
+            saltGenerator: FixedKioskSaltGenerator(),
+            iterationCount: 2,
+            now: { time }
+        )
+        try await state.enable(with: "right")
+
+        for _ in 0..<5 { #expect(await state.unlock(with: "wrong") == false) }
+        #expect(await state.unlock(with: "right") == false)
+        #expect(state.isLocked)
+
+        time += 11
+        #expect(await state.unlock(with: "right"))
+        #expect(!state.isLocked)
+    }
+}
+
+private struct UnreadableKioskCredentialStore: KioskCredentialStoring {
+    func loadCredential() throws -> Data? { throw KioskSecurityError.keychain(errSecAuthFailed) }
+    func saveCredential(_ data: Data) throws {}
+    func deleteCredential() throws {}
 }
 
 private final class InMemoryKioskCredentialStore: KioskCredentialStoring, @unchecked Sendable {

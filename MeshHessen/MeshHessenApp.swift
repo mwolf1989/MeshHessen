@@ -230,11 +230,18 @@ struct MeshHessenApp: App {
 
     // MARK: - Incoming DM Handler
 
+    @MainActor private static var lastAlertedMessageId: UUID?
+
     /// Sound, Dock bounce and (window style) the DM window for a live incoming DM.
     /// The system notification is posted by `MessageNotificationService`.
     private func handleIncomingDM(_ notification: Notification) {
         guard let partnerId = notification.userInfo?["partnerId"] as? UInt32 else { return }
         let msg = notification.userInfo?["message"] as? MessageItem
+        // Every open main window receives the notification; one message alerts once.
+        if let messageId = msg?.id {
+            guard messageId != Self.lastAlertedMessageId else { return }
+            Self.lastAlertedMessageId = messageId
+        }
         let senderName = msg?.from ?? "Node \(partnerId)"
         let messageDate = notification.userInfo?["messageDate"] as? Date ?? Date()
         let isInitializing = notification.userInfo?["isInitializing"] as? Bool ?? false

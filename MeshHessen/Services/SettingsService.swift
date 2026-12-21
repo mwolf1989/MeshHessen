@@ -440,7 +440,9 @@ final class SettingsService {
     var virtualNodeBlockAdmin: Bool {
         get {
             access(keyPath: \.virtualNodeBlockAdmin)
-            return defaults.bool(forKey: "virtualNodeBlockAdmin")
+            // On unless switched off: the Stream API has no login, so every client on the
+            // network could change the node.
+            return defaults.object(forKey: "virtualNodeBlockAdmin") as? Bool ?? true
         }
         set {
             withMutation(keyPath: \.virtualNodeBlockAdmin) {
@@ -498,22 +500,6 @@ final class SettingsService {
         set {
             withMutation(keyPath: \.ownPositionFromNode) {
                 defaults.set(newValue, forKey: "ownPositionFromNode")
-            }
-        }
-    }
-
-    var mapSource: String {
-        get {
-            access(keyPath: \.mapSource)
-            return defaults.string(forKey: "mapSource") ?? "osm"
-        }
-        set {
-            let oldValue = defaults.string(forKey: "mapSource") ?? "osm"
-            if oldValue != newValue {
-                withMutation(keyPath: \.mapSource) {
-                    defaults.set(newValue, forKey: "mapSource")
-                }
-                AppLogger.shared.log("[Settings] mapSource changed: '\(oldValue)' → '\(newValue)'", debug: true)
             }
         }
     }

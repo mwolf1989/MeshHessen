@@ -184,7 +184,36 @@ final class MessageLogger {
 
     private func formatLine(_ msg: MessageItem) -> String {
         let timestamp = Self.lineDateFormatter.string(from: Date())
-        return "[\(timestamp)] \(msg.from): \(msg.message)\n"
+        let sender = msg.from.components(separatedBy: .newlines).joined(separator: " ")
+        return "[\(timestamp)] \(sender): \(Self.escapeLineBreaks(msg.message))\n"
+    }
+
+    /// One message is one line of the log: line breaks are written as `\n`.
+    static func escapeLineBreaks(_ text: String) -> String {
+        text.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: .newlines)
+            .joined(separator: "\\n")
+    }
+
+    static func unescapeLineBreaks(_ text: String) -> String {
+        var result = ""
+        var isEscaped = false
+        for character in text {
+            if isEscaped {
+                switch character {
+                case "n": result.append("\n")
+                case "\\": result.append("\\")
+                default: result += "\\\(character)" // written before line breaks were escaped
+                }
+                isEscaped = false
+            } else if character == "\\" {
+                isEscaped = true
+            } else {
+                result.append(character)
+            }
+        }
+        return isEscaped ? result + "\\" : result
     }
 
     private func sanitize(_ name: String) -> String {
@@ -267,7 +296,9 @@ final class MessageLogger {
         guard let colonIdx = rest.firstIndex(of: ":") else { return nil }
         let sender = String(rest[rest.startIndex..<colonIdx]).trimmingCharacters(in: .whitespaces)
         let messageStart = rest.index(colonIdx, offsetBy: 2, limitedBy: rest.endIndex) ?? rest.index(after: colonIdx)
-        let messageText = String(rest[messageStart...]).trimmingCharacters(in: .whitespaces)
+        let messageText = Self.unescapeLineBreaks(
+            String(rest[messageStart...]).trimmingCharacters(in: .whitespaces)
+        )
 
         // Extract display time: use just the time portion for display
         let displayTime: String

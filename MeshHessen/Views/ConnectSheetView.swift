@@ -58,7 +58,7 @@ struct ConnectSheetView: View {
 
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
+                Button("Cancel", role: .cancel, action: cancel)
                     .keyboardShortcut(.escape)
 
                 Button(isConnecting ? "Connecting…" : "Connect") {
@@ -336,6 +336,13 @@ struct ConnectSheetView: View {
         tcpPort = String(settings.lastTcpPort)
         availablePorts = SerialConnectionService.availablePorts
         serialPort = settings.lastComPort.isEmpty ? (availablePorts.first ?? "") : settings.lastComPort
+    }
+
+    private func cancel() {
+        if isConnecting {
+            Task { await coordinator.disconnect() }
+        }
+        dismiss()
     }
 
     private func connect() async {

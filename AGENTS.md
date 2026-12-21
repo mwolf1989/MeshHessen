@@ -31,20 +31,18 @@ xcodebuild -project MeshHessen.xcodeproj -scheme MeshHessen clean
 
 ## Test Commands
 
-There are currently **no test targets** in this project. If tests are added in the future:
+The tests live in `Tests/MeshHessenTests` and run through the Swift package. The Xcode project has no test target, so `xcodebuild test` does not work.
 
 ```bash
 # Run all tests
-xcodebuild test -project MeshHessen.xcodeproj -scheme MeshHessen -destination 'platform=macOS'
+swift test
 
-# Run a single test class
-xcodebuild test -project MeshHessen.xcodeproj -scheme MeshHessen \
-  -only-testing:MeshHessenTests/MyTestClass
-
-# Run a single test method
-xcodebuild test -project MeshHessen.xcodeproj -scheme MeshHessen \
-  -only-testing:MeshHessenTests/MyTestClass/testMethodName
+# Run a single suite or test (regular expression on the type or function name)
+swift test --filter KioskSecurityTests
+swift test --filter KioskSecurityTests/lockAndUnlock
 ```
+
+GitHub Actions runs `swift test` and an unsigned app build for every pull request (`.github/workflows/checks.yml`). `swift build` does not compile `MeshHessenApp.swift`, so build the app in Xcode as well after changing it.
 
 When adding tests, prefer **Swift Testing** (`import Testing`, `@Test`) over legacy XCTest where the deployment target allows.
 

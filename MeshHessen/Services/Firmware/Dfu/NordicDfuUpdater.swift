@@ -16,6 +16,7 @@ enum DfuUpdateError: LocalizedError, Equatable {
     case triggerFailed(String)
     case noDfuService
     case bootloaderNotFound
+    case severalBootloaders(Int)
     case startTimedOut
     case staleSession
     case connectFailed(String)
@@ -29,6 +30,8 @@ enum DfuUpdateError: LocalizedError, Equatable {
             String(localized: "The device offers no DFU service (neither Legacy 1530 nor Secure FE59).")
         case .bootloaderNotFound:
             String(localized: "The bootloader was not found over Bluetooth. If the device never entered DFU mode, a stale pairing may block the trigger: remove the device under System Settings → Bluetooth, pair it again and retry.")
+        case .severalBootloaders(let count):
+            String(localized: "\(count) devices in DFU mode are in range and cannot be told apart. Switch the others off or move them away, then repeat the update (recovery mode).")
         case .startTimedOut:
             String(localized: "The bootloader did not accept the start within 5 minutes; it boots the old firmware by itself. Try again.")
         case .staleSession:

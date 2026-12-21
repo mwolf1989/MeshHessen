@@ -120,6 +120,9 @@ actor VectorTileCacheService {
         self.httpClient = httpClient
     }
 
+    /// How long a 204/404 answer is remembered before the server is asked again.
+    private nonisolated static let missingMarkerLifetime: TimeInterval = 7 * 24 * 60 * 60
+
     func setOfflineOnly(_ value: Bool) {
         offlineOnly = value
     }
@@ -139,6 +142,7 @@ actor VectorTileCacheService {
         }
 
         if !networkFirst,
+           !Self.isExpiredMarker(at: missingURL),
            let cached = cachedResponse(for: remoteURL, cacheURL: cacheURL, missingURL: missingURL) {
             return cached
         }
@@ -328,6 +332,13 @@ actor VectorTileCacheService {
         } catch {
             AppLogger.shared.log("Vector tile cache write failed for \(url.lastPathComponent): \(error)")
         }
+    }
+
+    /// Tiles can be added on the server later: a marker is only trusted for a while.
+    private nonisolated static func isExpiredMarker(at url: URL) -> Bool {
+        guard let modified = try? FileManager.default
+            .attributesOfItem(atPath: url.path)[.modificationDate] as? Date else { return false }
+        return Date().timeIntervalSince(modified) > missingMarkerLifetime
     }
 
     private func markMissing(at url: URL) {

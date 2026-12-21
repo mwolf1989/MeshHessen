@@ -6,7 +6,15 @@ import Foundation
 final class LocationLogger {
     static let shared = LocationLogger()
 
+    private struct CachedPositions {
+        let modified: Date
+        let size: Int
+        let entries: [LocationEntry]
+    }
+
     private let fileManager = FileManager.default
+    private let cacheLock = NSLock()
+    private var cache: [UInt32: CachedPositions] = [:]
     private let dateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd HH:mm:ss"
@@ -32,7 +40,7 @@ final class LocationLogger {
 
         let timestamp = dateFormatter.string(from: Date())
         let nodeIdHex = String(format: "%08x", nodeId)
-        let line = "\(timestamp);\(nodeIdHex);\(name);\(String(format: "%.7f", latitude));\(String(format: "%.7f", longitude));\(altitude)\n"
+        let line = "\(timestamp);\(nodeIdHex);\(Self.sanitizedName(name));\(String(format: "%.7f", latitude));\(String(format: "%.7f", longitude));\(altitude)\n"
 
         let fileURL = logFileURL(for: nodeId)
 
@@ -51,31 +59,55 @@ final class LocationLogger {
     }
 
     /// Read all logged positions for a node, returning them in chronological order.
+    /// The map asks on every redraw, so a file is parsed again only after it changed.
     func readPositions(for nodeId: UInt32) -> [LocationEntry] {
         let fileURL = logFileURL(for: nodeId)
+        guard let attributes = try? fileManager.attributesOfItem(atPath: fileURL.path),
+              let modified = attributes[.modificationDate] as? Date,
+              let size = (attributes[.size] as? NSNumber)?.intValue
+        else { return [] }
+
+        cacheLock.lock()
+        let cached = cache[nodeId]
+        cacheLock.unlock()
+        if let cached, cached.modified == modified, cached.size == size { return cached.entries }
+
         guard let contents = try? String(contentsOf: fileURL, encoding: .utf8) else { return [] }
+        let entries = Self.parse(contents, dateFormatter: dateFormatter)
+        cacheLock.lock()
+        cache[nodeId] = CachedPositions(modified: modified, size: size, entries: entries)
+        cacheLock.unlock()
+        return entries
+    }
 
-        var entries: [LocationEntry] = []
-        let lines = contents.components(separatedBy: .newlines)
+    /// The name is the only free text of a line: a separator or line break in it would
+    /// move the coordinates to other columns.
+    static func sanitizedName(_ name: String) -> String {
+        name.components(separatedBy: .newlines).joined(separator: " ")
+            .replacingOccurrences(of: ";", with: ",")
+    }
 
-        for line in lines.dropFirst() { // skip header
+    /// Parses the log. Columns after the name are counted from the end, so lines written
+    /// by older versions with a separator in the name stay readable.
+    static func parse(_ contents: String, dateFormatter: DateFormatter) -> [LocationEntry] {
+        contents.components(separatedBy: .newlines).dropFirst().compactMap { line in
             let parts = line.components(separatedBy: ";")
-            guard parts.count >= 6 else { continue }
-            guard let lat = Double(parts[3]),
-                  let lon = Double(parts[4]),
-                  let alt = Int(parts[5]) else { continue }
-
-            let timestamp = dateFormatter.date(from: parts[0]) ?? Date()
-            entries.append(LocationEntry(
+            guard parts.count >= 6,
+                  let timestamp = dateFormatter.date(from: parts[0]),
+                  let latitude = Double(parts[parts.count - 3]),
+                  let longitude = Double(parts[parts.count - 2]),
+                  let altitude = Int(parts[parts.count - 1]),
+                  GeoMath.isValidCoordinate(latitude: latitude, longitude: longitude)
+            else { return nil }
+            return LocationEntry(
                 timestamp: timestamp,
                 nodeId: parts[1],
-                name: parts[2],
-                latitude: lat,
-                longitude: lon,
-                altitude: alt
-            ))
+                name: parts[2..<(parts.count - 3)].joined(separator: ";"),
+                latitude: latitude,
+                longitude: longitude,
+                altitude: altitude
+            )
         }
-        return entries
     }
 
     /// Returns the CSV file URL for a given node.

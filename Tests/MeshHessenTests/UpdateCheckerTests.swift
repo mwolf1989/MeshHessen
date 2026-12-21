@@ -70,6 +70,23 @@ struct UpdateCheckerTests {
         #expect(await checker.checkForUpdate(currentVersion: "1.0.0") == nil)
     }
 
+    @Test("The manual check reports a failure instead of an up-to-date version")
+    func manualCheckFailures() async throws {
+        let offline = UpdateChecker(httpClient: StubUpdateHTTPClient(result: .failure(.offline)))
+        await #expect(throws: StubUpdateError.offline) { try await offline.latestUpdate(currentVersion: "1.0.0") }
+
+        let unavailable = UpdateChecker(httpClient: StubUpdateHTTPClient(
+            result: .success(UpdateHTTPResponse(data: Data("{}".utf8), statusCode: 503))
+        ))
+        await #expect(throws: UpdateCheckError.self) { try await unavailable.latestUpdate(currentVersion: "1.0.0") }
+
+        let current = releaseJSON(version: "1.0.0", draft: false, prerelease: false)
+        let upToDate = UpdateChecker(httpClient: StubUpdateHTTPClient(
+            result: .success(UpdateHTTPResponse(data: Data(current.utf8), statusCode: 200))
+        ))
+        #expect(try await upToDate.latestUpdate(currentVersion: "1.0.0") == nil)
+    }
+
     private func releaseJSON(version: String, draft: Bool, prerelease: Bool) -> String {
         """
         {

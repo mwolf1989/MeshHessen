@@ -22,6 +22,9 @@ struct DisplayMirrorAssembler {
     static let pixelsPerPage = 8
     /// Generous cap: 800x480 mono = 48 KB; RGB565 rects stay below this.
     static let maxFrameBytes = 512 * 1024
+    /// Largest colour panel accepted. The rects are small, but the canvas has the size
+    /// the device reports, so a damaged value could ask for gigabytes.
+    static let maxPanelPixels = 1920 * 1200
     static let maxPaletteRegions = 64
 
     struct Frame: Equatable, Sendable {
@@ -187,6 +190,7 @@ struct DisplayMirrorAssembler {
 
         // Subtraction form: rect_x + rect_width could overflow for hostile values.
         let withinPanel = width > 0 && height > 0
+            && width <= Self.maxPanelPixels / height
             && rectX <= width && rectW <= width - rectX
             && rectY <= height && rectH <= height - rectY
         let expected = withinPanel ? rectW * rectH * 2 : -1

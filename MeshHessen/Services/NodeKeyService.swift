@@ -44,6 +44,8 @@ final class NodeKeyService: @unchecked Sendable {
     private var entries: [UInt32: NodeKeyEntry] = [:]
     private let csvURL: URL
     private let policyProvider: @Sendable () -> NodeKeyMismatchPolicy
+    private var isSaveScheduled = false
+    private static let lastSeenSaveDelay: TimeInterval = 5
 
     struct NodeKeyEntry {
         let nodeId: UInt32
@@ -101,11 +103,16 @@ final class NodeKeyService: @unchecked Sendable {
                 let keptLongName = hasNames ? longName : existing.longName
                 if existing.publicKeyBase64 == base64 {
                     // Same key — update metadata
+                    let isRenamed = existing.shortName != keptShortName || existing.longName != keptLongName
                     existing.shortName = keptShortName
                     existing.longName = keptLongName
                     existing.lastSeen = now
                     entries[nodeId] = existing
-                    saveAllLocked()
+                    if isRenamed {
+                        saveAllLocked()
+                    } else {
+                        scheduleSaveLocked()
+                    }
                     return (.known, nil)
                 } else {
                     // Key changed
@@ -300,14 +307,27 @@ final class NodeKeyService: @unchecked Sendable {
         AppLogger.shared.log("[NodeKey] Loaded \(entries.count) keys from CSV", debug: true)
     }
 
+    /// Writes a new "last seen" time a little later: every connect reports all known nodes,
+    /// and each of them would rewrite the whole file. Must be called with lock held.
+    private func scheduleSaveLocked() {
+        guard !isSaveScheduled else { return }
+        isSaveScheduled = true
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.lastSeenSaveDelay) { [weak self] in
+            guard let self else { return }
+            lock.withLock {
+                if self.isSaveScheduled { self.saveAllLocked() }
+            }
+        }
+    }
+
     /// Saves all entries to CSV. Must be called with lock held.
     private func saveAllLocked() {
+        isSaveScheduled = false
         let iso = ISO8601DateFormatter()
         var csv = "NodeId;ShortName;LongName;PublicKeyBase64;FirstSeen;LastSeen\n"
         for entry in entries.values.sorted(by: { $0.nodeId < $1.nodeId }) {
-            // Escape semicolons in names
-            let short = entry.shortName.replacingOccurrences(of: ";", with: ",")
-            let long = entry.longName.replacingOccurrences(of: ";", with: ",")
+            let short = LocationLogger.sanitizedName(entry.shortName)
+            let long = LocationLogger.sanitizedName(entry.longName)
             csv += "\(entry.nodeId);\(short);\(long);\(entry.publicKeyBase64);\(iso.string(from: entry.firstSeen));\(iso.string(from: entry.lastSeen))\n"
         }
         try? csv.write(to: csvURL, atomically: true, encoding: .utf8)

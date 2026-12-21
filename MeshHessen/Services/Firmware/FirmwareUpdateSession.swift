@@ -935,6 +935,8 @@ final class FirmwareUpdateSession {
         let dependencies = Esp32WifiOtaUpdater.Dependencies(
             sendOtaRequest: { [weak host] sha in await host?.sendFirmwareOtaRequest(mode: .wifi, sha256: sha) ?? false },
             setNotificationHandler: { [weak host] handler in host?.firmwareClientNotificationHandler = handler },
+            // As for Bluetooth: a cancel during the reboot must not end update mode.
+            markRebootRequested: { [weak self] in self?.linkReleased = true },
             releaseMeshLink: { [weak self] in await self?.releaseLink() },
             discoverLoader: { await OtaBeaconListener.discover(timeout: $0) },
             openStream: { address in

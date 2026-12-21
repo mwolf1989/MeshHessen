@@ -48,6 +48,8 @@ final class SerialConnectionService: NSObject, ConnectionService {
         port?.close()
         port = nil
         isConnected = false
+        connectContinuation?.resume(throwing: ConnectionError.cancelled)
+        connectContinuation = nil
         onConnectionStateChanged?(false)
     }
 

@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct MainView: View {
     @Environment(\.appState) private var appState
     @Environment(AppCoordinator.self) private var coordinator
+    @Environment(\.persistenceController) private var persistenceController
 
     @State private var showConnectSheet = false
     @State private var showDeviceConfig = false
@@ -22,6 +23,7 @@ struct MainView: View {
     @State private var settings = SettingsService.shared
     @State private var stationNameRevision = 0
     @State private var updateAvailability: UpdateAvailability?
+    @State private var showDatabaseError = false
     @State private var pendingNodeKeyMismatches: [NodeKeyMismatch] = []
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
@@ -190,6 +192,13 @@ struct MainView: View {
         } message: {
             Text("Do you really want to disconnect from the connected device?")
         }
+        .alert("Database could not be opened", isPresented: $showDatabaseError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(
+                "Messages and nodes of this session will not be saved. Quit the app and check that there is enough free disk space.\n\n\(persistenceController.loadError?.localizedDescription ?? "")"
+            )
+        }
         .confirmationDialog(
             "Delete from Node DB?",
             isPresented: Binding(
@@ -246,6 +255,7 @@ struct MainView: View {
             if nodeId != nil, appState.mapDetached { openWindow(id: "map") }
         }
         .task {
+            showDatabaseError = persistenceController.loadError != nil
             reopenRememberedWindows()
         }
         .task {

@@ -15,6 +15,9 @@ actor MqttProxyService {
         let clientID: String
         let keepAliveSeconds: UInt16
         let reconnectDelaySeconds: Int
+        /// Topics the broker should deliver, like the firmware's own MQTT client: only
+        /// channels with downlink, plus direct messages when there is at least one.
+        let subscriptionTopics: [String]
 
         init(
             host: String,
@@ -25,7 +28,9 @@ actor MqttProxyService {
             rootTopic: String = "msh",
             clientID: String,
             keepAliveSeconds: UInt16 = 60,
-            reconnectDelaySeconds: Int = 5
+            reconnectDelaySeconds: Int = 5,
+            downlinkChannels: [String] = [],
+            jsonEnabled: Bool = false
         ) throws {
             let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmedHost.isEmpty, port > 0 else {
@@ -40,12 +45,18 @@ actor MqttProxyService {
             self.clientID = clientID
             self.keepAliveSeconds = max(1, keepAliveSeconds)
             self.reconnectDelaySeconds = max(1, reconnectDelaySeconds)
+            self.subscriptionTopics = Self.subscriptionTopics(
+                rootTopic: self.rootTopic,
+                downlinkChannels: downlinkChannels,
+                jsonEnabled: jsonEnabled
+            )
         }
 
         init(
             mqttConfig: Meshtastic_ModuleConfig.MQTTConfig,
             myNodeID: UInt32,
-            appVersion: String
+            appVersion: String,
+            downlinkChannels: [String] = []
         ) throws {
             let endpoint = try MQTTBrokerEndpoint.parse(
                 mqttConfig.address,
@@ -58,11 +69,27 @@ actor MqttProxyService {
                 username: mqttConfig.username.isEmpty ? nil : mqttConfig.username,
                 password: mqttConfig.password.isEmpty ? nil : mqttConfig.password,
                 rootTopic: mqttConfig.root,
-                clientID: "meshhessenclient-\(appVersion)-!\(String(format: "%08x", myNodeID))"
+                clientID: "meshhessenclient-\(appVersion)-!\(String(format: "%08x", myNodeID))",
+                downlinkChannels: downlinkChannels,
+                jsonEnabled: mqttConfig.jsonEnabled
             )
         }
 
-        var subscriptionTopic: String { "\(rootTopic)/#" }
+        private static func subscriptionTopics(
+            rootTopic: String,
+            downlinkChannels: [String],
+            jsonEnabled: Bool
+        ) -> [String] {
+            // "+" and "#" are wildcards; the broker would reject them inside a name.
+            let channels = downlinkChannels.filter { !$0.isEmpty && !$0.contains("+") && !$0.contains("#") }
+            guard !channels.isEmpty else { return [] }
+            var topics = channels.map { "\(rootTopic)/2/e/\($0)/+" }
+            if jsonEnabled {
+                topics += channels.map { "\(rootTopic)/2/json/\($0)/+" }
+            }
+            topics.append("\(rootTopic)/2/e/PKI/+")
+            return topics
+        }
 
         private static func normalizedRootTopic(_ root: String) -> String {
             let trimmed = root.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -161,6 +188,7 @@ actor MqttProxyService {
     func start(
         mqttConfig: Meshtastic_ModuleConfig.MQTTConfig,
         myNodeID: UInt32,
+        downlinkChannels: [String],
         appVersion: String? = nil
     ) async throws {
         guard mqttConfig.enabled, mqttConfig.proxyToClientEnabled else {
@@ -173,7 +201,8 @@ actor MqttProxyService {
         let configuration = try Configuration(
             mqttConfig: mqttConfig,
             myNodeID: myNodeID,
-            appVersion: resolvedVersion
+            appVersion: resolvedVersion,
+            downlinkChannels: downlinkChannels
         )
         await start(configuration: configuration)
     }
@@ -301,8 +330,18 @@ actor MqttProxyService {
                         guard returnCode == 0 else {
                             throw ProxyError.connectionRejected(returnCode)
                         }
+                        guard !configuration.subscriptionTopics.isEmpty else {
+                            // Uplink only: nothing to receive.
+                            phase = .connected
+                            await becomeConnected(
+                                configuration: configuration,
+                                generation: generation,
+                                transport: transport
+                            )
+                            continue
+                        }
                         let subscribe = try MQTT311Codec.subscribe(
-                            topicFilter: configuration.subscriptionTopic,
+                            topicFilters: configuration.subscriptionTopics,
                             packetID: subscribePacketID
                         )
                         try await transport.send(subscribe)
@@ -310,20 +349,14 @@ actor MqttProxyService {
 
                     case .subAck(let packetID, let returnCodes) where phase == .waitingForSubAck:
                         guard packetID == subscribePacketID,
-                              !returnCodes.isEmpty,
-                              !returnCodes.contains(0x80) else {
+                              returnCodes.contains(where: { $0 != 0x80 }) else {
                             throw ProxyError.subscriptionRejected
                         }
+                        if returnCodes.contains(0x80) {
+                            AppLogger.shared.log("[MQTT Proxy] The broker rejected some topics", debug: true)
+                        }
                         phase = .connected
-                        isConnected = true
-                        await updateState(
-                            .connected(
-                                host: configuration.host,
-                                port: configuration.port,
-                                clientID: configuration.clientID
-                            )
-                        )
-                        startPingLoop(
+                        await becomeConnected(
                             configuration: configuration,
                             generation: generation,
                             transport: transport
@@ -344,6 +377,22 @@ actor MqttProxyService {
             if chunk.isComplete { throw ProxyError.connectionClosed }
         }
         throw CancellationError()
+    }
+
+    private func becomeConnected(
+        configuration: Configuration,
+        generation: UUID,
+        transport: MQTTNetworkTransport
+    ) async {
+        isConnected = true
+        startPingLoop(configuration: configuration, generation: generation, transport: transport)
+        await updateState(
+            .connected(
+                host: configuration.host,
+                port: configuration.port,
+                clientID: configuration.clientID
+            )
+        )
     }
 
     private func startPingLoop(

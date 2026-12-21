@@ -45,6 +45,8 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
     private let bluetoothQueue = DispatchQueue(label: "dev.marcelwolf.MeshHessen.bluetooth", qos: .userInitiated)
     private var centralManager: CBCentralManager!
     private var peripheral: CBPeripheral?
+    /// Peripherals `disconnect()` cancelled and whose callback is still due (bluetoothQueue).
+    private var requestedDisconnects: Set<UUID> = []
     private var toRadioChar: CBCharacteristic?
     private var fromRadioChar: CBCharacteristic?
     private var fromNumChar: CBCharacteristic?
@@ -430,6 +432,9 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
             self.takeReadContinuation()?.resume(throwing: ConnectionError.cancelled)
             self.centralManager.stopScan()
             if let peripheral = self.peripheral {
+                if peripheral.state != .disconnected {
+                    self.requestedDisconnects.insert(peripheral.identifier)
+                }
                 self.centralManager.cancelPeripheralConnection(peripheral)
             }
             self.peripheral = nil
@@ -637,11 +642,12 @@ extension BluetoothConnectionService: CBCentralManagerDelegate {
         onPeripheralDiscovered?(peripheral, RSSI)
 
         // Check if this is our connection target:
-        // 1. Match by UUID (preferred – stable across sessions)
-        // 2. Fallback: match by name substring (legacy)
+        // 1. Match by UUID (stable across sessions)
+        // 2. Only without a UUID: match by the exact name (legacy)
         let targetUUID = UUID(uuidString: targetDeviceAddress)
         let isUUIDMatch = targetUUID != nil && targetUUID == uuid
-        let isNameMatch = !targetDeviceName.isEmpty && name.lowercased().contains(targetDeviceName.lowercased())
+        let isNameMatch = targetUUID == nil && !targetDeviceName.isEmpty
+            && name.lowercased() == targetDeviceName.lowercased()
 
         if hasConnectContinuation && (isUUIDMatch || isNameMatch) {
             AppLogger.shared.log("[BLE] Found target device: \(name) (RSSI: \(RSSI))", debug: SettingsService.shared.debugBluetooth)
@@ -662,6 +668,12 @@ extension BluetoothConnectionService: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         let name = peripheral.name ?? "Unknown"
         AppLogger.shared.log("[BLE] Connected to: \(name)", debug: SettingsService.shared.debugBluetooth)
+        requestedDisconnects.remove(peripheral.identifier)
+        guard self.peripheral === peripheral, hasConnectContinuation else {
+            // Nobody waits for this connection any more (timeout or cancel).
+            central.cancelPeripheralConnection(peripheral)
+            return
+        }
         serviceDiscoveryRetried = false
         peripheral.discoverServices([BluetoothConnectionService.serviceUUID])
     }
@@ -679,8 +691,12 @@ extension BluetoothConnectionService: CBCentralManagerDelegate {
         } else {
             AppLogger.shared.log("[BLE] Disconnected from \(name)", debug: SettingsService.shared.debugBluetooth)
         }
+        // The answer to our own `disconnect()` may arrive after the next attempt has started.
+        guard requestedDisconnects.remove(peripheral.identifier) == nil,
+              self.peripheral === peripheral else { return }
         stopReadPump(logStats: true)
         setConnected(false)
+        takeConnectContinuation()?.resume(throwing: error ?? ConnectionError.notConnected)
         takeWriteContinuation()?.resume(throwing: ConnectionError.cancelled)
         takeReadContinuation()?.resume(throwing: ConnectionError.cancelled)
         cancelOperationWaiters()

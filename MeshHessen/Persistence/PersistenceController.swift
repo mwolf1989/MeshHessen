@@ -6,6 +6,10 @@ final class PersistenceController {
 
     let container: NSPersistentContainer
 
+    /// Set when the database could not be opened. The app keeps running, but nothing of
+    /// the session is stored, so the user has to know.
+    private(set) var loadError: Error?
+
     init(inMemory: Bool = false) {
         container = NSPersistentContainer(name: "MeshHessen")
         container.persistentStoreDescriptions.forEach {
@@ -24,6 +28,7 @@ final class PersistenceController {
             self.container.viewContext.retainsRegisteredObjects = true
 
             if let error {
+                self.loadError = error
                 AppLogger.shared.log("[Persistence] Failed to load persistent store: \(error.localizedDescription)")
             } else {
                 AppLogger.shared.log("[Persistence] Persistent store loaded", debug: true)

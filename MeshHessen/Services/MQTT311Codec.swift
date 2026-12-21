@@ -75,11 +75,15 @@ struct MQTT311Codec: Sendable {
         return try packet(header: 0x10, body: variableHeader + payload)
     }
 
-    static func subscribe(topicFilter: String, packetID: UInt16) throws -> Data {
+    static func subscribe(topicFilters: [String], packetID: UInt16) throws -> Data {
+        // A SUBSCRIBE without a topic filter is a protocol violation.
+        guard !topicFilters.isEmpty else { throw CodecError.malformedPacket }
         guard packetID != 0 else { throw CodecError.invalidPacketID }
         var body = [UInt8(packetID >> 8), UInt8(packetID & 0xFF)]
-        try appendUTF8(topicFilter, to: &body)
-        body.append(0) // requested QoS 0
+        for topicFilter in topicFilters {
+            try appendUTF8(topicFilter, to: &body)
+            body.append(0) // requested QoS 0
+        }
         return try packet(header: 0x82, body: body)
     }
 

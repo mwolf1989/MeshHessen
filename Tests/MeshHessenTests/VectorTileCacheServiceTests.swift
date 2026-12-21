@@ -189,6 +189,30 @@ struct VectorTileCacheServiceTests {
         #expect(FileManager.default.fileExists(atPath: secondMarker.path))
     }
 
+    @Test("The server is asked again for a tile that was missing a week ago")
+    func expiredMissingMarker() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let tile = Data([0x1A, 0x02, 0x08, 0x01])
+        let client = QueueVectorHTTPClient(responses: [
+            .success(.init(data: Data(), statusCode: 404, reasonPhrase: "Not Found", headers: [:])),
+            .success(.init(data: tile, statusCode: 200, reasonPhrase: "OK", headers: [:])),
+        ])
+        let service = VectorTileCacheService(cacheBaseDirectory: directory, httpClient: client)
+        let url = try #require(URL(string: "https://example.test/basemap/10/1/1"))
+        #expect(try await service.response(for: url, resourceType: .tile).statusCode == 204)
+
+        let marker = try VectorTileCacheService.cacheFileURL(for: url, in: directory)
+            .appendingPathExtension("missing")
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -8 * 24 * 60 * 60)],
+            ofItemAtPath: marker.path
+        )
+
+        #expect(try await service.response(for: url, resourceType: .tile).body == tile)
+        #expect(await client.requestCount == 2)
+    }
+
     @Test("MIME detection covers JSON, sprites, WebP, and protobuf")
     func mimeAndCORS() async throws {
         #expect(VectorTileCacheService.contentType(

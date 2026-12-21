@@ -2,6 +2,12 @@ import Foundation
 
 /// Great-circle helpers for "here → node" information.
 enum GeoMath {
+    /// Whether a position can exist. Received ones may be damaged, and the map renderers
+    /// do not accept a latitude beyond the poles.
+    nonisolated static func isValidCoordinate(latitude: Double, longitude: Double) -> Bool {
+        (-90...90).contains(latitude) && (-180...180).contains(longitude)
+    }
+
     /// Initial great-circle bearing from `start` to `end` in degrees, 0 ..< 360 (0 = north).
     /// Windows `NodeInfoWindow.BearingDeg`.
     nonisolated static func bearingDegrees(

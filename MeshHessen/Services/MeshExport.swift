@@ -140,7 +140,7 @@ enum MeshExport {
     static func channelsToCsv(_ channels: [ChannelInfo]) -> String {
         var csv = "Index,Name,Role,PSK,UplinkEnabled,DownlinkEnabled\n"
         for ch in channels {
-            csv += "\(ch.id),\(escapeCsv(ch.name)),\(ch.role),\(escapeCsv(ch.psk)),\(ch.uplinkEnabled),\(ch.downlinkEnabled)\n"
+            csv += "\(ch.id),\(escapeCsv(ch.name)),\(ch.role),\(quoteCsv(ch.psk)),\(ch.uplinkEnabled),\(ch.downlinkEnabled)\n"
         }
         return csv
     }
@@ -159,10 +159,18 @@ enum MeshExport {
         return csv
     }
 
-    private static func escapeCsv(_ value: String) -> String {
-        if value.contains(",") || value.contains("\"") || value.contains("\n") {
-            return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    /// Quotes a text field. Names and messages come from other people in the mesh:
+    /// spreadsheet apps would run a field starting with `=`, `+`, `-` or `@` as a formula.
+    static func escapeCsv(_ value: String) -> String {
+        if let first = value.unicodeScalars.first, "=+-@\t\r".unicodeScalars.contains(first) {
+            return quoteCsv("'" + value)
         }
-        return value
+        return quoteCsv(value)
+    }
+
+    /// Quotes a field that must stay exactly as it is, such as a key.
+    private static func quoteCsv(_ value: String) -> String {
+        guard value.unicodeScalars.contains(where: { ",\"\n\r".unicodeScalars.contains($0) }) else { return value }
+        return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 }
