@@ -325,12 +325,16 @@ struct RemoteAdminConfirmedWriteTests {
         try harness.setMyNode()
         var reply: [Reply] = [.relayAck, .ack]
         installResponder(on: harness) { _ in reply }
+        // Another node's restart does not concern our own link.
+        var announcedRestarts = 0
+        harness.service.onLocalRestartExpected = { _ in announcedRestarts += 1 }
 
         let acknowledged = try await harness.service.performAdminAction(
             .reboot(afterSeconds: 3), on: .remote(target),
             timeout: .seconds(2), ackTimeout: .milliseconds(400)
         )
         #expect(acknowledged == .acknowledged)
+        #expect(announcedRestarts == 0)
 
         reply = [.relayAck]
         let unanswered = try await harness.service.performAdminAction(
@@ -366,6 +370,50 @@ struct RemoteAdminConfirmedWriteTests {
 }
 
 // MARK: - Refused own requests
+
+@MainActor
+@Suite("Expected restart of our own node")
+struct ExpectedRestartTests {
+    private func admin(_ variant: Meshtastic_AdminMessage.OneOf_PayloadVariant) -> Meshtastic_AdminMessage {
+        var message = Meshtastic_AdminMessage()
+        message.payloadVariant = variant
+        return message
+    }
+
+    @Test("Which admin messages restart the node, and when")
+    func delays() {
+        let delay = MeshtasticProtocolService.restartDelaySeconds
+        #expect(delay(admin(.commitEditSettings(true))) == 7)
+        #expect(delay(admin(.nodedbReset(true))) == 7)
+        #expect(delay(admin(.nodedbReset(false))) == 7)
+        #expect(delay(admin(.factoryResetDevice(2))) == 7)
+        #expect(delay(admin(.factoryResetConfig(2))) == 7)
+        #expect(delay(admin(.rebootSeconds(5))) == 5)
+        #expect(delay(admin(.rebootSeconds(-1))) == nil)
+        #expect(delay(admin(.shutdownSeconds(5))) == nil)
+        #expect(delay(admin(.beginEditSettings(true))) == nil)
+        #expect(delay(Meshtastic_AdminMessage()) == nil)
+    }
+
+    @Test("A reboot of our own node is announced")
+    func localRebootAnnounced() async throws {
+        let harness = RemoteAdminHarness.make()
+        defer { harness.cleanUp() }
+        try harness.setMyNode()
+        var announced: [Int] = []
+        harness.service.onLocalRestartExpected = { announced.append($0) }
+        harness.connection.responder = { packet in
+            guard case .getConfigRequest? = RemoteAdminHarness.admin(in: packet)?.payloadVariant else { return }
+            try? harness.inject(sessionKey: Data([1, 2, 3]), from: RemoteAdminHarness.me, requestID: packet.id)
+        }
+
+        try await harness.service.performAdminAction(.reboot(afterSeconds: 5), on: .local, timeout: .seconds(2))
+        #expect(announced == [5])
+
+        try await harness.service.performAdminAction(.removeFixedPosition, on: .local, timeout: .seconds(2))
+        #expect(announced == [5])
+    }
+}
 
 @MainActor
 @Suite("Refused own requests")

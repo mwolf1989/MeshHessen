@@ -40,6 +40,21 @@ actor VectorOfflinePackageDownloaderService {
         cache = VectorTileCacheService(cacheBaseDirectory: directory, offlineOnly: false)
     }
 
+    /// Relief and detail layers the OSM and OpenTopo styles draw besides contours and hillshade,
+    /// with the zoom range each has on the server (as in the Windows client, December 2026).
+    /// Kept by hand: when a style gains a source, an offline map lacks it until it is added here.
+    nonisolated static let topographyDetailSources: [VectorOfflineSourcePlan] = [
+        .init(source: "relief", minimumZoom: 5, maximumZoom: 11),
+        .init(source: "extras_polys", minimumZoom: 8, maximumZoom: 17),
+        .init(source: "labels", minimumZoom: 10, maximumZoom: 17),
+        .init(source: "forest", minimumZoom: 11, maximumZoom: 17),
+        .init(source: "extras", minimumZoom: 12, maximumZoom: 17),
+        .init(source: "extras_lines", minimumZoom: 12, maximumZoom: 17),
+        .init(source: "boundaries", minimumZoom: 12, maximumZoom: 17),
+        .init(source: "details", minimumZoom: 12, maximumZoom: 17),
+        .init(source: "barriers", minimumZoom: 14, maximumZoom: 17),
+    ]
+
     nonisolated static func plans(for request: VectorOfflineDownloadRequest) -> [VectorOfflineSourcePlan] {
         let maximumZoom = max(1, min(maximumVectorZoom, request.maximumDetailZoom))
         var result = [
@@ -60,10 +75,20 @@ actor VectorOfflinePackageDownloaderService {
                     maximumZoom: min(maximumZoom, basemapMaximumZoom)
                 )
             )
+            for detail in topographyDetailSources {
+                result.append(
+                    .init(
+                        source: detail.source,
+                        minimumZoom: detail.minimumZoom,
+                        maximumZoom: min(maximumZoom, detail.maximumZoom)
+                    )
+                )
+            }
         }
         if request.includeEmergencyFeatures, maximumZoom >= 13 {
             result.append(.init(source: "emergency", minimumZoom: 13, maximumZoom: maximumZoom))
         }
+        // Drops sources that only begin above the chosen zoom.
         return result.filter { $0.maximumZoom >= $0.minimumZoom }
     }
 

@@ -127,7 +127,7 @@ struct DMConversationView: View {
     private var canSend: Bool {
         let text = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
         return !text.isEmpty
-            && TextMessageBudget.fits(text: text, replyId: replyingTo?.packetId ?? 0)
+            && TextMessageBudget.fits(text: text, replyId: replyingTo?.packetId ?? 0, authTag: true)
             && !isSending
     }
 
@@ -273,7 +273,8 @@ struct DMConversationView: View {
 
                 MessageByteCounter(
                     text: messageText.trimmingCharacters(in: .whitespacesAndNewlines),
-                    replyId: replyingTo?.packetId ?? 0
+                    replyId: replyingTo?.packetId ?? 0,
+                    authTag: true
                 )
             }
             .padding(10)
@@ -351,7 +352,7 @@ struct DMConversationView: View {
     private func sendMessage() {
         let text = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
         let replyToPacketId = replyingTo?.packetId
-        guard !text.isEmpty, TextMessageBudget.fits(text: text, replyId: replyToPacketId ?? 0) else { return }
+        guard !text.isEmpty, TextMessageBudget.fits(text: text, replyId: replyToPacketId ?? 0, authTag: true) else { return }
         messageText = ""
         replyingTo = nil
         isSending = true
@@ -367,7 +368,7 @@ struct DMConversationView: View {
 
     private func sendSOSAlert() {
         let additionalText = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let alertText = TextMessageBudget.truncating(AlertBell.text(additionalText))
+        let alertText = TextMessageBudget.truncating(AlertBell.text(additionalText), authTag: true)
         messageText = ""
         replyingTo = nil
         isSending = true

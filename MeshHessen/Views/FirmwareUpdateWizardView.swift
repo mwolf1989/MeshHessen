@@ -99,7 +99,7 @@ private struct FirmwareUpdateWizardContent: View {
             if session.method == .bleDfu {
                 Text("The transfer is still running. The bootloader is told to abort and stays in DFU mode; the update can be repeated in recovery mode (the bootloader starts the old firmware by itself after a few minutes).")
             } else {
-                Text("The transfer is still running. An ESP32 keeps its old firmware as long as the loader has not activated the new image. A UF2 bootloader stays on its drive; the copy can be repeated.")
+                Text("The transfer is still running. Once an ESP32 receives data, its old firmware is already erased: after a cancel it stays in its OTA loader and must be flashed over USB. A UF2 bootloader stays on its drive; the copy can be repeated.")
             }
         }
     }
@@ -196,11 +196,11 @@ private struct FirmwareUpdateWizardContent: View {
         let common = String(localized: "The device restarts into its update mode. Keep it powered and connected, and do not close the assistant until the transfer has finished.")
         switch session.method {
         case .wifiOta:
-            return common + "\n\n" + String(localized: "The OTA loader verifies the SHA-256 hash before it activates the image; a failed or interrupted transfer leaves the old firmware on the device.")
+            return common + "\n\n" + String(localized: "The OTA loader erases the old firmware before it writes the new one. If the transfer fails or is interrupted, the device stays in its OTA loader and must be flashed over USB.")
         case .uf2:
             return common + "\n\n" + String(localized: "The UF2 bootloader stays on its drive until it received a complete image; an interrupted copy can be repeated.")
         case .bleOta:
-            let text = common + "\n\n" + String(localized: "The mesh connection is released and the Mac connects to the device's OTA loader over Bluetooth. The loader verifies the SHA-256 hash before it activates the image; a failed or interrupted transfer leaves the old firmware on the device.")
+            let text = common + "\n\n" + String(localized: "The mesh connection is released and the Mac connects to the device's OTA loader over Bluetooth. The loader erases the old firmware before it writes the new one. If the transfer fails or is interrupted, the device stays in its OTA loader and must be flashed over USB.")
             guard session.connectionTarget?.type != .bluetooth else { return text }
             return text + "\n\n" + String(localized: "The device must be within Bluetooth range of this Mac: it restarts into its OTA loader, which only Bluetooth can reach. The Mac cannot read Bluetooth addresses. It looks for the device's OTA loader by its service and name. Keep other devices in update mode away.")
         case .bleDfu:
@@ -698,6 +698,12 @@ private struct DoneStep: View {
                 Label("Cancelled by the user.", systemImage: "stop.circle.fill").foregroundStyle(.orange)
             case nil:
                 EmptyView()
+            }
+
+            if session.showsUsbRecoveryHint {
+                Label("The old firmware was already erased. The device stays in its OTA loader and must be flashed over USB.", systemImage: "cable.connector")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(.orange)
             }
 
             if session.showsBluetoothPairingHint {

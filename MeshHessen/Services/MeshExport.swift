@@ -124,6 +124,7 @@ enum MeshExport {
                 case .none: return "none"
                 case .pending: return "pending"
                 case .forwarded: return "forwarded"
+                case .unproven: return "unproven"
                 case .acknowledged: return "acknowledged"
                 case .failed(let reason): return "failed: \(reason)"
                 }

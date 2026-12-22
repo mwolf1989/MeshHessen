@@ -240,7 +240,8 @@ struct RequestEchoView: View {
 enum RequestEchoRoute {
     /// The stored route lists the relays the request travelled through towards us, so from
     /// our perspective the chain to the requester is that list reversed plus the requester.
-    /// No SNR values: the request carries none for the direction we would be claiming.
+    /// No SNR values: the request carries none for the direction we would be claiming, so
+    /// there is no evidence for an MQTT link either.
     /// nil when the record has no route or the requester is unknown.
     static func tracerouteResult(
         for record: RequestEchoRecord,
@@ -263,8 +264,7 @@ enum RequestEchoRoute {
                 nodeName: name,
                 snr: nil,
                 latitude: hopNode?.latitude,
-                longitude: hopNode?.longitude,
-                viaMqtt: hopNode?.viaMqtt ?? false
+                longitude: hopNode?.longitude
             )
         }
         return TracerouteResult(

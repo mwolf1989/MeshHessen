@@ -120,7 +120,7 @@ actor VectorTileCacheService {
         self.httpClient = httpClient
     }
 
-    /// How long a 204/404 answer is remembered before the server is asked again.
+    /// How long a 204 answer is remembered before the server is asked again.
     private nonisolated static let missingMarkerLifetime: TimeInterval = 7 * 24 * 60 * 60
 
     func setOfflineOnly(_ value: Bool) {
@@ -156,9 +156,16 @@ actor VectorTileCacheService {
             let result = try await httpClient.data(for: request)
             try Task.checkCancellation()
 
-            if result.statusCode == 204 || result.statusCode == 404 {
+            if result.statusCode == 204 {
                 markMissing(at: missingURL)
                 return Self.response(statusCode: 204, reasonPhrase: "No Content")
+            }
+            // Only 204 means "this tile is empty". The server answers 404 for a source it does
+            // not serve (yet), e.g. while its data is rebuilt, so that is never remembered.
+            if result.statusCode == 404 {
+                try? FileManager.default.removeItem(at: missingURL)
+                return cachedResponse(for: remoteURL, cacheURL: cacheURL, missingURL: missingURL)
+                    ?? Self.response(statusCode: 204, reasonPhrase: "No Content")
             }
 
             guard (200...299).contains(result.statusCode), !result.data.isEmpty else {

@@ -163,13 +163,15 @@ struct VectorTileCacheServiceTests {
         #expect(await client.requestCount == 1)
     }
 
-    @Test("HTTP 204 and 404 create durable missing markers")
+    @Test("Only HTTP 204 is remembered as missing; a 404 is asked again")
     func missingMarkers() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
+        let tile = Data([0x1A, 0x02, 0x08, 0x01])
         let client = QueueVectorHTTPClient(responses: [
             .success(.init(data: Data(), statusCode: 204, reasonPhrase: "No Content", headers: [:])),
             .success(.init(data: Data(), statusCode: 404, reasonPhrase: "Not Found", headers: [:])),
+            .success(.init(data: tile, statusCode: 200, reasonPhrase: "OK", headers: [:])),
         ])
         let service = VectorTileCacheService(cacheBaseDirectory: directory, httpClient: client)
         let noContentURL = try #require(URL(string: "https://example.test/basemap/10/1/1"))
@@ -177,16 +179,20 @@ struct VectorTileCacheServiceTests {
 
         #expect(try await service.response(for: noContentURL, resourceType: .tile).statusCode == 204)
         #expect(try await service.response(for: notFoundURL, resourceType: .tile).statusCode == 204)
-        #expect(try await service.response(for: noContentURL, resourceType: .tile).statusCode == 204)
-        #expect(try await service.response(for: notFoundURL, resourceType: .tile).statusCode == 204)
         #expect(await client.requestCount == 2)
+
+        let secondMarker = try VectorTileCacheService.cacheFileURL(for: notFoundURL, in: directory)
+            .appendingPathExtension("missing")
+        #expect(!FileManager.default.fileExists(atPath: secondMarker.path))
+
+        #expect(try await service.response(for: noContentURL, resourceType: .tile).statusCode == 204)
+        #expect(await client.requestCount == 2)
+        #expect(try await service.response(for: notFoundURL, resourceType: .tile).body == tile)
+        #expect(await client.requestCount == 3)
 
         let firstMarker = try VectorTileCacheService.cacheFileURL(for: noContentURL, in: directory)
             .appendingPathExtension("missing")
-        let secondMarker = try VectorTileCacheService.cacheFileURL(for: notFoundURL, in: directory)
-            .appendingPathExtension("missing")
         #expect(FileManager.default.fileExists(atPath: firstMarker.path))
-        #expect(FileManager.default.fileExists(atPath: secondMarker.path))
     }
 
     @Test("The server is asked again for a tile that was missing a week ago")
@@ -195,7 +201,7 @@ struct VectorTileCacheServiceTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let tile = Data([0x1A, 0x02, 0x08, 0x01])
         let client = QueueVectorHTTPClient(responses: [
-            .success(.init(data: Data(), statusCode: 404, reasonPhrase: "Not Found", headers: [:])),
+            .success(.init(data: Data(), statusCode: 204, reasonPhrase: "No Content", headers: [:])),
             .success(.init(data: tile, statusCode: 200, reasonPhrase: "OK", headers: [:])),
         ])
         let service = VectorTileCacheService(cacheBaseDirectory: directory, httpClient: client)

@@ -1141,6 +1141,7 @@ final class MeshCoreDataStore {
         case .none: return "none"
         case .pending: return "pending"
         case .forwarded: return "forwarded"
+        case .unproven: return "unproven"
         case .acknowledged: return "acknowledged"
         case .failed: return "failed"
         }
@@ -1454,6 +1455,8 @@ final class MeshCoreDataStore {
             return .pending
         case "forwarded":
             return .forwarded
+        case "unproven":
+            return .unproven
         case "acknowledged":
             return .acknowledged
         case "failed":

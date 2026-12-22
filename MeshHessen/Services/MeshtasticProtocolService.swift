@@ -105,6 +105,9 @@ final class MeshtasticProtocolService {
     var onMqttConfigurationReceived: ((Meshtastic_ModuleConfig.MQTTConfig) -> Void)?
     /// Called once per silence period when the link watchdog declares the device link dead.
     var onLinkStale: (@MainActor () -> Void)?
+    /// Called with the seconds until our own node restarts, after it accepted a write that
+    /// makes it do so (`restartDelaySeconds`).
+    var onLocalRestartExpected: (@MainActor (Int) -> Void)?
     /// Firmware-originated notices (`FromRadio.clientNotification`), e.g. rejected
     /// sends, duty-cycle limits or key-verification prompts.
     var onClientNotification: ((Meshtastic_ClientNotification) -> Void)?
@@ -1924,14 +1927,15 @@ final class MeshtasticProtocolService {
             fromId: packet.from,
             error: routingError,
             relayNode: packet.relayNode,
-            bearer: RelayBearer(packet.transportMechanism)
+            bearer: RelayBearer(packet.transportMechanism),
+            ackProof: Self.ackProof(from: packet.ackProofStatus)
         )
         appState?.applyDelivery(
             requestId: data.requestID,
             event: event,
             myNodeId: myNodeId,
             context: storageContext,
-            ackProof: Self.ackProof(from: packet.ackProofStatus)
+            ackProof: event.ackProof
         )
         coreDataStore?.updateDeliveryState(
             requestId: data.requestID,
@@ -3099,14 +3103,15 @@ final class MeshtasticProtocolService {
             snr: TracerouteHop.decodedSNR(targetEncodedSNR),
             latitude: targetNode?.latitude,
             longitude: targetNode?.longitude,
-            viaMqtt: targetNode?.viaMqtt ?? false
+            viaMqtt: TracerouteHop.isLikelyMqttLink(targetEncodedSNR)
         ))
 
         // Return leg: element 0 of the back path is the target, already the last forward hop.
         let returnHops = tracerouteReturnHops(
             destination: packet.from,
             routeBack: route.routeBack,
-            snrBack: route.snrBack
+            snrBack: route.snrBack,
+            replyViaMqtt: packet.transportMechanism == .transportMqtt
         )
 
         // Check if this is a response to a pending request
@@ -3186,17 +3191,19 @@ final class MeshtasticProtocolService {
             snr: TracerouteHop.decodedSNR(encodedSNR),
             latitude: node?.latitude,
             longitude: node?.longitude,
-            viaMqtt: node?.viaMqtt ?? false
+            viaMqtt: TracerouteHop.isLikelyMqttLink(encodedSNR)
         )
     }
 
     /// The return leg after the target: relays of `route_back` with the SNR they heard the
     /// previous hop with, then our own node with our radio's reading of the reply. Empty when
-    /// the reply carries no return leg (very old firmware).
+    /// the reply carries no return leg (very old firmware). `replyViaMqtt`: our node got the
+    /// reply from MQTT, so the last link was no radio link whatever its reading says.
     private func tracerouteReturnHops(
         destination: UInt32,
         routeBack: [UInt32],
-        snrBack: [Int32]
+        snrBack: [Int32],
+        replyViaMqtt: Bool
     ) -> [TracerouteHop] {
         let links = TraceroutePath.back(
             source: myNodeId,
@@ -3214,7 +3221,8 @@ final class MeshtasticProtocolService {
             nodeName: String(localized: "Me (source)"),
             snr: TracerouteHop.decodedSNR(links.last?.encodedSnr),
             latitude: ownCoordinate?.latitude,
-            longitude: ownCoordinate?.longitude
+            longitude: ownCoordinate?.longitude,
+            viaMqtt: replyViaMqtt || TracerouteHop.isLikelyMqttLink(links.last?.encodedSnr)
         ))
         return returnHops
     }
@@ -5279,7 +5287,10 @@ final class MeshtasticProtocolService {
 
     func sendSOSAlert(_ customText: String? = nil, channelIndex: Int = 0) async {
         let extra = customText.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? ""
-        let msg = TextMessageBudget.truncating(AlertBell.text(extra))
+        let msg = TextMessageBudget.truncating(
+            AlertBell.text(extra),
+            authTag: appState?.channelUsesAead(channelIndex) ?? false
+        )
         await sendTextMessage(msg, channelIndex: channelIndex)
     }
 
@@ -6005,6 +6016,24 @@ final class MeshtasticProtocolService {
         return packet
     }
 
+    /// `DEFAULT_REBOOT_SECONDS` of the firmware: how long it waits before a restart it
+    /// decided on itself.
+    nonisolated static let firmwareRebootSeconds = 7
+
+    /// Seconds until the node restarts because of this admin message, nil when it does not
+    /// (or, for a shutdown, does not come back).
+    nonisolated static func restartDelaySeconds(_ admin: Meshtastic_AdminMessage) -> Int? {
+        switch admin.payloadVariant {
+        case .rebootSeconds(let seconds):
+            // A negative value cancels a scheduled restart.
+            return seconds >= 0 ? Int(seconds) : nil
+        case .commitEditSettings(true), .nodedbReset, .factoryResetDevice, .factoryResetConfig:
+            return firmwareRebootSeconds
+        default:
+            return nil
+        }
+    }
+
     /// Sends one admin packet and registers it for routing correlation. The
     /// registration is dropped after 60 s, or later when a confirmed write waits
     /// longer (`ackTimeout` + 10 s), so the answer can still be matched.
@@ -6056,6 +6085,9 @@ final class MeshtasticProtocolService {
         guard await sendToRadio(packet: packet) else {
             adminRoutingTracker.finish(packetID)
             return nil
+        }
+        if !isRemote, let seconds = Self.restartDelaySeconds(admin) {
+            onLocalRestartExpected?(seconds)
         }
         let autoFinish = max(Duration.seconds(60), (ackTimeout ?? .zero) + .seconds(10))
         Task { [weak self] in

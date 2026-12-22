@@ -31,10 +31,12 @@ struct ChannelChatView: View {
 
     private var isSearchActive: Bool { !normalizedSearchText.isEmpty }
 
+    private var usesAuthTag: Bool { appState.channelUsesAead(channelIndex) }
+
     private var canSend: Bool {
         let text = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
         return !text.isEmpty
-            && TextMessageBudget.fits(text: text, replyId: replyingTo?.packetId ?? 0)
+            && TextMessageBudget.fits(text: text, replyId: replyingTo?.packetId ?? 0, authTag: usesAuthTag)
             && !isSending
     }
 
@@ -202,7 +204,8 @@ struct ChannelChatView: View {
 
                 MessageByteCounter(
                     text: messageText.trimmingCharacters(in: .whitespacesAndNewlines),
-                    replyId: replyingTo?.packetId ?? 0
+                    replyId: replyingTo?.packetId ?? 0,
+                    authTag: usesAuthTag
                 )
             }
             .padding(10)
@@ -309,7 +312,9 @@ struct ChannelChatView: View {
     private func sendMessage() {
         let text = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
         let replyToPacketId = replyingTo?.packetId
-        guard !text.isEmpty, TextMessageBudget.fits(text: text, replyId: replyToPacketId ?? 0) else { return }
+        guard !text.isEmpty,
+              TextMessageBudget.fits(text: text, replyId: replyToPacketId ?? 0, authTag: usesAuthTag)
+        else { return }
         messageText = ""
         replyingTo = nil
         isSending = true
@@ -326,7 +331,7 @@ struct ChannelChatView: View {
 
     private func sendSOSAlert() {
         let additionalText = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let alertText = TextMessageBudget.truncating(AlertBell.text(additionalText))
+        let alertText = TextMessageBudget.truncating(AlertBell.text(additionalText), authTag: usesAuthTag)
         messageText = ""
         replyingTo = nil
         isSending = true

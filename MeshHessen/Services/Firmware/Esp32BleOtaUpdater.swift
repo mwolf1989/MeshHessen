@@ -5,8 +5,8 @@ import Foundation
 
 /// ESP32 Unified OTA over Bluetooth: SHA-256 → `ota_request(.otaBle)` → wait for the firmware's answer
 /// (must say "BLE") → release the mesh link → wait 5 s for the reboot → find and connect the loader
-/// (up to 5 attempts) → `OTA <size> <sha>` → stream with one ACK per chunk → final `OK`. The loader
-/// verifies the hash before it switches partitions, so an interrupted transfer keeps the old firmware.
+/// (up to 5 attempts) → `OTA <size> <sha>` → stream with one ACK per chunk → final `OK`. The loader has
+/// a single app partition and erases it first, so an interrupted transfer leaves the device in the loader.
 enum Esp32BleOtaUpdater {
     static let answerTimeout: Duration = .seconds(6)
     static let releaseDelay: Duration = .seconds(1)

@@ -44,7 +44,7 @@ struct TracerouteResult: Identifiable, Codable, Equatable, Sendable {
     }
 
     var containsMqttHop: Bool {
-        hops.contains(where: \.viaMqtt)
+        hops.contains(where: \.viaMqtt) || (returnHops ?? []).contains(where: \.viaMqtt)
     }
 
     var routeDescription: String {
@@ -101,6 +101,8 @@ struct TracerouteHop: Identifiable, Codable, Equatable, Sendable {
     let snr: Float?
     let latitude: Double?
     let longitude: Double?
+    /// The link into this hop was probably MQTT, not radio (`isLikelyMqttLink`). Says
+    /// nothing about the node itself.
     let viaMqtt: Bool
 
     /// Optional persisted distance to the next hop in metres.
@@ -135,6 +137,13 @@ struct TracerouteHop: Identifiable, Codable, Equatable, Sendable {
     static func decodedSNR(_ encodedSNR: Int32?) -> Float? {
         guard let encodedSNR, encodedSNR != Int32(Int8.min), encodedSNR != 0 else { return nil }
         return Float(encodedSNR) / 4.0
+    }
+
+    /// The firmware writes 0 for a link it has no radio reading for, which in practice means
+    /// MQTT. A measured 0.0 dB looks the same, so this is a suspicion, not proof. The -128
+    /// sentinel and a missing value only mean "unknown".
+    static func isLikelyMqttLink(_ encodedSNR: Int32?) -> Bool {
+        encodedSNR == 0
     }
 
     /// Uses the position captured with the trace, then falls back to a more recently resolved position.
@@ -651,7 +660,7 @@ final class TracerouteStore: @unchecked Sendable {
         let nodes = saveData.nodes.reduce(into: [UInt32: WindowsTracerouteNode]()) { result, node in
             result[node.nodeId] = node
         }
-        func windowsHop(_ nodeId: UInt32, snr: Float?, idPrefix: String, index: Int) -> TracerouteHop {
+        func windowsHop(_ nodeId: UInt32, encodedSnr: Int32?, idPrefix: String, index: Int) -> TracerouteHop {
             let node = nodes[nodeId]
             return TracerouteHop(
                 id: stableUUID("\(idPrefix)-\(result.requestId)-\(nodeId)-\(index)-\(result.receivedAt.timeIntervalSince1970)"),
@@ -659,15 +668,15 @@ final class TracerouteStore: @unchecked Sendable {
                 nodeName: nodeId == TracerouteHop.unknownNodeId
                     ? String(localized: "Unknown intermediate hop")
                     : node?.name.nonEmpty ?? String(format: "!%08x", nodeId),
-                snr: snr,
+                snr: TracerouteHop.decodedSNR(encodedSnr),
                 latitude: node?.latitude,
                 longitude: node?.longitude,
-                viaMqtt: result.isViaMqtt
+                viaMqtt: TracerouteHop.isLikelyMqttLink(encodedSnr)
             )
         }
         let hops = route.enumerated().map { index, nodeId in
             let encodedSnr = result.snrTowards.indices.contains(index) ? result.snrTowards[index] : Int.min
-            return windowsHop(nodeId, snr: TracerouteHop.decodedSNR(int32(encodedSnr)), idPrefix: "windows-hop", index: index)
+            return windowsHop(nodeId, encodedSnr: int32(encodedSnr), idPrefix: "windows-hop", index: index)
         }
         // Return leg (Windows writes `SnrBack` since #85): relays, then the source node.
         let backLinks = TraceroutePath.back(
@@ -678,19 +687,19 @@ final class TracerouteStore: @unchecked Sendable {
         )
         var returnHops: [TracerouteHop] = []
         for (index, link) in backLinks.enumerated().dropFirst() {
-            let snr = TracerouteHop.decodedSNR(link.encodedSnr)
             if index == backLinks.count - 1 {
                 let source = nodes[link.nodeId]
                 returnHops.append(TracerouteHop(
                     id: stableUUID("windows-back-\(result.requestId)-\(link.nodeId)-\(index)-\(result.receivedAt.timeIntervalSince1970)"),
                     nodeId: link.nodeId,
                     nodeName: String(localized: "Me (source)"),
-                    snr: snr,
+                    snr: TracerouteHop.decodedSNR(link.encodedSnr),
                     latitude: source?.latitude,
-                    longitude: source?.longitude
+                    longitude: source?.longitude,
+                    viaMqtt: TracerouteHop.isLikelyMqttLink(link.encodedSnr)
                 ))
             } else {
-                returnHops.append(windowsHop(link.nodeId, snr: snr, idPrefix: "windows-back", index: index))
+                returnHops.append(windowsHop(link.nodeId, encodedSnr: link.encodedSnr, idPrefix: "windows-back", index: index))
             }
         }
         let id = stableUUID(
