@@ -304,7 +304,7 @@ struct MeshObservatoryView: View {
                 ObservatoryFindingRow(
                     finding: entry.element,
                     nameOf: nameOf,
-                    onShow: { selection = Set(finding.nodes) },
+                    onShow: { selection = Set(entry.element.nodes) },
                     onTraceroute: openTraceroute
                 )
             }
