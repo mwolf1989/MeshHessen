@@ -4,10 +4,13 @@ import SwiftUI
 struct MeshStatusIndicatorsView: View {
     @Environment(\.appState) private var appState
     @Environment(AppCoordinator.self) private var coordinator
-    @State private var meshHealth: TelemetryMeshHealthSummary?
+    @State private var meshHealth: MeshHealthReport?
     @State private var refreshGeneration = 0
     @State private var settings = SettingsService.shared
     @State private var kioskState = KioskState.shared
+
+    /// Window for the usual reception rate, the noise floor and the traceroutes.
+    private nonisolated static let meshHealthDays = 7
 
     var body: some View {
         HStack(spacing: 8) {
@@ -148,7 +151,7 @@ struct MeshStatusIndicatorsView: View {
 
     private var meshDetail: String {
         guard let meshHealth else { return String(localized: "No telemetry data") }
-        return String(format: String(localized: "Health score %.0f of 100"), meshHealth.score)
+        return MeshHealthText.summary(meshHealth) { appState.nodes[$0]?.name }
     }
 
     private var weatherNodes: [NodeInfo] {
@@ -171,12 +174,16 @@ struct MeshStatusIndicatorsView: View {
     }
 
     private func refreshMeshHealth(generation: Int) async {
-        let nodeIDs = Array(appState.nodes.keys)
-        let summary = await Task.detached {
-            TelemetryDatabaseService.shared.getMeshHealthSummary(nodeIds: nodeIDs, days: 1)
+        let position = appState.effectiveOwnCoordinate()
+        let report = await Task.detached {
+            let database = TelemetryDatabaseService.shared
+            if let position {
+                database.setAnalysisLocation(latitude: position.latitude, longitude: position.longitude)
+            }
+            return database.getMeshHealth(days: Self.meshHealthDays)
         }.value
         guard !Task.isCancelled, refreshGeneration == generation else { return }
-        meshHealth = summary
+        meshHealth = report
     }
 }
 

@@ -122,6 +122,14 @@ final class AppCoordinator {
         appState.onMessageMutation = { message, context in
             messageStore.replaceReactions(for: message, context: context)
         }
+        appState.onProtocolReadyChanged = { [weak self] isReady in
+            // The reception rate only counts time in which the client was listening.
+            TelemetryDatabaseService.shared.setListeningSince(isReady ? Date() : nil)
+            guard isReady, let position = self?.appState.effectiveOwnCoordinate() else { return }
+            TelemetryDatabaseService.shared.setAnalysisLocation(
+                latitude: position.latitude, longitude: position.longitude
+            )
+        }
         appState.onNodeInserted = { [weak self] node in
             self?.applyLinkEvidence(to: node)
         }

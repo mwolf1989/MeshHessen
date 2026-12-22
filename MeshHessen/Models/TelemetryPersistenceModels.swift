@@ -706,15 +706,6 @@ enum TelemetryHealthState: Int, Codable, Comparable, Sendable {
     }
 }
 
-struct TelemetryMeshHealthSummary: Hashable, Sendable {
-    var score: Double
-    var state: TelemetryHealthState
-    var averagePathCost: Double
-    var receptionScore: Double
-    var channelUtilization: Double
-    var packetCount: Int
-}
-
 struct TelemetryHeatmapCell: Identifiable, Hashable, Sendable {
     var id: String { "\(dayIndex)-\(hour)" }
     let dayIndex: Int

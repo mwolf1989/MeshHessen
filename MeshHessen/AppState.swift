@@ -7,7 +7,9 @@ import SwiftUI
 final class AppState {
     // MARK: - Connection
     var connectionState: ConnectionState = .disconnected
-    var protocolReady: Bool = false
+    var protocolReady: Bool = false {
+        didSet { if protocolReady != oldValue { onProtocolReadyChanged?(protocolReady) } }
+    }
     var protocolStatusMessage: String?
     var myNodeInfo: MyNodeInfo?
 
@@ -41,6 +43,10 @@ final class AppState {
     /// appear later in the session.
     @ObservationIgnored
     var onNodeInserted: ((NodeInfo) -> Void)?
+
+    /// Called when the session becomes ready or stops being it.
+    @ObservationIgnored
+    var onProtocolReadyChanged: ((Bool) -> Void)?
 
     private func recomputeFilteredNodes() {
         let sorted = nodes.values.sorted { $0.name.lowercased() < $1.name.lowercased() }
