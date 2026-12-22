@@ -1,6 +1,6 @@
 # MeshHessen 1.3.1 – Abstürze und hängende Verbindungen behoben
 
-Release date: 2026-12-21
+Release date: 2026-12-22
 
 > [English version below](#english)
 
@@ -66,6 +66,17 @@ kleinere Fehler.
 - **Fehlermeldungen**: Die App meldet eine Datenbank, die sich nicht öffnen lässt,
   und eine fehlgeschlagene Update-Prüfung.
 
+## Qualitätssicherung
+
+- 1224 erfolgreiche Swift-Package-Tests in 166 Test-Suites
+- Mit Developer ID signierter und von Apple notarisierter Release-Build
+
+## Hinweis
+
+Die Korrekturen sind durch automatische Tests abgedeckt, aber noch nicht auf
+echten Geräten getestet. Das gilt besonders für Bluetooth, USB und
+Firmware-Updates. Bitte Probleme melden.
+
 ---
 
 ## English
@@ -125,3 +136,14 @@ connections, overlapping dashboard tiles and many smaller problems.
   the sound only once.
 - **Error messages**: the app reports a database that cannot be opened and a
   failed update check.
+
+## Quality assurance
+
+- 1224 passing Swift package tests in 166 test suites
+- Release build signed with Developer ID and notarized by Apple
+
+## Note
+
+The fixes are covered by automated tests but not yet tested on real devices.
+This applies especially to Bluetooth, USB and firmware updates. Please report
+any problems.
