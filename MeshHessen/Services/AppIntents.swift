@@ -79,7 +79,11 @@ struct MessageNodeIntent: AppIntent {
             throw MeshIntentError.message("Message cannot be empty.")
         }
 
-        await coordinator.sendDirectMessage(trimmed, toNodeId: UInt32(nodeNumber))
+        guard let nodeId = UInt32(exactly: nodeNumber), nodeId != 0, nodeId != UInt32.max else {
+            throw MeshIntentError.message(String(localized: "This is not a valid node number."))
+        }
+
+        await coordinator.sendDirectMessage(trimmed, toNodeId: nodeId)
         return .result(dialog: "Direct message sent to node \(nodeNumber).")
     }
 }
@@ -122,6 +126,10 @@ struct SendSOSIntent: AppIntent {
         }
         guard coordinator.appState.connectionState.isConnected else {
             throw MeshIntentError.notConnected
+        }
+
+        guard !KioskState.shared.isFeatureLocked(.sos) else {
+            throw MeshIntentError.message(String(localized: "SOS is locked in kiosk mode."))
         }
 
         await coordinator.sendSOSAlert(customText: customText)

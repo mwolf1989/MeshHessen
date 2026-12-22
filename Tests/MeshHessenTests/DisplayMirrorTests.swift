@@ -304,4 +304,19 @@ struct DisplayMirrorTests {
         #expect(mono != nil)
         #expect(assembler.lastFrameWasRGB565 == false)
     }
+
+    @Test("A colour panel of impossible size is refused")
+    func hugePanel() {
+        var assembler = DisplayMirrorAssembler()
+        var rect = Meshtastic_DisplayFrame()
+        rect.format = .rgb565
+        rect.width = 4_000_000_000
+        rect.height = 4_000_000_000
+        rect.frameID = 1
+        rect.rectWidth = 1
+        rect.rectHeight = 1
+        rect.totalSize = 2
+        rect.data = Data([0x00, 0xF8])
+        #expect(assembler.ingest(frame: rect) == nil)
+    }
 }

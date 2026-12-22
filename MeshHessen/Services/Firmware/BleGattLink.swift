@@ -54,6 +54,9 @@ struct BleScanCriteria: Equatable, Sendable {
     /// Advertised names to prefer among matching devices (case-insensitive, exact). They only rank
     /// candidates: a name never makes a device match.
     var preferredNames: [String] = []
+    /// Refuse to choose between several devices that match only by service or name. For loaders
+    /// that would write the firmware to any device that connects.
+    var requiresUniqueMatch = false
 
     func matches(id: UUID, name: String?, services advertised: Set<GattUUID>) -> Bool {
         if peripheralIDs.contains(id) { return true }
@@ -65,6 +68,15 @@ struct BleScanCriteria: Equatable, Sendable {
     /// Best candidate: a known identifier first, then a preferred name, then the strongest signal.
     func best(of hits: [DfuScanHit]) -> DfuScanHit? {
         hits.max { rank($0) < rank($1) }
+    }
+
+    /// `best(of:)`, but throws when the choice would be a guess between several devices.
+    func select(from hits: [DfuScanHit]) throws -> DfuScanHit? {
+        if requiresUniqueMatch, hits.count > 1,
+           !hits.contains(where: { peripheralIDs.contains($0.id) }) {
+            throw DfuUpdateError.severalBootloaders(hits.count)
+        }
+        return best(of: hits)
     }
 
     private func rank(_ hit: DfuScanHit) -> (Int, Int, Int) {
@@ -89,11 +101,14 @@ struct BleScanCriteria: Equatable, Sendable {
     }
 
     /// A Nordic bootloader (Secure FE59 or Legacy 1530). Adafruit names it "AdaDFU", Nordic "DfuTarg".
+    /// It accepts any package for its chip and does not say which node it belongs to, so with
+    /// several of them in range none is chosen.
     static func nordicBootloader(previous id: UUID?) -> BleScanCriteria {
         BleScanCriteria(
             services: [SecureDfuUuids.service, LegacyDfuUuids.service],
             peripheralIDs: id.map { [$0] } ?? [],
-            nameFragments: ["dfu"]
+            nameFragments: ["dfu"],
+            requiresUniqueMatch: true
         )
     }
 }
@@ -197,10 +212,9 @@ final class BleGattLink: NSObject, DfuGattLink, @unchecked Sendable {
             }
         } catch FirmwareBleError.timeout {
             // A match found during the settle window still counts.
-            return queue.sync {
-                let hit = scanCriteria?.best(of: Array(scanCandidates.values))
-                finishScan()
-                return hit
+            return try queue.sync {
+                defer { finishScan() }
+                return try scanCriteria?.select(from: Array(scanCandidates.values))
             }
         } catch {
             queue.sync { finishScan() }
@@ -217,12 +231,13 @@ final class BleGattLink: NSObject, DfuGattLink, @unchecked Sendable {
     }
 
     /// Runs on `queue`.
-    private func resolveScan(with hit: DfuScanHit?) {
+    private func resolveScan(with result: Result<DfuScanHit?, Error>) {
         finishScan()
         if scanCandidates.count > 1 {
-            AppLogger.shared.log("[BLE fw] Several matching devices: \(scanCandidates.values.map { "\($0.name ?? "?") \($0.rssi) dBm" }.joined(separator: ", ")) — chose \(hit?.name ?? "?")")
+            let chosen = (try? result.get())?.name ?? "none"
+            AppLogger.shared.log("[BLE fw] Several matching devices: \(scanCandidates.values.map { "\($0.name ?? "?") \($0.rssi) dBm" }.joined(separator: ", ")) — chose \(chosen)")
         }
-        scanSlot.resume(.success(hit))
+        scanSlot.resume(result)
     }
 
     // MARK: Connect
@@ -582,13 +597,13 @@ extension BleGattLink: CBCentralManagerDelegate {
         let hit = DfuScanHit(id: peripheral.identifier, name: entry.name, advertisedServices: entry.services, rssi: entry.rssi)
         scanCandidates[hit.id] = hit
         if criteria.peripheralIDs.contains(hit.id) {
-            resolveScan(with: hit)
+            resolveScan(with: .success(hit))
         } else if !scanSettling {
             scanSettling = true
             let settle = Self.scanSettle
             queue.asyncAfter(deadline: .now() + Double(settle.components.seconds) + Double(settle.components.attoseconds) / 1e18) { [weak self] in
                 guard let self, self.scanSettling else { return }
-                self.resolveScan(with: criteria.best(of: Array(self.scanCandidates.values)))
+                self.resolveScan(with: Result { try criteria.select(from: Array(self.scanCandidates.values)) })
             }
         }
     }

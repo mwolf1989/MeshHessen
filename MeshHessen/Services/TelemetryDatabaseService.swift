@@ -478,18 +478,32 @@ final class TelemetryDatabaseService: @unchecked Sendable {
 
     private func migrateLegacyRows() {
         guard let db else { return }
+        // Up to 1.3.0 this ran without the rule of `signalSamples` and copied the signal
+        // values of relayed and MQTT packets on every launch. Remove them once.
+        let cleanupKey = "signal_samples_cleaned"
+        let isDirectPacket = "p.hop_count = 0 AND COALESCE(p.via_mqtt, 0) = 0"
+        let samePacket = "p.node_id = telemetry_samples.node_id AND p.timestamp = telemetry_samples.timestamp"
         let migrations = [
+            """
+            DELETE FROM telemetry_samples
+            WHERE NOT EXISTS (SELECT 1 FROM meta WHERE key = '\(cleanupKey)')
+              AND variant = 'packet' AND metric IN ('snr', 'rssi')
+              AND (value = 0
+                   OR (EXISTS (SELECT 1 FROM packet_rx p WHERE \(samePacket))
+                       AND NOT EXISTS (SELECT 1 FROM packet_rx p WHERE \(samePacket) AND \(isDirectPacket))))
+            """,
+            "INSERT OR IGNORE INTO meta (key, value) VALUES ('\(cleanupKey)', '1')",
             """
             INSERT OR IGNORE INTO telemetry_samples
                 (node_id, timestamp, variant, metric, value, is_day)
             SELECT node_id, timestamp, 'packet', 'snr', rx_snr, is_day
-            FROM packet_rx WHERE rx_snr IS NOT NULL
+            FROM packet_rx p WHERE rx_snr IS NOT NULL AND rx_snr != 0 AND \(isDirectPacket)
             """,
             """
             INSERT OR IGNORE INTO telemetry_samples
                 (node_id, timestamp, variant, metric, value, is_day)
             SELECT node_id, timestamp, 'packet', 'rssi', rx_rssi, is_day
-            FROM packet_rx WHERE rx_rssi IS NOT NULL
+            FROM packet_rx p WHERE rx_rssi IS NOT NULL AND rx_rssi != 0 AND \(isDirectPacket)
             """,
             """
             INSERT OR IGNORE INTO telemetry_samples

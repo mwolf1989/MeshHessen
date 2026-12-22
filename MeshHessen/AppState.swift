@@ -13,13 +13,28 @@ final class AppState {
 
     // MARK: - Nodes
     var nodes: [UInt32: NodeInfo] = [:] {
-        didSet { recomputeFilteredNodes() }
+        didSet { if !isBatchingNodeUpdates { recomputeFilteredNodes() } }
     }
     var nodeFilter: String = "" {
         didSet { recomputeFilteredNodes() }
     }
 
     private(set) var filteredNodes: [NodeInfo] = []
+
+    @ObservationIgnored
+    private var isBatchingNodeUpdates = false
+
+    /// Runs `updates` and sorts the visible node list once afterwards. Restoring a
+    /// large node database would otherwise sort the list for every single node.
+    func batchNodeUpdates(_ updates: () -> Void) {
+        guard !isBatchingNodeUpdates else { return updates() }
+        isBatchingNodeUpdates = true
+        defer {
+            isBatchingNodeUpdates = false
+            recomputeFilteredNodes()
+        }
+        updates()
+    }
 
     /// Called once for every node inserted by `upsertNode` (not for merges).
     /// The coordinator uses it to apply the restored link memory to nodes that
@@ -56,6 +71,11 @@ final class AppState {
     /// Number of unread messages per channel index.
     /// Only incremented for incoming messages (not from self) while that channel is not active.
     var channelUnreadCounts: [Int: Int] = [:]
+
+    /// True while the "All Channels" feed is on screen: it shows every channel, so
+    /// none of them collects unread messages.
+    @ObservationIgnored
+    var isAllChannelsFeedVisible = false
 
     var totalChannelUnread: Int { channelUnreadCounts.values.reduce(0, +) }
 
@@ -174,11 +194,13 @@ final class AppState {
 
     // MARK: - Message helpers
 
-    func appendMessage(_ incomingMessage: MessageItem, markUnread: Bool = true) {
+    /// `isKnownNew` skips the search for a stored copy; pass it only when the caller
+    /// has already ruled out a duplicate.
+    func appendMessage(_ incomingMessage: MessageItem, markUnread: Bool = true, isKnownNew: Bool = false) {
         let msg = incomingMessage.normalizingUnknownChannel()
         let storageContext = MessageStorageContext.channel(msg.channelIndex)
         let persistenceKey = msg.persistenceKey(in: storageContext)
-        if let existingIdx = allMessages.firstIndex(where: {
+        if !isKnownNew, let existingIdx = allMessages.firstIndex(where: {
             $0.persistenceKey(in: .channel($0.channelIndex)) == persistenceKey
         }) {
             let merged = mergeMessage(existing: allMessages[existingIdx], incoming: msg)
@@ -196,18 +218,16 @@ final class AppState {
         // Backlog replayed after a reconnect carries older radio times: keep the lists sorted.
         allMessages.insert(msg, at: MessageItem.insertionIndex(for: msg, in: allMessages))
         if msg.hasKnownChannel {
-            let channelList = channelMessages[msg.channelIndex, default: []]
-            channelMessages[msg.channelIndex, default: []].insert(
-                msg,
-                at: MessageItem.insertionIndex(for: msg, in: channelList)
-            )
+            // Only the index is kept: a copy of the list held here would be duplicated by the insert.
+            let index = MessageItem.insertionIndex(for: msg, in: channelMessages[msg.channelIndex] ?? [])
+            channelMessages[msg.channelIndex, default: []].insert(msg, at: index)
         }
 
         // Increment unread counter for incoming messages that arrive in an inactive channel
         let isOwn = msg.fromId != 0 && msg.fromId == myNodeInfo?.nodeId
         let isActive = selectedTab == .messages
             && activeInlineDMNodeId == nil
-            && msg.channelIndex == selectedChannelIndex
+            && (msg.channelIndex == selectedChannelIndex || isAllChannelsFeedVisible)
         if markUnread && !isOwn && !isActive {
             channelUnreadCounts[msg.channelIndex, default: 0] += 1
         }
@@ -282,7 +302,8 @@ final class AppState {
         _ msg: MessageItem,
         myNodeId: UInt32,
         partnerNodeId: UInt32? = nil,
-        markUnread: Bool = true
+        markUnread: Bool = true,
+        isKnownNew: Bool = false
     ) {
         let partnerId = partnerNodeId ?? (msg.fromId == myNodeId ? msg.toId : msg.fromId)
         let partnerName = nodes[partnerId]?.name ?? msg.from
@@ -296,7 +317,7 @@ final class AppState {
             )
         }
         var isNewMessage = false
-        if let existing = dmConversations[partnerId]?.messages.firstIndex(where: {
+        if !isKnownNew, let existing = dmConversations[partnerId]?.messages.firstIndex(where: {
             $0.persistenceKey(in: storageContext) == persistenceKey
         }) {
             if let current = dmConversations[partnerId]?.messages[existing] {

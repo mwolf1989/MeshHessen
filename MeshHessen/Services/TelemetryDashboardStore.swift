@@ -37,9 +37,19 @@ final class TelemetryDashboardStore {
         self.encoder = JSONEncoder()
         self.decoder = JSONDecoder()
 
-        if let data = defaults.data(forKey: storageKey),
-           let state = try? decoder.decode(PersistedState.self, from: data),
-           !state.dashboards.isEmpty {
+        let storedData = defaults.data(forKey: storageKey)
+        var state: PersistedState?
+        if let storedData {
+            state = try? decoder.decode(PersistedState.self, from: storedData)
+        }
+        if let storedData, state == nil {
+            // Written by a newer version, or damaged. The next change overwrites the entry,
+            // so keep a copy of the layouts.
+            defaults.set(storedData, forKey: Self.unreadableBackupKey(for: storageKey))
+            AppLogger.shared.log("[Dashboard] Stored dashboards could not be read, a copy was kept")
+        }
+
+        if let state, !state.dashboards.isEmpty {
             var normalized = state.dashboards
             for index in normalized.indices { normalized[index].normalize() }
             self.dashboards = normalized
@@ -54,6 +64,10 @@ final class TelemetryDashboardStore {
             self.dashboards = [dashboard]
             self.selectedDashboardID = dashboard.id
         }
+    }
+
+    static func unreadableBackupKey(for storageKey: String) -> String {
+        storageKey + ".unreadable"
     }
 
     var currentDashboard: TelemetryDashboard? {

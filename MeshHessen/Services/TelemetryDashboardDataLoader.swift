@@ -160,7 +160,7 @@ struct TelemetryDashboardDataLoader: Sendable {
         var rows = ["node_id,node_name,timestamp,metric,value,unit"]
         let formatter = ISO8601DateFormatter()
         for point in snapshot.series.sorted(by: { $0.timestamp < $1.timestamp }) {
-            let nodeName = Self.escapeCSV(
+            let nodeName = MeshExport.escapeCsv(
                 nodeNames[point.nodeId] ?? TelemetryDashboardNode.fallbackName(for: point.nodeId)
             )
             rows.append([
@@ -169,18 +169,11 @@ struct TelemetryDashboardDataLoader: Sendable {
                 formatter.string(from: point.timestamp),
                 widget.metric.rawValue,
                 String(format: "%.6f", point.value),
-                Self.escapeCSV(
+                MeshExport.escapeCsv(
                     widget.metric.displayUnit(radiationInSievert: snapshot.radiationInSievert)
                 ),
             ].joined(separator: ","))
         }
         return rows.joined(separator: "\n") + "\n"
-    }
-
-    private static func escapeCSV(_ value: String) -> String {
-        guard value.contains(",") || value.contains("\"") || value.contains("\n") else {
-            return value
-        }
-        return "\"\(value.replacingOccurrences(of: "\"", with: "\"\""))\""
     }
 }

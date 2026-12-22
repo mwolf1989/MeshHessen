@@ -157,6 +157,7 @@ struct AllChannelsChatView: View {
             .padding(10)
         }
         .onAppear {
+            appState.isAllChannelsFeedVisible = true
             if appState.channels.contains(where: { $0.id == appState.selectedChannelIndex }) {
                 sendChannelIndex = appState.selectedChannelIndex
             } else {
@@ -166,6 +167,7 @@ struct AllChannelsChatView: View {
                 appState.clearChannelUnread(channelIndex)
             }
         }
+        .onDisappear { appState.isAllChannelsFeedVisible = false }
         .onChange(of: sendChannelIndex) { _, newValue in
             appState.selectedChannelIndex = newValue
         }

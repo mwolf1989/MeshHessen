@@ -115,6 +115,41 @@ struct VirtualNodeReplayCache: Sendable {
         return frames
     }
 
+    /// Removes what clients without admin rights must not see: private key, Wi-Fi and MQTT
+    /// password. Returns nil for admin messages, which carry keys and the session passkey.
+    static func redactedFrame(_ frame: Data) -> Data? {
+        guard let payload = try? MeshtasticStreamFrameCodec.payload(from: frame),
+              var fromRadio = try? Meshtastic_FromRadio(serializedBytes: payload) else {
+            return nil
+        }
+        switch fromRadio.payloadVariant {
+        case .packet(let packet)?:
+            if case .decoded(let decoded)? = packet.payloadVariant, decoded.portnum == .adminApp { return nil }
+            return frame
+        case .config(var config)?:
+            switch config.payloadVariant {
+            case .security(var security)?:
+                security.privateKey = Data()
+                config.security = security
+            case .network(var network)?:
+                network.wifiPsk = ""
+                config.network = network
+            default:
+                return frame
+            }
+            fromRadio.config = config
+        case .moduleConfig(var moduleConfig)?:
+            guard case .mqtt(var mqtt)? = moduleConfig.payloadVariant else { return frame }
+            mqtt.password = ""
+            moduleConfig.mqtt = mqtt
+            fromRadio.moduleConfig = moduleConfig
+        default:
+            return frame
+        }
+        guard let redacted = try? fromRadio.serializedData() else { return nil }
+        return try? MeshtasticStreamFrameCodec.frame(redacted)
+    }
+
     private func nodeReplayFrames(ownNodeFallback: Meshtastic_NodeInfo?) throws -> [Data] {
         var frames = nodeFrames.sorted { $0.key < $1.key }.map(\.value)
         if let myNodeNum,
@@ -243,7 +278,11 @@ actor VirtualNodeService {
         var isReady = false
         var lastConfigID: UInt32?
         var lastConfigRequestAt = Date.distantPast
+        /// Broadcast frames handed to the socket but not sent yet.
+        var pendingBroadcasts = 0
     }
+
+    private static let maximumPendingBroadcasts = 500
 
     private let networkQueue = DispatchQueue(label: "dev.marcelwolf.MeshHessen.virtual-node")
     private var configuration = Configuration()
@@ -412,7 +451,7 @@ actor VirtualNodeService {
         let payload = try MeshtasticStreamFrameCodec.payload(from: frame)
         let shouldBroadcast = replayCache.ingest(fromRadioPayload: payload, framedData: frame)
         if shouldBroadcast {
-            await broadcast(frame)
+            await broadcastFromPhysical(frame)
         }
     }
 
@@ -422,7 +461,7 @@ actor VirtualNodeService {
         let frame = try MeshtasticStreamFrameCodec.frame(payload)
         let shouldBroadcast = replayCache.ingest(fromRadioPayload: payload, framedData: frame)
         if shouldBroadcast {
-            await broadcast(frame)
+            await broadcastFromPhysical(frame)
         }
     }
 
@@ -614,7 +653,10 @@ actor VirtualNodeService {
             wantConfigID: wantConfigID,
             ownNodeFallback: nil
         ) else { return }
-        for frame in frames {
+        for original in frames {
+            // The block can be switched on during the replay (kiosk lock).
+            guard let frame = configuration.blockAdminCommands
+                ? VirtualNodeReplayCache.redactedFrame(original) : original else { continue }
             guard await send(frame, to: id) else { return }
             await pace()
         }
@@ -679,8 +721,36 @@ actor VirtualNodeService {
     private func broadcast(_ frame: Data, excluding excludedID: UUID? = nil) async {
         let ids = clients.keys.filter { $0 != excludedID }
         for id in ids {
-            _ = await send(frame, to: id)
+            await post(frame, to: id)
         }
+    }
+
+    private func broadcastFromPhysical(_ frame: Data) async {
+        guard configuration.blockAdminCommands else {
+            await broadcast(frame)
+            return
+        }
+        guard !clients.isEmpty, let redacted = VirtualNodeReplayCache.redactedFrame(frame) else { return }
+        await broadcast(redacted)
+    }
+
+    /// Hands a frame to one client without waiting for it: a client that stopped reading
+    /// must not hold up the others. It is dropped once too much has piled up.
+    private func post(_ frame: Data, to id: UUID) async {
+        guard let client = clients[id] else { return }
+        guard client.pendingBroadcasts < Self.maximumPendingBroadcasts else {
+            AppLogger.shared.log("[VirtualNode] Client \(client.info.endpoint) does not read any more, disconnecting")
+            await removeClient(id)
+            return
+        }
+        clients[id]?.pendingBroadcasts += 1
+        client.connection.send(content: frame, completion: .contentProcessed { [weak self] _ in
+            Task { await self?.broadcastFinished(for: id) }
+        })
+    }
+
+    private func broadcastFinished(for id: UUID) {
+        clients[id]?.pendingBroadcasts -= 1
     }
 
     private func pace() async {

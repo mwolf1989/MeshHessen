@@ -160,6 +160,7 @@ private final class FakeOtaLink {
     var failingOpens = 0
     var stream = ScriptedOtaStream(replies: ["OK", "OK"])
     var handlerClearedAfterRun = false
+    var rebootRequestedCount = 0
 
     func dependencies() -> Esp32WifiOtaUpdater.Dependencies {
         Esp32WifiOtaUpdater.Dependencies(
@@ -172,6 +173,7 @@ private final class FakeOtaLink {
                 handler = newHandler
                 if newHandler == nil { handlerClearedAfterRun = true }
             },
+            markRebootRequested: { [unowned self] in rebootRequestedCount += 1 },
             releaseMeshLink: { [unowned self] in releaseCount += 1 },
             discoverLoader: { [beacon] _ in beacon },
             openStream: { [unowned self] host in
@@ -229,8 +231,19 @@ struct WifiOtaDeviceSequenceTests {
             try await perform(link)
         }
         #expect(link.releaseCount == 0)
+        #expect(link.rebootRequestedCount == 0)
         #expect(link.openedHosts.isEmpty)
         #expect(link.handlerClearedAfterRun)
+    }
+
+    @Test("A cancel while the answer is pending counts as a restarting device")
+    func cancelWhileWaiting() async throws {
+        let link = FakeOtaLink()
+        let task = Task { try await perform(link) }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(link.rebootRequestedCount == 1)
+        #expect(link.releaseCount == 0)
     }
 
     @Test("An unsent OTA request stops before the link is released")

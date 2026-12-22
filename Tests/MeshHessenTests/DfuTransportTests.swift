@@ -355,6 +355,21 @@ struct DfuScanCriteriaTests {
         #expect(criteria.best(of: []) == nil)
     }
 
+    @Test("Several unknown bootloaders are not told apart by signal strength")
+    func ambiguousBootloaders() throws {
+        let near = DfuScanHit(id: other, name: "AdaDFU", advertisedServices: [], rssi: -40)
+        let far = DfuScanHit(id: UUID(), name: "AdaDFU", advertisedServices: [], rssi: -90)
+        let known = DfuScanHit(id: mesh, name: nil, advertisedServices: [], rssi: -80)
+        let criteria = BleScanCriteria.nordicBootloader(previous: mesh)
+
+        #expect(throws: DfuUpdateError.severalBootloaders(2)) { try criteria.select(from: [near, far]) }
+        #expect(try criteria.select(from: [near, far, known]) == known)
+        #expect(try criteria.select(from: [near]) == near)
+        #expect(try criteria.select(from: []) == nil)
+        // The ESP32 loader only accepts the announced file, so there the strongest signal may win.
+        #expect(try BleScanCriteria.esp32Loader(previous: nil).select(from: [near, far]) == near)
+    }
+
     @Test("ABORT is 0x0C")
     func abort() async throws {
         let peer = SecureBootloaderPeer()

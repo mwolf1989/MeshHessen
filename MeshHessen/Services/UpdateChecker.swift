@@ -103,6 +103,17 @@ struct URLSessionUpdateHTTPClient: UpdateHTTPClient {
     }
 }
 
+enum UpdateCheckError: LocalizedError {
+    case unexpectedStatus(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .unexpectedStatus(let status):
+            return "GitHub answered with status \(status)"
+        }
+    }
+}
+
 actor UpdateChecker {
     static let shared = UpdateChecker()
     static let releasesEndpoint: URL = {
@@ -144,7 +155,14 @@ actor UpdateChecker {
     }
 
     /// Returns a newer stable release, or `nil` when current, offline, or the response is invalid.
+    /// For the automatic check, which stays silent when it fails.
     func checkForUpdate(currentVersion: String? = nil) async -> UpdateAvailability? {
+        try? await latestUpdate(currentVersion: currentVersion)
+    }
+
+    /// Returns a newer stable release, or `nil` when the installed version is current.
+    /// Throws when GitHub cannot be reached or answers with something else than a release.
+    func latestUpdate(currentVersion: String? = nil) async throws -> UpdateAvailability? {
         let installedVersionString = currentVersion
             ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             ?? "0"
@@ -156,31 +174,26 @@ actor UpdateChecker {
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         request.setValue("MeshHessen/\(installedVersion)", forHTTPHeaderField: "User-Agent")
 
-        do {
-            let response = try await httpClient.get(request)
-            guard response.statusCode == 200 else { return nil }
+        let response = try await httpClient.get(request)
+        guard response.statusCode == 200 else { throw UpdateCheckError.unexpectedStatus(response.statusCode) }
 
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            let release = try decoder.decode(GitHubRelease.self, from: response.data)
-            guard !release.draft,
-                  !release.prerelease,
-                  release.htmlURL.scheme == "https",
-                  release.htmlURL.host?.lowercased() == "github.com",
-                  let availableVersion = SemanticVersion(release.tagName),
-                  availableVersion > installedVersion
-            else {
-                return nil
-            }
-
-            return UpdateAvailability(
-                version: availableVersion,
-                releaseURL: release.htmlURL,
-                publishedAt: release.publishedAt
-            )
-        } catch {
-            // Update checks are opportunistic. Offline and malformed responses stay silent.
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let release = try decoder.decode(GitHubRelease.self, from: response.data)
+        guard !release.draft,
+              !release.prerelease,
+              release.htmlURL.scheme == "https",
+              release.htmlURL.host?.lowercased() == "github.com",
+              let availableVersion = SemanticVersion(release.tagName),
+              availableVersion > installedVersion
+        else {
             return nil
         }
+
+        return UpdateAvailability(
+            version: availableVersion,
+            releaseURL: release.htmlURL,
+            publishedAt: release.publishedAt
+        )
     }
 }

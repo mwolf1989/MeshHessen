@@ -24,11 +24,21 @@ actor WaypointPersistenceService {
     func loadAll(excludingExpired: Bool = true, now: Date = Date()) throws -> [UInt32: MeshWaypoint] {
         guard fileManager.fileExists(atPath: fileURL.path) else { return [:] }
         let data = try Data(contentsOf: fileURL)
-        let waypoints = try JSONDecoder().decode([MeshWaypoint].self, from: data)
+        let waypoints: [MeshWaypoint]
+        do {
+            waypoints = try JSONDecoder().decode([MeshWaypoint].self, from: data)
+        } catch {
+            // Keep the unreadable file for a manual rescue; otherwise nothing could be saved again.
+            let backupURL = fileURL.appendingPathExtension("corrupt")
+            try? fileManager.removeItem(at: backupURL)
+            try fileManager.moveItem(at: fileURL, to: backupURL)
+            AppLogger.shared.log("[Waypoint] Unreadable waypoint file moved to \(backupURL.lastPathComponent): \(error)")
+            return [:]
+        }
         let filtered = excludingExpired
             ? waypoints.filter { $0.expiration.map { $0 > now } ?? true }
             : waypoints
-        return Dictionary(uniqueKeysWithValues: filtered.map { ($0.id, $0) })
+        return Dictionary(filtered.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
     }
 
     func replace(with waypoints: [UInt32: MeshWaypoint]) throws {
@@ -42,7 +52,7 @@ actor WaypointPersistenceService {
     }
 
     func upsert(_ waypoint: MeshWaypoint) throws {
-        var waypoints = try loadAll(excludingExpired: false)
+        var waypoints = try loadAll()
         waypoints[waypoint.id] = waypoint
         try replace(with: waypoints)
     }

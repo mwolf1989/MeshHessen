@@ -168,6 +168,8 @@ private struct NodeAdministrationView: View {
                 }
                 .padding()
             }
+            // What is being written must not change until it is verified.
+            .disabled(isSaving)
         }
         .onChange(of: selection) { _, newValue in
             prepareEditor()
@@ -777,9 +779,10 @@ private struct NodeAdministrationView: View {
         isSaving = true
         statusMessage = String(localized: "Writing, reconnecting and verifying…")
         defer { isSaving = false }
+        let written = draft
         do {
-            let diff = try await coordinator.saveCompleteConfiguration(draft, replacing: original, to: target)
-            self.original = draft
+            let diff = try await coordinator.saveCompleteConfiguration(written, replacing: original, to: target)
+            self.original = written
             pendingDiff = nil
             var status = String(localized: "Saved and verified: \(diff.labels.joined(separator: ", "))")
             if target.isRemote,

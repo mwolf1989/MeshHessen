@@ -193,7 +193,9 @@ function initMap(styleUrl, lon, lat, zoom, attribution, lang) {
 
   // Right-click anywhere on the map -> context menu in the host app
   map.on('contextmenu', function (e) {
-    post('mapcontext', { lon: e.lngLat.lng, lat: e.lngLat.lat, x: e.point.x, y: e.point.y });
+    // Right of the date line the map continues with longitudes above 180.
+    const position = e.lngLat.wrap();
+    post('mapcontext', { lon: position.lng, lat: position.lat, x: e.point.x, y: e.point.y });
   });
 }
 
@@ -241,11 +243,16 @@ function makePinMarker(cls, color, label, lon, lat, onClick, onContext) {
   return new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([lon, lat]).addTo(map);
 }
 
+// MapLibre throws for a latitude outside ±90, which would stop the whole update.
+function validPos(o) {
+  return Number.isFinite(o.lon) && Number.isFinite(o.lat) && Math.abs(o.lat) <= 90 && Math.abs(o.lon) <= 180;
+}
+
 function setNodes(nodes) {
   if (!map) return;
   nodeMarkers.forEach(function (m) { m.remove(); });
   nodeMarkers.clear();
-  (nodes || []).forEach(function (n) {
+  (nodes || []).filter(validPos).forEach(function (n) {
     const m = makePinMarker('node-pin', n.color || '#e53935', n.label || '', n.lon, n.lat,
       function () { post('nodeclick', { id: n.id }); },
       function (ev) { post('nodecontext', { id: n.id, x: ev.clientX, y: ev.clientY }); });
@@ -260,7 +267,7 @@ function setWaypoints(wps) {
   if (!map) return;
   waypointMarkers.forEach(function (m) { m.remove(); });
   waypointMarkers.clear();
-  (wps || []).forEach(function (w) {
+  (wps || []).filter(validPos).forEach(function (w) {
     const m = makePinMarker('wp-pin', null, w.label || '', w.lon, w.lat,
       null,
       function (ev) { post('waypointcontext', { id: w.id, x: ev.clientX, y: ev.clientY }); });
@@ -292,7 +299,7 @@ function makeEnvBoxEl(it) {
 }
 
 function addEnvBoxMarker(it) {
-  if (!map || envBoxMarkers.has(it.id)) return;
+  if (!map || envBoxMarkers.has(it.id) || !validPos(it)) return;
   // anchor 'top' + small offset puts the box just below the node pin.
   const m = new maplibregl.Marker({ element: makeEnvBoxEl(it), anchor: 'top', offset: [0, 10] })
     .setLngLat([it.lon, it.lat]).addTo(map);
@@ -809,7 +816,7 @@ function applyTerrain() {
 }
 
 function setCenter(lon, lat, zoom) {
-  if (!map) return;
+  if (!map || !validPos({ lon: lon, lat: lat })) return;
   if (typeof zoom === 'number') map.jumpTo({ center: [lon, lat], zoom: zoom });
   else map.jumpTo({ center: [lon, lat] });
 }
@@ -817,6 +824,7 @@ function setCenter(lon, lat, zoom) {
 function setMyPosition(lon, lat, label) {
   if (!map) return;
   if (myPosMarker) { myPosMarker.remove(); myPosMarker = null; }
+  if (!validPos({ lon: lon, lat: lat })) return;
   const el = document.createElement('div');
   el.className = 'my-pos';
   if (label) {

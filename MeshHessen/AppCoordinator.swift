@@ -60,6 +60,11 @@ final class AppCoordinator {
     /// Bumped on every connect attempt and unexpected disconnect, so work that awaited
     /// across a link change (e.g. the link-stale teardown) can tell it is outdated.
     private var connectionSession: UInt64 = 0
+    /// The session whose transport was fully connected. A failed attempt is reported by
+    /// `connect` throwing, so its "disconnected" callback must not start a reconnect as well.
+    private var establishedSession: UInt64?
+    /// Counts `connect` and `disconnect` calls, so that an outdated `connect` can stop.
+    private var connectRequest: UInt64 = 0
 
     /// New numbers of renumbered device favourites; `set_favorite` is sent once the link
     /// is ready (a device write triggered by a passive packet must not run mid-handshake).
@@ -160,6 +165,18 @@ final class AppCoordinator {
         protocol_.onNodeRenumbered = { [weak self] event in
             self?.handleNodeRenumbered(event)
         }
+        protocol_.onWaypointReceived = { waypoint in
+            Self.updateStoredWaypoints { try await $0.upsert(waypoint) }
+        }
+        protocol_.onWaypointRemoved = { id in
+            Self.updateStoredWaypoints { try await $0.delete(id: id) }
+        }
+        protocol_.onChannelsChanged = { [weak self] in
+            Task { @MainActor in
+                guard let self, let configuration = self.latestMqttConfiguration else { return }
+                await self.applyMqttConfiguration(configuration)
+            }
+        }
         protocol_.onRetiredFavorite = { [weak self] nodeId in
             self?.queueFavorite(nodeId)
         }
@@ -202,6 +219,18 @@ final class AppCoordinator {
     }
 
     // MARK: - Virtual Node / MQTT Proxy
+
+    private static func updateStoredWaypoints(
+        _ change: @escaping @Sendable (WaypointPersistenceService) async throws -> Void
+    ) {
+        Task {
+            do {
+                try await change(.shared)
+            } catch {
+                AppLogger.shared.log("[Waypoint] Saving failed: \(error.localizedDescription)")
+            }
+        }
+    }
 
     private func configureAuxiliaryServiceHandlers() async {
         await virtualNodeService.setPhysicalFrameHandler { [weak self] frame in
@@ -264,11 +293,14 @@ final class AppCoordinator {
             await mqttProxyService.stop()
             return
         }
+        // The topics depend on the channels; the handshake applies this again when it is done.
+        guard let downlinkChannels = protocol_.mqttDownlinkChannelNames else { return }
 
         do {
             try await mqttProxyService.start(
                 mqttConfig: configuration,
-                myNodeID: protocol_.currentNodeId
+                myNodeID: protocol_.currentNodeId,
+                downlinkChannels: downlinkChannels
             )
         } catch {
             AppLogger.shared.log("[MQTT Proxy] \(error.localizedDescription)")
@@ -313,11 +345,15 @@ final class AppCoordinator {
     /// - Parameter statusMessage: shown in the toolbar while the transport connects
     ///   (e.g. "Connecting automatically to …").
     func connect(type: ConnectionType, parameters: ConnectionParameters, statusMessage: String? = nil) async {
+        connectRequest &+= 1
+        let request = connectRequest
         // Cancel any pending reconnect before starting a fresh connection
         cancelReconnect()
         clearExpectedSettingsWriteDisconnect()
         cancelProtocolInitialization()
         await teardownActiveConnection()
+        // The user cancelled or chose another device during the teardown.
+        guard connectRequest == request else { return }
 
         userRequestedDisconnect = false
         reconnectAttempt = 0
@@ -445,6 +481,8 @@ final class AppCoordinator {
 
     func disconnect() async {
         AppLogger.shared.log("[Coordinator] User requested disconnect", debug: true)
+        connectRequest &+= 1
+        connectionSession &+= 1
         dropLinkEvidence()
         userRequestedDisconnect = true
         cancelReconnect()
@@ -1346,6 +1384,7 @@ final class AppCoordinator {
         statusMessage: String? = nil
     ) async {
         connectionSession &+= 1
+        let session = connectionSession
         if !isReconnect {
             appState.connectionState = .connecting
         }
@@ -1376,11 +1415,12 @@ final class AppCoordinator {
         }
         service.onConnectionStateChanged = { [weak self] connected in
             Task { @MainActor in
-                guard let self, self.activeConnection.map({ ObjectIdentifier($0) }) == serviceID else { return }
+                guard let self, self.connectionSession == session,
+                      self.activeConnection.map({ ObjectIdentifier($0) }) == serviceID else { return }
                 if connected {
                     self.appState.connectionState = .connected
                     self.reconnectAttempt = 0
-                } else {
+                } else if self.establishedSession == session {
                     // Connection dropped — trigger reconnect if appropriate
                     self.handleUnexpectedDisconnect()
                 }
@@ -1393,6 +1433,13 @@ final class AppCoordinator {
 
         do {
             try await service.connect(parameters: parameters)
+            guard connectionSession == session else {
+                // Cancelled or replaced meanwhile. The shared BLE service may already be in use again.
+                if activeConnection !== service, service !== bleService { service.disconnect() }
+                return
+            }
+            guard service.isConnected else { throw ConnectionError.notConnected }
+            establishedSession = session
             appState.connectionState = .connected
             appState.protocolReady = false
             appState.protocolStatusMessage = String(localized: "Initializing mesh…")
@@ -1409,8 +1456,8 @@ final class AppCoordinator {
 
                 let ready = await self.protocol_.initialize(expectingNode: expectedNode)
 
-                guard let active = self.activeConnection,
-                      ObjectIdentifier(active) == serviceID,
+                // The Bluetooth service object is reused, so the session decides.
+                guard self.connectionSession == session,
                       self.appState.connectionState.isConnected
                 else { return }
 
@@ -1429,8 +1476,7 @@ final class AppCoordinator {
 
                 self.loadMessageHistory()
                 await self.reloadLinkEvidence()
-                guard let current = self.activeConnection,
-                      ObjectIdentifier(current) == serviceID,
+                guard self.connectionSession == session,
                       self.appState.connectionState.isConnected
                 else { return }
                 self.telemetryPolling.start { [weak self] type, nodeId in
@@ -1441,9 +1487,14 @@ final class AppCoordinator {
                 if SettingsService.shared.autoTimeSyncOnConnect {
                     _ = await self.protocol_.synchronizeDeviceTime()
                 }
+                guard self.connectionSession == session else { return }
                 self.protocolInitializationTask = nil
             }
         } catch {
+            // A cancelled or replaced attempt must not touch the newer connection.
+            guard connectionSession == session else { return }
+            // Also ends an attempt the system would keep alive (Bluetooth).
+            service.disconnect()
             activeConnection = nil
             protocol_.connectionService = nil
             cancelProtocolInitialization()
@@ -1595,6 +1646,7 @@ final class AppCoordinator {
     /// Called when the connection service reports an unexpected disconnect.
     private func handleUnexpectedDisconnect() {
         connectionSession &+= 1
+        cancelProtocolInitialization()
         dropLinkEvidence()
         telemetryPolling.stop()
         guard !userRequestedDisconnect else {
@@ -1859,6 +1911,7 @@ final class AppCoordinator {
 
     /// Tears down the active connection without triggering reconnect.
     private func teardownActiveConnection() async {
+        connectionSession &+= 1
         dropLinkEvidence()
         let wasAutoReconnect = userRequestedDisconnect
         userRequestedDisconnect = true  // Suppress reconnect during teardown

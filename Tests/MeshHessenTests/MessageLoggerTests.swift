@@ -51,15 +51,34 @@ struct MessageLoggerTests {
         #expect(logger.loadDirectMessages(partnerNodeId: partnerNodeId, partnerName: "New Name").isEmpty)
     }
 
-    private func message(channelIndex: Int, channelName: String) -> MessageItem {
+    private func message(channelIndex: Int, channelName: String, text: String = "Hello") -> MessageItem {
         MessageItem(
             time: "12:00:00",
             from: "Tester",
             fromId: 1,
             toId: 0xFFFFFFFF,
-            message: "Hello",
+            message: text,
             channelIndex: channelIndex,
             channelName: channelName
         )
+    }
+
+    @Test("A message with several lines is read back as one message")
+    func multiLineMessages() throws {
+        let (logger, directory) = try makeLogger()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let text = "First line\nSecond: line\r\npath C:\\new"
+
+        logger.logChannelMessage(message(channelIndex: 1, channelName: "Test", text: text))
+        logger.logChannelMessage(message(channelIndex: 1, channelName: "Test"))
+        _ = logger.deleteChannelMessages(channelIndex: 99) // waits for the pending writes
+
+        let loaded = logger.loadChannelMessages(channelIndex: 1, channelName: "Test")
+        #expect(loaded.map(\.message) == ["First line\nSecond: line\npath C:\\new", "Hello"])
+    }
+
+    @Test("Backslashes of older logs stay as they are")
+    func olderBackslashes() {
+        #expect(MessageLogger.unescapeLineBreaks("a\\b c\\") == "a\\b c\\")
     }
 }

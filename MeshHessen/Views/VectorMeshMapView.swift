@@ -115,6 +115,7 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
         /// Revisions of the triangulation layers last sent to JS; nil = resend.
         private var lastTriangulationKey: [Int]?
         private var fittedTriangulationRevision: Int?
+        private var recentWebProcessCrashes: [Date] = []
 
         init(_ parent: VectorMeshMapViewRepresentable) {
             self.parent = parent
@@ -173,6 +174,26 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
                 guard !Task.isCancelled, let self, !self.mapReady else { return }
                 self.failRenderer(String(localized: "The vector map could not be initialized."))
             }
+        }
+
+        /// WebKit runs the map in its own process. When macOS ends it (memory pressure, a
+        /// crash), the view stays blank until the page is loaded again.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            navigationReady = false
+            mapReady = false
+            loadedStyleURL = nil
+            lastFocusNodeId = nil
+            snapshotTask?.cancel()
+            readyTimeoutTask?.cancel()
+
+            let now = Date()
+            recentWebProcessCrashes = recentWebProcessCrashes.filter { now.timeIntervalSince($0) < 60 } + [now]
+            guard recentWebProcessCrashes.count < 4, let htmlURL = VectorMapAssets.mapHTMLURL else {
+                failRenderer(String(localized: "The vector map could not be initialized."))
+                return
+            }
+            AppLogger.shared.log("[VectorMap] Web process ended, reloading the map")
+            webView.loadFileURL(htmlURL, allowingReadAccessTo: htmlURL.deletingLastPathComponent())
         }
 
         func webView(

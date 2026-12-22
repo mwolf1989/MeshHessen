@@ -40,7 +40,7 @@ struct MQTT311CodecTests {
 
     @Test("SUBSCRIBE uses the required fixed-header flags and QoS zero")
     func subscribePacket() throws {
-        let packet = try MQTT311Codec.subscribe(topicFilter: "msh/#", packetID: 7)
+        let packet = try MQTT311Codec.subscribe(topicFilters: ["msh/#"], packetID: 7)
         #expect(
             Array(packet) == [
                 0x82, 0x0A,
@@ -49,6 +49,15 @@ struct MQTT311CodecTests {
                 0x00,
             ]
         )
+    }
+
+    @Test("SUBSCRIBE carries several filters and refuses an empty list")
+    func subscribeSeveralTopics() throws {
+        let packet = try MQTT311Codec.subscribe(topicFilters: ["a", "b"], packetID: 1)
+        #expect(Array(packet) == [0x82, 0x0A, 0x00, 0x01, 0x00, 0x01, 0x61, 0x00, 0x00, 0x01, 0x62, 0x00])
+        #expect(throws: MQTT311Codec.CodecError.malformedPacket) {
+            try MQTT311Codec.subscribe(topicFilters: [], packetID: 1)
+        }
     }
 
     @Test("Fragmented retained PUBLISH packets preserve binary payloads")
@@ -143,12 +152,20 @@ struct MQTTBrokerEndpointTests {
         let proxy = try MqttProxyService.Configuration(
             mqttConfig: config,
             myNodeID: 0x1A2B3C4D,
-            appVersion: "1.2.3"
+            appVersion: "1.2.3",
+            downlinkChannels: ["LongFast", "a+b"]
         )
 
-        #expect(proxy.subscriptionTopic == "mesh/hessen/#")
+        #expect(proxy.subscriptionTopics == ["mesh/hessen/2/e/LongFast/+", "mesh/hessen/2/e/PKI/+"])
         #expect(proxy.clientID == "meshhessenclient-1.2.3-!1a2b3c4d")
         #expect(proxy.host == "broker.example")
         #expect(proxy.port == 1884)
+
+        let uplinkOnly = try MqttProxyService.Configuration(
+            mqttConfig: config,
+            myNodeID: 0x1A2B3C4D,
+            appVersion: "1.2.3"
+        )
+        #expect(uplinkOnly.subscriptionTopics.isEmpty)
     }
 }

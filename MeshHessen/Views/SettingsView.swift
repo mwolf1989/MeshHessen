@@ -184,6 +184,9 @@ private struct GeneralSettingsPane: View {
         case .current:
             Text("No newer stable release found")
                 .foregroundStyle(.secondary)
+        case .failed:
+            Text("Update check failed. Check your internet connection.")
+                .foregroundStyle(.red)
         case .available(let update):
             Button("Version \(update.version.description) available") {
                 NSWorkspace.shared.open(update.releaseURL)
@@ -219,10 +222,15 @@ private struct GeneralSettingsPane: View {
     private func checkForUpdates() {
         updateStatus = .checking
         Task {
-            if let update = await UpdateChecker.shared.checkForUpdate() {
-                updateStatus = .available(update)
-            } else {
-                updateStatus = .current
+            do {
+                if let update = try await UpdateChecker.shared.latestUpdate() {
+                    updateStatus = .available(update)
+                } else {
+                    updateStatus = .current
+                }
+            } catch {
+                AppLogger.shared.log("[Update] Check failed: \(error.localizedDescription)")
+                updateStatus = .failed
             }
         }
     }
@@ -231,6 +239,7 @@ private struct GeneralSettingsPane: View {
         case idle
         case checking
         case current
+        case failed
         case available(UpdateAvailability)
 
         var isChecking: Bool {
@@ -382,15 +391,6 @@ private struct MapSettingsPane: View {
                 Text("Disabled layers do not issue network requests.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            }
-
-            Section("Native Apple Map Fallback") {
-                Picker("Fallback style", selection: $settings.mapSource) {
-                    Text("Standard").tag("standard")
-                    Text("Satellite").tag("satellite")
-                    Text("Hybrid").tag("hybrid")
-                    Text("Topographic").tag("topography")
-                }
             }
         }
         .formStyle(.grouped)
@@ -545,6 +545,12 @@ private struct DataSettingsPane: View {
         .formStyle(.grouped)
         .padding()
         .onChange(of: settings.ownPositionFromNode) {
+            appState.recalculateAllDistances()
+        }
+        .onChange(of: settings.myLatitude) {
+            appState.recalculateAllDistances()
+        }
+        .onChange(of: settings.myLongitude) {
             appState.recalculateAllDistances()
         }
         .alert(

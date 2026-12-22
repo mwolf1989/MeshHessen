@@ -149,4 +149,15 @@ struct MeshExportTests {
         #expect(lines[1].contains("8.5000000"))
         #expect(lines[1].contains("200"))
     }
+
+    // MARK: - Formulas
+
+    @Test("Text from the mesh cannot start a spreadsheet formula")
+    func formulas() {
+        #expect(MeshExport.escapeCsv("=1+1") == "'=1+1")
+        #expect(MeshExport.escapeCsv("@SUM(A1,A2)") == "\"'@SUM(A1,A2)\"")
+        #expect(MeshExport.escapeCsv("\r=1") == "\"'\r=1\"")
+        #expect(MeshExport.escapeCsv("Node = 1") == "Node = 1")
+        #expect(MeshExport.escapeCsv("a\r\nb") == "\"a\r\nb\"")
+    }
 }

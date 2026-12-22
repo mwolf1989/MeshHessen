@@ -356,6 +356,51 @@ struct VirtualNodeReplayCacheTests {
     }
 }
 
+@Suite("Virtual Node redaction")
+struct VirtualNodeRedactionTests {
+    private func redacted(_ fromRadio: Meshtastic_FromRadio) throws -> Meshtastic_FromRadio? {
+        let frame = try MeshtasticStreamFrameCodec.frame(fromRadio.serializedData())
+        guard let result = VirtualNodeReplayCache.redactedFrame(frame) else { return nil }
+        return try Meshtastic_FromRadio(serializedBytes: MeshtasticStreamFrameCodec.payload(from: result))
+    }
+
+    @Test("Private key and passwords are removed, everything else stays")
+    func secrets() throws {
+        var security = Meshtastic_FromRadio()
+        security.config.security.privateKey = Data(repeating: 1, count: 32)
+        security.config.security.publicKey = Data(repeating: 2, count: 32)
+        let redactedSecurity = try #require(try redacted(security))
+        #expect(redactedSecurity.config.security.privateKey.isEmpty)
+        #expect(redactedSecurity.config.security.publicKey.count == 32)
+
+        var network = Meshtastic_FromRadio()
+        network.config.network.wifiSsid = "Mesh"
+        network.config.network.wifiPsk = "secret"
+        let redactedNetwork = try #require(try redacted(network))
+        #expect(redactedNetwork.config.network.wifiPsk.isEmpty)
+        #expect(redactedNetwork.config.network.wifiSsid == "Mesh")
+
+        var mqtt = Meshtastic_FromRadio()
+        mqtt.moduleConfig.mqtt.username = "user"
+        mqtt.moduleConfig.mqtt.password = "secret"
+        let redactedMqtt = try #require(try redacted(mqtt))
+        #expect(redactedMqtt.moduleConfig.mqtt.password.isEmpty)
+        #expect(redactedMqtt.moduleConfig.mqtt.username == "user")
+    }
+
+    @Test("Admin packets are held back, messages pass unchanged")
+    func packets() throws {
+        var admin = Meshtastic_FromRadio()
+        admin.packet.decoded.portnum = .adminApp
+        #expect(try redacted(admin) == nil)
+
+        var text = Meshtastic_FromRadio()
+        text.packet.decoded.portnum = .textMessageApp
+        text.packet.decoded.payload = Data("Hello".utf8)
+        #expect(try redacted(text) == text)
+    }
+}
+
 @Suite("Drop-oldest forwarding queue")
 struct BoundedDropOldestQueueTests {
     @Test("The newest one hundred frames are retained")

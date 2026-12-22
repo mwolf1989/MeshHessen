@@ -25,6 +25,8 @@ enum Esp32WifiOtaUpdater {
         var sendOtaRequest: @MainActor (Data) async -> Bool
         /// Installs (or with nil removes) the receiver of every ClientNotification text.
         var setNotificationHandler: @MainActor (((String) -> Void)?) -> Void
+        /// The device accepted the request or may be rebooting into its loader.
+        var markRebootRequested: @MainActor () -> Void = {}
         /// Disconnects from the device without auto-reconnect.
         var releaseMeshLink: @MainActor () async -> Void
         var discoverLoader: (Duration) async -> String?
@@ -77,10 +79,16 @@ enum Esp32WifiOtaUpdater {
         defer { dependencies.setNotificationHandler(nil) }
         guard await dependencies.sendOtaRequest(sha256) else { throw WifiOtaError.otaRequestNotSent }
 
-        let deadline = ContinuousClock.now.advanced(by: dependencies.answerTimeout)
-        while answer.value == nil, ContinuousClock.now < deadline {
-            try Task.checkCancellation()
-            try await dependencies.sleep(.milliseconds(100))
+        do {
+            let deadline = ContinuousClock.now.advanced(by: dependencies.answerTimeout)
+            while answer.value == nil, ContinuousClock.now < deadline {
+                try Task.checkCancellation()
+                try await dependencies.sleep(.milliseconds(100))
+            }
+        } catch {
+            // Cancelled while the answer was pending: the device may already be rebooting.
+            dependencies.markRebootRequested()
+            throw error
         }
         switch answer.value {
         case .refused(let message):
@@ -91,6 +99,7 @@ enum Esp32WifiOtaUpdater {
         case nil:
             log(String(localized: "No confirmation from the firmware — continuing (older firmware is silent)."))
         }
+        dependencies.markRebootRequested()
 
         // 4: release the mesh link.
         progress(.disconnecting)

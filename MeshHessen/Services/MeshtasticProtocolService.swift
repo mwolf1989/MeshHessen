@@ -127,6 +127,13 @@ final class MeshtasticProtocolService {
     /// the given new number.
     var onRetiredFavorite: ((UInt32) -> Void)?
 
+    /// A waypoint arrived from the mesh; the coordinator stores it, also without an open map.
+    var onWaypointReceived: ((MeshWaypoint) -> Void)?
+    /// The sender deleted a waypoint (or it arrived already expired).
+    var onWaypointRemoved: ((UInt32) -> Void)?
+    /// The device's channel list changed outside the handshake.
+    var onChannelsChanged: (() -> Void)?
+
     /// Waypoints and direct contacts are observable protocol state so map views can
     /// consume them without performing I/O themselves.
     private(set) var waypoints: [UInt32: MeshWaypoint] = [:]
@@ -156,6 +163,8 @@ final class MeshtasticProtocolService {
 
     private var myNodeId: UInt32 = 0
     private var isInitializing = false
+    /// Numbers the handshakes, so that an old one can tell it was replaced.
+    @ObservationIgnored private var initializationID: UInt64 = 0
     /// Funk-Echo requests heard during the handshake, journaled when it ends.
     private var pendingRequestEchoes = RequestEchoBacklog()
     private var isDisconnecting = false
@@ -360,6 +369,8 @@ final class MeshtasticProtocolService {
     /// treats 69420 as an ordinary nonce and sends everything, which is harmless.
     func initialize(expectingNode expectedNode: UInt32? = nil) async -> Bool {
         guard let conn = connectionService else { return false }
+        initializationID &+= 1
+        let initialization = initializationID
 
         AppLogger.shared.log("[Protocol] Initializing connection type: \(conn.type.rawValue)", debug: true)
         if let expectedNode {
@@ -396,6 +407,7 @@ final class MeshtasticProtocolService {
 
         // 1. Small settle delay
         try? await Task.sleep(for: .seconds(1))
+        guard isCurrentInitialization(initialization) else { return abandonInitialization(initialization) }
 
         // 2. Wakeup sequence for Serial/TCP (64 × 0xC3)
         if conn.type != .bluetooth {
@@ -403,6 +415,7 @@ final class MeshtasticProtocolService {
             try? await conn.write(wakeup)
             AppLogger.shared.log("[Protocol] Wakeup sent", debug: SettingsService.shared.debugSerial)
             try? await Task.sleep(for: .milliseconds(500))
+            guard isCurrentInitialization(initialization) else { return abandonInitialization(initialization) }
         }
 
         // 3. Send WantConfigId
@@ -411,6 +424,7 @@ final class MeshtasticProtocolService {
 
         // 4./5. Wait for configComplete (received, inferred or forced)
         await waitForConfigComplete()
+        guard isCurrentInitialization(initialization) else { return abandonInitialization(initialization) }
 
         // Config-only reconnect: the node must still be the one whose list we kept. A different
         // node on the same port/address (device swapped) gets the full download instead.
@@ -429,6 +443,9 @@ final class MeshtasticProtocolService {
                 lastValidPacketTime = .distantPast  // a stale timestamp would infer "complete" at once
                 await sendWantConfig()
                 await waitForConfigComplete()
+                guard isCurrentInitialization(initialization) else {
+                    return abandonInitialization(initialization)
+                }
             }
         }
         let gotBasicInfo = myNodeId != 0
@@ -442,6 +459,9 @@ final class MeshtasticProtocolService {
             var stableIterations = 0
             for _ in 0..<60 {
                 try? await Task.sleep(for: .milliseconds(500))
+                guard isCurrentInitialization(initialization) else {
+                    return abandonInitialization(initialization)
+                }
                 let currentNodeCount = appState?.nodes.count ?? 0
                 if currentNodeCount == lastNodeCount {
                     stableIterations += 1
@@ -462,12 +482,14 @@ final class MeshtasticProtocolService {
             await requestDeviceMetadata()
             try? await Task.sleep(for: .milliseconds(200))
             await requestSecurityConfig()
+            guard isCurrentInitialization(initialization) else { return abandonInitialization(initialization) }
         }
 
         // 8. Request channels if we have node identity
         if gotBasicInfo {
             appState?.protocolStatusMessage = String(localized: "Loading channels…")
             await requestAllChannels()
+            guard isCurrentInitialization(initialization) else { return abandonInitialization(initialization) }
             finishChannelSnapshot()
             appState?.protocolStatusMessage = String(localized: "Finalizing sync…")
         } else {
@@ -496,6 +518,21 @@ final class MeshtasticProtocolService {
         return gotBasicInfo
     }
 
+    /// False once the connection was given up or a newer handshake started.
+    private func isCurrentInitialization(_ id: UInt64) -> Bool {
+        !Task.isCancelled && id == initializationID
+    }
+
+    /// Ends a handshake that is no longer wanted without touching a newer one.
+    private func abandonInitialization(_ id: UInt64) -> Bool {
+        if id == initializationID {
+            isInitializing = false
+            cancelChannelSnapshot()
+        }
+        AppLogger.shared.log("[Protocol] Initialization abandoned", debug: true)
+        return false
+    }
+
     /// Waits up to 15 s for `configComplete`. Infers it after 2 s without data once `my_info`
     /// is known (some firmware sends no `configCompleteID` over TCP) and forces it at the end
     /// when `my_info` arrived — like the Windows client, `configCompleteID` is optional.
@@ -512,6 +549,8 @@ final class MeshtasticProtocolService {
                 AppLogger.shared.log("[Protocol] ConfigComplete inferred (idle timeout after valid data)", debug: true)
             }
         }
+        // The next connection's handshake uses the same state.
+        guard !Task.isCancelled else { return }
         AppLogger.shared.log("[Protocol] configComplete=\(configComplete), myNodeId=\(String(format: "!%08x", myNodeId))", debug: true)
 
         if !configComplete && myNodeId != 0 {
@@ -1959,6 +1998,10 @@ final class MeshtasticProtocolService {
         let lat = Double(pos.latitudeI) / 1e7
         let lon = Double(pos.longitudeI) / 1e7
         let alt = Int(pos.altitude)
+        guard GeoMath.isValidCoordinate(latitude: lat, longitude: lon) else {
+            AppLogger.shared.log("[Protocol] Ignored invalid position from \(String(format: "!%08x", packet.from))")
+            return
+        }
 
         if let node = appState?.node(forId: packet.from) {
             node.latitude = lat
@@ -2150,7 +2193,11 @@ final class MeshtasticProtocolService {
 
         // Apply GPS if present
         let position = info.position
-        if position.latitudeI != 0 || position.longitudeI != 0 {
+        if position.latitudeI != 0 || position.longitudeI != 0,
+           GeoMath.isValidCoordinate(
+               latitude: Double(position.latitudeI) / 1e7,
+               longitude: Double(position.longitudeI) / 1e7
+           ) {
             node.latitude = Double(position.latitudeI) / 1e7
             node.longitude = Double(position.longitudeI) / 1e7
             node.altitude = Int(position.altitude)
@@ -2233,6 +2280,7 @@ final class MeshtasticProtocolService {
                 "[Protocol] Channel \(channel.index) disabled",
                 debug: SettingsService.shared.debugDevice
             )
+            if !isInitializing { onChannelsChanged?() }
             return
         }
         let info = Self.channelInfo(from: channel)
@@ -2243,11 +2291,29 @@ final class MeshtasticProtocolService {
         }
         appState?.channels.sort { $0.id < $1.id }
         coreDataStore?.upsertChannel(info)
+        if !isInitializing { onChannelsChanged?() }
 
         AppLogger.shared.log(
             "[Protocol] Channel \(channel.index): \(info.name) [\(info.role)]",
             debug: SettingsService.shared.debugDevice
         )
+    }
+
+    /// On-air names of the own channels with MQTT downlink, or nil while the handshake is
+    /// still loading the channels.
+    var mqttDownlinkChannelNames: [String]? {
+        guard !isInitializing else { return nil }
+        let lora = receivedConfigs[.lora]?.lora
+        return rawChannels.values
+            .filter { $0.role != .disabled && $0.settings.downlinkEnabled }
+            .sorted { $0.index < $1.index }
+            .map {
+                ChannelCrypto.effectiveName(
+                    settingsName: $0.settings.name,
+                    usePreset: lora?.usePreset ?? true,
+                    modemPreset: lora?.modemPreset
+                )
+            }
     }
 
     nonisolated static func channelInfo(from channel: Meshtastic_Channel) -> ChannelInfo {
@@ -2291,6 +2357,7 @@ final class MeshtasticProtocolService {
             "[Protocol] Published authoritative channel snapshot with \(activeChannels.count) active slots",
             debug: true
         )
+        if !isInitializing { onChannelsChanged?() }
     }
 
     private func beginChannelSnapshot(for targetNodeID: UInt32, requestedIndices: Set<Int> = Set(0..<8)) {
@@ -2772,11 +2839,18 @@ final class MeshtasticProtocolService {
 
         if waypoint.isExpired {
             waypoints.removeValue(forKey: waypoint.id)
+            onWaypointRemoved?(waypoint.id)
             AppLogger.shared.log("[Waypoint] Removed expired waypoint \(waypoint.id)", debug: SettingsService.shared.debugDevice)
             return
         }
 
+        guard GeoMath.isValidCoordinate(latitude: waypoint.latitude, longitude: waypoint.longitude) else {
+            AppLogger.shared.log("[Waypoint] Ignored waypoint \(waypoint.id) from \(from): invalid position")
+            return
+        }
+
         waypoints[waypoint.id] = waypoint
+        onWaypointReceived?(waypoint)
 
         AppLogger.shared.log(
             "[Waypoint] From \(from): \"\(waypoint.displayName)\" id=\(waypoint.id) at (\(String(format: "%.5f", waypoint.latitude)), \(String(format: "%.5f", waypoint.longitude)))",
@@ -2812,7 +2886,10 @@ final class MeshtasticProtocolService {
         toNodeId: UInt32 = 0xFFFFFFFF,
         channelIndex: Int = 0
     ) async -> Bool {
-        guard myNodeId != 0 else { return false }
+        guard myNodeId != 0,
+              GeoMath.isValidCoordinate(latitude: waypoint.latitude, longitude: waypoint.longitude) else {
+            return false
+        }
 
         var protobuf = Meshtastic_Waypoint()
         protobuf.id = waypoint.id
@@ -2868,6 +2945,12 @@ final class MeshtasticProtocolService {
         let sent = await sendWaypoint(deletion, toNodeId: toNodeId, channelIndex: channelIndex)
         if sent { waypoints.removeValue(forKey: id) }
         return sent
+    }
+
+    /// Drops a waypoint the user removed from the map, so that it does not come back
+    /// with the next change. Its sender can still send it again.
+    func forgetWaypoint(id: UInt32) {
+        waypoints.removeValue(forKey: id)
     }
 
     // MARK: - Traceroute (portnum 70)
@@ -3363,6 +3446,41 @@ final class MeshtasticProtocolService {
             throw DeviceConfigError.writeFailed("Begin Edit")
         }
 
+        do {
+            try await writeChangedDeviceConfigs(snapshot, replacing: original)
+        } catch {
+            await closeEditTransaction(passkey: sessionPasskey)
+            throw error
+        }
+
+        // Commit edit settings
+        var commitEdit = Meshtastic_AdminMessage()
+        commitEdit.commitEditSettings = true
+        commitEdit.sessionPasskey = sessionPasskey
+        guard await sendAdminMessage(commitEdit) else {
+            throw DeviceConfigError.writeFailed("Commit")
+        }
+
+        AppLogger.shared.log("[Protocol] Changed device configs saved", debug: SettingsService.shared.debugDevice)
+        return true
+    }
+
+    /// Commits after a failed local save. While the edit stays open, the node keeps every
+    /// later change only in memory, and all of them are lost with the next restart. The
+    /// remote save commits after a refused section as well. Runs even when the save was cancelled.
+    private func closeEditTransaction(passkey: Data) async {
+        var commit = Meshtastic_AdminMessage()
+        commit.commitEditSettings = true
+        commit.sessionPasskey = passkey
+        let message = commit
+        let isClosed = await Task { await self.sendAdminMessage(message) }.value
+        AppLogger.shared.log("[Protocol] Save failed, open edit closed: \(isClosed)")
+    }
+
+    private func writeChangedDeviceConfigs(
+        _ snapshot: DeviceConfigSnapshot,
+        replacing original: DeviceConfigSnapshot
+    ) async throws {
         // Avoid writing unchanged categories. Besides being faster, this prevents a
         // partial load from overwriting valid device settings with default values.
         let configs: [(String, Meshtastic_Config.OneOf_PayloadVariant)] = [
@@ -3399,17 +3517,6 @@ final class MeshtasticProtocolService {
             }
             try await Task.sleep(for: .milliseconds(300))
         }
-
-        // Commit edit settings
-        var commitEdit = Meshtastic_AdminMessage()
-        commitEdit.commitEditSettings = true
-        commitEdit.sessionPasskey = sessionPasskey
-        guard await sendAdminMessage(commitEdit) else {
-            throw DeviceConfigError.writeFailed("Commit")
-        }
-
-        AppLogger.shared.log("[Protocol] Changed device configs saved", debug: SettingsService.shared.debugDevice)
-        return true
     }
 
     nonisolated static func changedDeviceConfigCategories(
@@ -3693,8 +3800,8 @@ final class MeshtasticProtocolService {
     }
 
     /// Writes the exact diff in one firmware edit transaction. Locally a failed
-    /// category aborts before commit so a partially loaded snapshot can never
-    /// reset other settings to protobuf defaults. Remote saves wait for the
+    /// category ends the save: the sections written so far are committed (see
+    /// `closeEditTransaction`), later ones are not sent. Remote saves wait for the
     /// target's answers instead (see `saveRemoteConfiguration`); `ackTimeout`
     /// overrides the remote write timeout (default `remoteWriteAckTimeout`).
     @discardableResult
@@ -3744,8 +3851,13 @@ final class MeshtasticProtocolService {
         begin.beginEditSettings = true
         try await write(begin, label: String(localized: "Begin Edit"))
 
-        for entry in writes {
-            try await write(entry.message, label: entry.label)
+        do {
+            for entry in writes {
+                try await write(entry.message, label: entry.label)
+            }
+        } catch {
+            await closeEditTransaction(passkey: key)
+            throw error
         }
 
         var commit = Meshtastic_AdminMessage()
