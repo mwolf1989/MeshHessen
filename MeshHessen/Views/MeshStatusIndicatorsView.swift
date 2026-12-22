@@ -45,7 +45,7 @@ struct MeshStatusIndicatorsView: View {
                 detail: weatherDetail
             )
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 10)
         .task {
             while !Task.isCancelled {
                 await refreshMeshHealth()

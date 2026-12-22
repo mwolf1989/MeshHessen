@@ -438,8 +438,13 @@ struct MainView: View {
                         .font(.callout.monospaced())
                         .foregroundStyle(.secondary)
                 }
-                ConnectionHeaderIndicators()
+                // Left out when empty: its spacing would widen only the trailing side.
+                if appState.connectionState.isConnected {
+                    ConnectionHeaderIndicators()
+                }
             }
+            // macOS 26 draws a capsule around the item but adds no inset for plain views.
+            .padding(.horizontal, 10)
         }
 
         statusIndicatorItems
