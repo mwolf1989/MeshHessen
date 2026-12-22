@@ -1,15 +1,21 @@
-# MeshHessen 1.3.1 – Abstürze und hängende Verbindungen behoben
+# MeshHessen 1.3.2 – Abstürze und hängende Verbindungen behoben
 
 Release date: 2026-12-22
 
 > [English version below](#english)
 
-MeshHessen 1.3.1 ist ein Bugfix-Release. Es behebt zwei Abstürze, hängende
+MeshHessen 1.3.2 ist ein Bugfix-Release. Es behebt zwei Abstürze, hängende
 Verbindungen über TCP und MQTT, überlappende Kacheln im Dashboard und viele
-kleinere Fehler.
+kleinere Fehler. Außerdem ist die Toolbar ruhiger. Die Version 1.3.1 war nur
+kurz online und ist vollständig enthalten.
 
 ## Das ändert sich
 
+- **Toolbar**: Die Statusanzeigen haben den gleichen Stil wie die Schaltflächen
+  daneben. Ein kleiner farbiger Punkt zeigt den Zustand; ohne Daten ist das
+  Symbol abgedunkelt. Punkt und Text der Verbindungsanzeige halten Abstand zum
+  Rand, und in schmalen Fenstern verschwinden zuerst die Statusanzeigen statt der
+  Schaltflächen.
 - **Virtual Node**: „Admin-Befehle von Clients blockieren“ ist jetzt an, solange
   du es nicht selbst eingestellt hast. Dann sehen verbundene Apps auch keine
   privaten Schlüssel und Passwörter. Wer den Knoten über den Virtual Node
@@ -81,11 +87,16 @@ Firmware-Updates. Bitte Probleme melden.
 
 ## English
 
-MeshHessen 1.3.1 is a bugfix release. It fixes two crashes, hanging TCP and MQTT
-connections, overlapping dashboard tiles and many smaller problems.
+MeshHessen 1.3.2 is a bugfix release. It fixes two crashes, hanging TCP and MQTT
+connections, overlapping dashboard tiles and many smaller problems. The toolbar is
+also calmer. Version 1.3.1 was online only briefly and is fully included.
 
 ## What changes
 
+- **Toolbar**: the status indicators have the same style as the buttons next to
+  them. A small coloured dot shows the state; without data the symbol is dimmed.
+  The connection status keeps a distance from the edge, and in narrow windows the
+  status indicators disappear first, not the buttons.
 - **Virtual Node**: "Block admin commands from clients" is now on unless you have set it
   yourself. Connected apps then cannot see private keys and passwords either.
   To configure the node through the Virtual Node, turn the block off in the

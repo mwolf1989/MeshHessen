@@ -14,6 +14,7 @@ struct MainView: View {
     @State private var showTDeckWizard = false
     @State private var showTileExport = false
     @State private var showStationNameEditor = false
+    @State private var showsStatusIndicators = true
     @State private var showKioskUnlock = false
     @State private var showDisconnectConfirmation = false
     @State private var showNodeStatusEditor = false
@@ -181,6 +182,11 @@ struct MainView: View {
                 .toolbar {
                     mainToolbar
                 }
+            }
+            .onGeometryChange(for: Bool.self) { proxy in
+                proxy.size.width >= Self.statusIndicatorsMinWidth
+            } action: { isWideEnough in
+                showsStatusIndicators = isWideEnough
             }
             .searchable(
                 text: Binding(
@@ -373,6 +379,24 @@ struct MainView: View {
         return appState.node(forId: myNodeID)?.status ?? ""
     }
 
+    /// Below this window width the toolbar has no room for the status indicators.
+    private static let statusIndicatorsMinWidth: CGFloat = 1100
+
+    /// The indicators only show a state, so in a narrow window they make room for the
+    /// buttons, which would otherwise move into the overflow menu. The gap keeps them apart
+    /// from the buttons, which macOS 26 would otherwise put into the same capsule.
+    @ToolbarContentBuilder
+    private var statusIndicatorItems: some ToolbarContent {
+        if showsStatusIndicators {
+            ToolbarItem(placement: .automatic) {
+                MeshStatusIndicatorsView()
+            }
+            if #available(macOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .automatic)
+            }
+        }
+    }
+
     @ToolbarContentBuilder
     private var mainToolbar: some ToolbarContent {
         // Left: Connect button
@@ -426,13 +450,16 @@ struct MainView: View {
                         .font(.callout.monospaced())
                         .foregroundStyle(.secondary)
                 }
-                ConnectionHeaderIndicators()
+                // Left out when empty: its spacing would widen only the trailing side.
+                if appState.connectionState.isConnected {
+                    ConnectionHeaderIndicators()
+                }
             }
+            // macOS 26 draws a capsule around the item but adds no inset for plain views.
+            .padding(.horizontal, 10)
         }
 
-        ToolbarItem(placement: .automatic) {
-            MeshStatusIndicatorsView()
-        }
+        statusIndicatorItems
 
         ToolbarItem(placement: .automatic) {
             Button {
@@ -499,7 +526,7 @@ struct MainView: View {
                 Button {
                     openWindow(id: "dashboard")
                 } label: {
-                    Label("Telemetry Dashboard", systemImage: "rectangle.3.group.bubble.left.fill")
+                    Label("Telemetry Dashboard", systemImage: "rectangle.3.group.bubble.left")
                 }
                 .help("Open the customizable telemetry dashboard")
             }

@@ -10,7 +10,7 @@ struct MeshStatusIndicatorsView: View {
     @State private var kioskState = KioskState.shared
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 8) {
             statusIndicator(
                 symbol: "waveform.path.ecg",
                 color: signalColor,
@@ -45,6 +45,9 @@ struct MeshStatusIndicatorsView: View {
                 detail: weatherDetail
             )
         }
+        // The first symbol is narrower than its frame, so it needs less padding.
+        .padding(.leading, 6)
+        .padding(.trailing, 10)
         .task {
             while !Task.isCancelled {
                 await refreshMeshHealth()
@@ -64,16 +67,11 @@ struct MeshStatusIndicatorsView: View {
 
     private func statusIndicator(
         symbol: String,
-        color: Color,
+        color: Color?,
         title: String,
         detail: String
     ) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: 19, height: 19)
-            .background(color, in: Circle())
-            .overlay(Circle().stroke(.black.opacity(0.25), lineWidth: 0.5))
+        StatusIndicatorIcon(symbol: symbol, statusColor: color)
             .help("\(title): \(detail)")
             .accessibilityLabel(Text(title))
             .accessibilityValue(detail)
@@ -93,8 +91,8 @@ struct MeshStatusIndicatorsView: View {
         return values.reduce(0, +) / Double(values.count)
     }
 
-    private var signalColor: Color {
-        guard let averageDirectSnr else { return .gray }
+    private var signalColor: Color? {
+        guard let averageDirectSnr else { return nil }
         if averageDirectSnr >= 0 { return .green }
         if averageDirectSnr >= -10 { return .yellow }
         return .red
@@ -105,11 +103,11 @@ struct MeshStatusIndicatorsView: View {
         return String(format: String(localized: "Average %.1f dB"), averageDirectSnr)
     }
 
-    private var neighborColor: Color {
+    private var neighborColor: Color? {
         switch recentDirectNodes.count {
         case 3...: return .green
         case 1...2: return .yellow
-        default: return .gray
+        default: return nil
         }
     }
 
@@ -122,8 +120,8 @@ struct MeshStatusIndicatorsView: View {
         return coordinator.tracerouteResults.filter { ($0.responseTime ?? .distantPast) >= cutoff }
     }
 
-    private var pathColor: Color {
-        guard !recentTraceroutes.isEmpty else { return .gray }
+    private var pathColor: Color? {
+        guard !recentTraceroutes.isEmpty else { return nil }
         let grouped = Dictionary(grouping: recentTraceroutes, by: \.targetNodeId)
         let stableTargets = grouped.values.filter { results in
             Set(results.map { $0.hops.count }).count <= 1
@@ -139,12 +137,12 @@ struct MeshStatusIndicatorsView: View {
         return String(localized: "\(recentTraceroutes.count) route(s) in 7 days")
     }
 
-    private var meshColor: Color {
+    private var meshColor: Color? {
         switch meshHealth?.state ?? .noData {
         case .good: return .green
         case .warning: return .yellow
         case .alert: return .red
-        case .noData: return .gray
+        case .noData: return nil
         }
     }
 
@@ -159,8 +157,8 @@ struct MeshStatusIndicatorsView: View {
         }
     }
 
-    private var weatherColor: Color {
-        weatherNodes.isEmpty ? .gray : .green
+    private var weatherColor: Color? {
+        weatherNodes.isEmpty ? nil : .green
     }
 
     private var weatherDetail: String {
@@ -179,5 +177,27 @@ struct MeshStatusIndicatorsView: View {
         }.value
         guard !Task.isCancelled, refreshGeneration == generation else { return }
         meshHealth = summary
+    }
+}
+
+/// Status symbol in the style of the toolbar buttons next to it. The state is a small
+/// dot below the symbol; without data there is no dot and the symbol steps back.
+struct StatusIndicatorIcon: View {
+    let symbol: String
+    let statusColor: Color?
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 13))
+            .foregroundStyle(statusColor == nil ? .tertiary : .secondary)
+            .frame(width: 20, height: 22)
+            .overlay(alignment: .bottom) {
+                if let statusColor {
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: 4, height: 4)
+                        .offset(y: 2)
+                }
+            }
     }
 }
