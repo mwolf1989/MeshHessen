@@ -45,7 +45,9 @@ struct MeshStatusIndicatorsView: View {
                 detail: weatherDetail
             )
         }
-        .padding(.horizontal, 10)
+        // The first symbol is narrower than its frame, so it needs less padding.
+        .padding(.leading, 6)
+        .padding(.trailing, 10)
         .task {
             while !Task.isCancelled {
                 await refreshMeshHealth()

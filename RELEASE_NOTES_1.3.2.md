@@ -14,6 +14,8 @@ Version stehen in den
   daneben. Ein kleiner farbiger Punkt zeigt den Zustand; ohne Daten ist das
   Symbol abgedunkelt.
 - **Verbindungsanzeige**: Punkt und Text halten jetzt Abstand zum Rand.
+- **Schmale Fenster**: Statt der Schaltflächen verschwinden zuerst die
+  Statusanzeigen.
 - Unter macOS 26 stehen Statusanzeigen und Schaltflächen getrennt.
 
 ---
@@ -29,4 +31,5 @@ are listed in the
 - **Status indicators**: they now have the same style as the buttons next to
   them. A small coloured dot shows the state; without data the symbol is dimmed.
 - **Connection status**: the dot and the text now keep a distance from the edge.
+- **Narrow windows**: the status indicators disappear first, not the buttons.
 - On macOS 26 the indicators and the buttons are separated.

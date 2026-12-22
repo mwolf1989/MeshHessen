@@ -14,6 +14,7 @@ struct MainView: View {
     @State private var showTDeckWizard = false
     @State private var showTileExport = false
     @State private var showStationNameEditor = false
+    @State private var showsStatusIndicators = true
     @State private var showKioskUnlock = false
     @State private var showDisconnectConfirmation = false
     @State private var showNodeStatusEditor = false
@@ -181,6 +182,11 @@ struct MainView: View {
                 .toolbar {
                     mainToolbar
                 }
+            }
+            .onGeometryChange(for: Bool.self) { proxy in
+                proxy.size.width >= Self.statusIndicatorsMinWidth
+            } action: { isWideEnough in
+                showsStatusIndicators = isWideEnough
             }
             .searchable(
                 text: Binding(
@@ -373,15 +379,21 @@ struct MainView: View {
         return appState.node(forId: myNodeID)?.status ?? ""
     }
 
-    /// The indicators only show a state. The gap keeps them apart from the buttons, which
-    /// macOS 26 would otherwise put into the same capsule.
+    /// Below this window width the toolbar has no room for the status indicators.
+    private static let statusIndicatorsMinWidth: CGFloat = 1100
+
+    /// The indicators only show a state, so in a narrow window they make room for the
+    /// buttons, which would otherwise move into the overflow menu. The gap keeps them apart
+    /// from the buttons, which macOS 26 would otherwise put into the same capsule.
     @ToolbarContentBuilder
     private var statusIndicatorItems: some ToolbarContent {
-        ToolbarItem(placement: .automatic) {
-            MeshStatusIndicatorsView()
-        }
-        if #available(macOS 26.0, *) {
-            ToolbarSpacer(.fixed, placement: .automatic)
+        if showsStatusIndicators {
+            ToolbarItem(placement: .automatic) {
+                MeshStatusIndicatorsView()
+            }
+            if #available(macOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .automatic)
+            }
         }
     }
 
