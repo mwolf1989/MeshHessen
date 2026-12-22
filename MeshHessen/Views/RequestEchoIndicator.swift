@@ -29,14 +29,12 @@ struct RequestEchoIndicator: View {
                     .scaleEffect(pulseScale)
                     .opacity(pulseOpacity)
 
-                Image(systemName: settings.funkEchoQuiet
-                    ? "antenna.radiowaves.left.and.right.slash"
-                    : "antenna.radiowaves.left.and.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 19, height: 19)
-                    .background(settings.funkEchoQuiet ? Color.gray : Color.teal, in: Circle())
-                    .overlay(Circle().stroke(.black.opacity(0.25), lineWidth: 0.5))
+                StatusIndicatorIcon(
+                    symbol: settings.funkEchoQuiet
+                        ? "antenna.radiowaves.left.and.right.slash"
+                        : "antenna.radiowaves.left.and.right",
+                    statusColor: settings.funkEchoQuiet ? nil : .teal
+                )
             }
             .overlay(alignment: .topTrailing) { badge }
             .frame(width: 22, height: 22)

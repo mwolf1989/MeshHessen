@@ -373,6 +373,18 @@ struct MainView: View {
         return appState.node(forId: myNodeID)?.status ?? ""
     }
 
+    /// The indicators only show a state. The gap keeps them apart from the buttons, which
+    /// macOS 26 would otherwise put into the same capsule.
+    @ToolbarContentBuilder
+    private var statusIndicatorItems: some ToolbarContent {
+        ToolbarItem(placement: .automatic) {
+            MeshStatusIndicatorsView()
+        }
+        if #available(macOS 26.0, *) {
+            ToolbarSpacer(.fixed, placement: .automatic)
+        }
+    }
+
     @ToolbarContentBuilder
     private var mainToolbar: some ToolbarContent {
         // Left: Connect button
@@ -430,9 +442,7 @@ struct MainView: View {
             }
         }
 
-        ToolbarItem(placement: .automatic) {
-            MeshStatusIndicatorsView()
-        }
+        statusIndicatorItems
 
         ToolbarItem(placement: .automatic) {
             Button {
@@ -499,7 +509,7 @@ struct MainView: View {
                 Button {
                     openWindow(id: "dashboard")
                 } label: {
-                    Label("Telemetry Dashboard", systemImage: "rectangle.3.group.bubble.left.fill")
+                    Label("Telemetry Dashboard", systemImage: "rectangle.3.group.bubble.left")
                 }
                 .help("Open the customizable telemetry dashboard")
             }

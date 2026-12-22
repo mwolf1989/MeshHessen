@@ -65,6 +65,8 @@ kleinere Fehler.
   spielen den Ton nur einmal.
 - **Fehlermeldungen**: Die App meldet eine Datenbank, die sich nicht öffnen lässt,
   und eine fehlgeschlagene Update-Prüfung.
+- **Toolbar**: Die Statusanzeigen haben den gleichen Stil wie die Schaltflächen
+  daneben. Ein kleiner farbiger Punkt zeigt den Zustand.
 
 ## Qualitätssicherung
 
@@ -136,6 +138,8 @@ connections, overlapping dashboard tiles and many smaller problems.
   the sound only once.
 - **Error messages**: the app reports a database that cannot be opened and a
   failed update check.
+- **Toolbar**: the status indicators have the same style as the buttons next to
+  them. A small coloured dot shows the state.
 
 ## Quality assurance
 
