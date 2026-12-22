@@ -120,12 +120,15 @@ private final class MeshHealthFixture {
         }
     }
 
-    /// Four neighbours heard as usual, twenty packets an hour each, and the radio reporting.
+    /// Four neighbours heard as usual and the radio reporting: one packet a week ago, then the last
+    /// 30 hours. Every insert also posts to the main actor, so a full week of packets would hold up
+    /// the timing tests that run at the same time.
     func normalWeek(until: Double = 0) {
+        packet(Self.a, hoursAgo: 167.9)
         for (node, snr) in [(Self.a, Float(6)), (Self.b, 3), (Self.c, 1), (Self.d, 8)] {
-            heard(node, from: 168, to: until, perHour: 20, snr: snr)
+            heard(node, from: 30, to: until, perHour: 5, snr: snr)
         }
-        radioReports(from: 168, to: until)
+        radioReports(from: 30, to: until)
     }
 
     /// A traceroute over `relay`, both ways, with the given SNR on every link.
@@ -531,8 +534,8 @@ struct MeshHealthScoreTests {
     @Test func mqttHidesAThinRadioSide() {
         let fixture = Fixture()
         fixture.normalWeek(until: 4)
-        for node in [Fixture.a, Fixture.b, Fixture.c, Fixture.d] { fixture.heard(node, from: 4, perHour: 3) }
-        fixture.viaMqtt(0xF0, from: 168, perHour: 30)
+        for node in [Fixture.a, Fixture.b, Fixture.c, Fixture.d] { fixture.heard(node, from: 4, perHour: 0.75) }
+        fixture.viaMqtt(0xF0, from: 30, perHour: 10)
         fixture.listening(sinceHours: 48)
         let health = fixture.health
         #expect(health.reception.ratio < 0.4)
@@ -544,7 +547,7 @@ struct MeshHealthScoreTests {
 
     @Test func anOverloadedRelayIsNamed() {
         let fixture = Fixture()
-        fixture.heard(Fixture.a, from: 168, perHour: 20)
+        fixture.heard(Fixture.a, from: 30, perHour: 10)
         fixture.radioReports(from: 3, airtime: 9.6, droppedPerHour: 14)
         fixture.listening(sinceHours: 48)
         let health = fixture.health
@@ -560,8 +563,8 @@ struct MeshHealthScoreTests {
 
     @Test func dropsFromLongAgoAreNoCurrentCondition() {
         let fixture = Fixture()
-        fixture.radioReports(from: 168, to: 100, droppedPerHour: 5)
-        fixture.radioReports(from: 99)
+        fixture.radioReports(from: 60, to: 40, droppedPerHour: 5)
+        fixture.radioReports(from: 39)
         #expect(fixture.radio.txDropped == 0)
         #expect(fixture.health.issues.isEmpty)
     }
