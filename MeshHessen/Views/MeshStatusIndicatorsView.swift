@@ -4,6 +4,7 @@ import SwiftUI
 struct MeshStatusIndicatorsView: View {
     @Environment(\.appState) private var appState
     @Environment(AppCoordinator.self) private var coordinator
+    @Environment(\.openWindow) private var openWindow
     @State private var meshHealth: MeshHealthReport?
     @State private var refreshGeneration = 0
     @State private var settings = SettingsService.shared
@@ -32,12 +33,16 @@ struct MeshStatusIndicatorsView: View {
                 title: String(localized: "Path Stability"),
                 detail: pathDetail
             )
-            statusIndicator(
-                symbol: "network",
-                color: meshColor,
-                title: String(localized: "Mesh Health"),
-                detail: meshDetail
-            )
+            Button { openWindow(id: "observatory") } label: {
+                statusIndicator(
+                    symbol: "network",
+                    color: meshColor,
+                    title: String(localized: "Mesh Health"),
+                    detail: meshDetail + "\n" + String(localized: "Click opens the Mesh Observatory.")
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(kioskState.isFeatureLocked(.dashboard))
             if settings.funkEchoEnabled, !kioskState.isFeatureLocked(.funkEcho) {
                 RequestEchoIndicator()
             }

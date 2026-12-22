@@ -167,13 +167,13 @@ extension TelemetryDatabaseService {
     // MARK: - SQL building blocks
 
     /// Window start: never before the current analysis period. `days <= 0` means everything.
-    private func analysisStart(_ days: Int, _ now: Double) -> Double {
+    func analysisStart(_ days: Int, _ now: Double) -> Double {
         max(days <= 0 ? 0 : now - Double(days) * 86_400, analysis.epoch)
     }
 
     /// Received by the connected node. Older rows name no receiver and count for whichever node
     /// is connected.
-    private var ownRx: String {
+    var ownRx: String {
         analysis.ownNodeId == 0 ? "1 = 1" : "(rx_node IS NULL OR rx_node = \(analysis.ownNodeId))"
     }
 
@@ -189,7 +189,7 @@ extension TelemetryDatabaseService {
         analysis.ownNodeId == 0 ? "1 = 1" : "source_node_id = \(analysis.ownNodeId)"
     }
 
-    private func rows(
+    func rows(
         _ sql: String, _ bindings: [SQLiteBinding], on db: OpaquePointer, row: (OpaquePointer) -> Void
     ) {
         forEachRow(sql, on: db, bind: { bind(bindings, to: $0) }, row: row)
@@ -204,11 +204,11 @@ extension TelemetryDatabaseService {
         return result
     }
 
-    private static func optionalDouble(_ row: OpaquePointer, _ column: Int32) -> Double? {
+    static func optionalDouble(_ row: OpaquePointer, _ column: Int32) -> Double? {
         sqlite3_column_type(row, column) == SQLITE_NULL ? nil : sqlite3_column_double(row, column)
     }
 
-    private static func nodeId(_ row: OpaquePointer, _ column: Int32) -> UInt32 {
+    static func nodeId(_ row: OpaquePointer, _ column: Int32) -> UInt32 {
         UInt32(truncatingIfNeeded: sqlite3_column_int64(row, column))
     }
 
