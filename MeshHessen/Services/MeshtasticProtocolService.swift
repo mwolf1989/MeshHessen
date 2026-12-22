@@ -513,6 +513,7 @@ final class MeshtasticProtocolService {
         //     lets the link watchdog detect a silently dead link.
         if gotBasicInfo {
             startHeartbeat()
+            Task { await self.requestOwnLocalStats() }
         }
 
         let channelCount = appState?.channels.count ?? 0
@@ -857,6 +858,7 @@ final class MeshtasticProtocolService {
             // telling us that OUR node moved (FW 2.8.2+: number follows the public key).
             let numberBeforeMyInfo = myNodeId
             myNodeId = info.myNodeNum
+            telemetryDatabase.setAnalysisOwnNode(myNodeId)
             noteOwnIdentity(previous: numberBeforeMyInfo, current: myNodeId, deviceId: info.deviceID)
             lastPioEnv = info.pioEnv
             lastMyInfo = info
@@ -963,6 +965,7 @@ final class MeshtasticProtocolService {
                 hopCount: hopCount,
                 viaMqtt: packet.viaMqtt,
                 wantAck: packet.wantAck,
+                rxNode: myNodeId,
                 latitude: senderNode?.latitude ?? 0,
                 longitude: senderNode?.longitude ?? 0
             )
@@ -2386,6 +2389,7 @@ final class MeshtasticProtocolService {
         switch config.payloadVariant {
         case .lora:
             receivedConfigs[.lora] = config
+            telemetryDatabase.noteRadioSettings(config.lora)
             AppLogger.shared.log("[Protocol] Config: LoRa region=\(config.lora.region.rawValue) modem=\(config.lora.modemPreset.rawValue) hopLimit=\(config.lora.hopLimit) txEnabled=\(config.lora.txEnabled)", debug: SettingsService.shared.debugDevice)
         case .device:
             receivedConfigs[.device] = config
@@ -3158,7 +3162,11 @@ final class MeshtasticProtocolService {
             sourceNodeId: myNodeId,
             destNodeId: packet.from,
             hops: traceHops,
+            returnHops: returnHops.map { (nodeId: $0.nodeId, snr: $0.snr) },
             timestamp: heardTime
+        )
+        telemetryDatabase.noteTracerouteAnswered(
+            requestId: data.requestID, sourceNodeId: myNodeId, at: heardTime
         )
 
         // RF-link evidence: adjacent nodes of a traceroute path heard each other.
@@ -3331,6 +3339,9 @@ final class MeshtasticProtocolService {
             _ = takeTrackedRequest(packetId)
             return false
         }
+        telemetryDatabase.noteTracerouteRequest(
+            requestId: packetId, sourceNodeId: myNodeId, destNodeId: targetNodeId, rfOnly: isRFOnlyPacket
+        )
 
         let mode = isRFOnlyPacket ? " (RF only, ok_to_mqtt=0)" : ""
         AppLogger.shared.log("[Traceroute] Request sent to \(targetName) (packetId=\(packetId))\(mode)", debug: true)
@@ -5895,9 +5906,17 @@ final class MeshtasticProtocolService {
 
                 await self.sendRaw(Self.makeHeartbeat())
                 self.linkWatchdog.onHeartbeatSent(now: Date())
+                await self.requestOwnLocalStats()
                 AppLogger.shared.log("[Protocol] Heartbeat sent", debug: SettingsService.shared.debugDevice)
             }
         }
+    }
+
+    /// Asks our own node for its radio counters (bad packets, noise floor, dropped sends). On its
+    /// own the firmware only sends them every 15 minutes, and a share needs two reports. The
+    /// request is addressed to the node itself, so it never goes on air.
+    private func requestOwnLocalStats() async {
+        await sendInfoRequest(.localStats, to: myNodeId, channel: 0)
     }
 
     private func stopHeartbeat() {

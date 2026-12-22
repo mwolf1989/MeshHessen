@@ -757,62 +757,14 @@ private struct DashboardMeshHealth: View {
         if let health = snapshot.health {
             ScrollView {
                 VStack(spacing: 9) {
-                    HStack(spacing: 8) {
-                        HealthStateIndicator(state: health.state, size: 14)
-                        Text("Mesh-Score")
-                            .font(.headline)
-                        Text(health.score, format: .number.precision(.fractionLength(0)))
-                            .font(.title3.monospacedDigit().bold())
-                        Text("%")
-                            .foregroundStyle(.secondary)
-                        Spacer()
+                    scoreTile(health)
+                    ForEach(Array(health.issues.enumerated()), id: \.offset) { _, issue in
+                        issueRow(issue)
                     }
-                    .padding(9)
-                    .background(health.state.color.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
-
-                    HStack(spacing: 6) {
-                        HealthFactor(
-                            label: String(localized: "Reception"),
-                            value: health.receptionScore * 100,
-                            unit: "%"
-                        )
-                        HealthFactor(
-                            label: String(localized: "Channel"),
-                            value: health.channelUtilization,
-                            unit: "%"
-                        )
-                        HealthFactor(
-                            label: String(localized: "Path"),
-                            value: health.averagePathCost,
-                            unit: "Hops"
-                        )
-                        HealthFactor(
-                            label: String(localized: "Packets"),
-                            value: Double(health.packetCount),
-                            unit: ""
-                        )
-                    }
-
-                    ForEach(snapshot.healthByNode.keys.sorted(), id: \.self) { nodeId in
-                        if let nodeHealth = snapshot.healthByNode[nodeId] {
-                            HStack(spacing: 8) {
-                                HealthStateIndicator(state: nodeHealth.state, size: 10)
-                                Text(
-                                    nodeNames[nodeId]
-                                        ?? TelemetryDashboardNode.fallbackName(for: nodeId)
-                                )
-                                    .lineLimit(1)
-                                Spacer()
-                                Text(nodeHealth.score, format: .number.precision(.fractionLength(0)))
-                                    .font(.caption.monospacedDigit().bold())
-                                Text("%")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(nodeHealth.state.color.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
-                            .accessibilityElement(children: .combine)
+                    factors(health)
+                    ForEach(snapshot.reserveByNode.keys.sorted(), id: \.self) { nodeId in
+                        if let reserve = snapshot.reserveByNode[nodeId] {
+                            reserveRow(nodeId: nodeId, reserve: reserve)
                         }
                     }
                 }
@@ -820,6 +772,56 @@ private struct DashboardMeshHealth: View {
         } else {
             DashboardNoData()
         }
+    }
+
+    private func name(_ nodeId: UInt32) -> String {
+        nodeNames[nodeId] ?? TelemetryDashboardNode.fallbackName(for: nodeId)
+    }
+
+    private func scoreTile(_ health: MeshHealthReport) -> some View {
+        HStack(spacing: 8) {
+            HealthStateIndicator(state: health.state, size: 14)
+            Text(MeshHealthText.scoreLine(health))
+                .font(.headline.monospacedDigit())
+            Spacer()
+        }
+        .padding(9)
+        .background(health.state.color.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
+        .help(MeshHealthText.summary(health) { nodeNames[$0] })
+    }
+
+    private func issueRow(_ issue: MeshHealthIssue) -> some View {
+        Label(MeshHealthText.text(for: issue), systemImage: "exclamationmark.triangle.fill")
+            .font(.caption)
+            .foregroundStyle(issue.severity.color)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func factors(_ health: MeshHealthReport) -> some View {
+        let reception = health.reception.isKnown ? health.reception.ratio * 100 : nil
+        let margin = health.hopCost.samples > 0 ? health.hopCost.marginDb : nil
+        return HStack(spacing: 6) {
+            HealthFactor(label: String(localized: "Reception"), value: reception, unit: "%")
+            HealthFactor(label: String(localized: "Channel"), value: health.channelUtilization, unit: "%")
+            HealthFactor(label: String(localized: "Path reserve"), value: margin, unit: "dB")
+            HealthFactor(label: String(localized: "Bad packets"), value: health.radio.badSharePercent, unit: "%")
+        }
+    }
+
+    private func reserveRow(nodeId: UInt32, reserve: MeshNodeReserve) -> some View {
+        HStack(spacing: 8) {
+            HealthStateIndicator(state: reserve.state, size: 10)
+            Text(name(nodeId))
+                .lineLimit(1)
+            Spacer()
+            Text(MeshHealthText.reserve(reserve))
+                .font(.caption.monospacedDigit())
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(reserve.state.color.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+        .help(String(localized: "Median of the direct receptions above the decoding limit"))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -878,7 +880,7 @@ private struct MiniValue: View {
 
 private struct HealthFactor: View {
     let label: String
-    let value: Double
+    let value: Double?
     let unit: String
 
     var body: some View {
@@ -886,7 +888,7 @@ private struct HealthFactor: View {
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            Text(value, format: .number.precision(.fractionLength(1)))
+            Text(value?.formatted(.number.precision(.fractionLength(1))) ?? "–")
                 .font(.caption.monospacedDigit().bold())
             Text(unit)
                 .font(.caption2)

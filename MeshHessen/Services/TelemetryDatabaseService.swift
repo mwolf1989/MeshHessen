@@ -38,7 +38,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         retentionDays: SettingsService.shared.telemetryRetentionDays
     )
 
-    private enum SQLiteBinding {
+    enum SQLiteBinding {
         case integer(Int64)
         case double(Double)
         case text(String)
@@ -76,6 +76,10 @@ final class TelemetryDatabaseService: @unchecked Sendable {
     /// `timestamp` column; retention and clearing handle it explicitly.
     static let requestEchoTableName = "request_echo"
 
+    /// Traceroutes this client asked for and whether they were answered. Kept out of
+    /// `telemetryTableNames` because it has no `node_id` column.
+    static let tracerouteRequestsTableName = "traceroute_requests"
+
     /// Latest evidence per (observer, neighbor, source). Not subject to retention
     /// (one row per link); clearing telemetry empties it explicitly.
     static let rfLinksTableName = "rf_links"
@@ -93,6 +97,14 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         let timestamp: Double
     }
 
+    private struct StoredHop: Sendable {
+        let leg: Int
+        let index: Int
+        let nodeId: UInt32
+        let towards: Float?
+        let back: Float?
+    }
+
     /// Identical positions within this window are not stored again.
     private static let duplicatePositionWindow: TimeInterval = 600
 
@@ -100,7 +112,9 @@ final class TelemetryDatabaseService: @unchecked Sendable {
     /// Last position written per node; only accessed on `queue`.
     private var lastStoredPositions: [UInt32: StoredPosition] = [:]
     private let queue: DispatchQueue
-    private let clock: @Sendable () -> Date
+    let clock: @Sendable () -> Date
+    /// What is known about the connected node (`+MeshHealth`); only accessed on `queue`.
+    var analysis = MeshAnalysisContext()
     private let databasePath: String
 
     init(
@@ -187,9 +201,11 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                 via_mqtt INTEGER DEFAULT 0,
                 want_ack INTEGER DEFAULT 0,
                 ack_received INTEGER DEFAULT 0,
-                is_day INTEGER DEFAULT 1
+                is_day INTEGER DEFAULT 1,
+                rx_node INTEGER
             );
             CREATE INDEX IF NOT EXISTS idx_pkt_node_time ON packet_rx (node_id, timestamp);
+            CREATE INDEX IF NOT EXISTS idx_pkt_time ON packet_rx (timestamp);
             CREATE INDEX IF NOT EXISTS idx_pkt_id ON packet_rx (packet_id);
 
             CREATE TABLE IF NOT EXISTS device_telemetry (
@@ -205,6 +221,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
             );
             CREATE INDEX IF NOT EXISTS idx_devtel_node_time
                 ON device_telemetry (node_id, timestamp);
+            CREATE INDEX IF NOT EXISTS idx_devtel_time ON device_telemetry (timestamp);
 
             CREATE TABLE IF NOT EXISTS environment_telemetry (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -356,12 +373,30 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                 hop_index INTEGER NOT NULL,
                 node_id INTEGER NOT NULL,
                 snr_towards REAL,
-                snr_back REAL
+                snr_back REAL,
+                leg INTEGER
             );
             CREATE INDEX IF NOT EXISTS idx_trace_src_ts
                 ON traceroute_hops (source_node_id, timestamp);
             CREATE INDEX IF NOT EXISTS idx_trace_dest_ts
                 ON traceroute_hops (dest_node_id, timestamp);
+
+            CREATE TABLE IF NOT EXISTS traceroute_requests (
+                request_id INTEGER NOT NULL,
+                source_node INTEGER NOT NULL,
+                dest_node INTEGER NOT NULL,
+                timestamp REAL NOT NULL,
+                rf_only INTEGER NOT NULL DEFAULT 0,
+                answered_at REAL,
+                PRIMARY KEY (request_id, source_node)
+            );
+
+            CREATE TABLE IF NOT EXISTS radio_settings_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                own_node INTEGER NOT NULL,
+                timestamp REAL NOT NULL,
+                signature TEXT NOT NULL
+            );
 
             CREATE TABLE IF NOT EXISTS node_positions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -444,9 +479,10 @@ final class TelemetryDatabaseService: @unchecked Sendable {
 
         ensureColumns(
             table: "packet_rx",
-            columns: ["via_mqtt": "INTEGER DEFAULT 0"],
+            columns: ["via_mqtt": "INTEGER DEFAULT 0", "rx_node": "INTEGER"],
             on: db
         )
+        ensureColumns(table: "traceroute_hops", columns: ["leg": "INTEGER"], on: db)
 
         // Existing installations may have the original compact environment table.
         ensureColumns(
@@ -602,6 +638,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         hopCount: Int?,
         viaMqtt: Bool = false,
         wantAck: Bool,
+        rxNode: UInt32 = 0,
         latitude: Double = 0,
         longitude: Double = 0
     ) {
@@ -615,14 +652,14 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                 let inserted = service.run(
                     """
                     INSERT INTO packet_rx
-                        (node_id, packet_id, timestamp, rx_snr, rx_rssi, hop_count, via_mqtt, want_ack, is_day)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        (node_id, packet_id, timestamp, rx_snr, rx_rssi, hop_count, via_mqtt, want_ack, is_day, rx_node)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     bindings: [
                         .integer(Int64(nodeId)), .integer(Int64(packetId)), .double(ts),
                         .double(Double(snr)), .integer(Int64(rssi)), hopCount.map { .integer(Int64($0)) } ?? .null,
                         .integer(viaMqtt ? 1 : 0), .integer(wantAck ? 1 : 0),
-                        .integer(Int64(isDay)),
+                        .integer(Int64(isDay)), rxNode != 0 ? .integer(Int64(rxNode)) : .null,
                     ],
                     on: db
                 )
@@ -1151,15 +1188,21 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         sourceNodeId: UInt32,
         destNodeId: UInt32,
         hops: [(nodeId: UInt32, snrTowards: Float?, snrBack: Float?)],
+        returnHops: [(nodeId: UInt32, snr: Float?)] = [],
         timestamp: Date? = nil
     ) {
         let timestamp = (timestamp ?? clock()).timeIntervalSince1970
-        let sendableHops = hops.map {
-            (nodeId: $0.nodeId, towards: $0.snrTowards.map(Double.init), back: $0.snrBack.map(Double.init))
+        // Leg 0 is the way there, leg 1 the way back, whose last row is the source itself.
+        let forward = hops.enumerated().map { index, hop in
+            StoredHop(leg: 0, index: index, nodeId: hop.nodeId, towards: hop.snrTowards, back: hop.snrBack)
         }
+        let back = returnHops.enumerated().map { index, hop in
+            StoredHop(leg: 1, index: index, nodeId: hop.nodeId, towards: nil, back: hop.snr)
+        }
+        let storedHops = forward + back
         enqueueWrite { service, db in
             service.inTransaction(on: db) {
-                if sendableHops.isEmpty {
+                if storedHops.isEmpty {
                     return service.run(
                         """
                         INSERT INTO traceroute_hops
@@ -1175,23 +1218,24 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                     )
                 }
                 var succeeded = true
-                for (index, hop) in sendableHops.enumerated() {
+                for hop in storedHops {
                     let bindings: [SQLiteBinding] = [
                         .integer(Int64(requestId)),
                         .integer(Int64(sourceNodeId)),
                         .integer(Int64(destNodeId)),
                         .double(timestamp),
-                        .integer(Int64(index)),
+                        .integer(Int64(hop.index)),
                         .integer(Int64(hop.nodeId)),
-                        .optionalDouble(hop.towards),
-                        .optionalDouble(hop.back),
+                        .optionalDouble(hop.towards.map(Double.init)),
+                        .optionalDouble(hop.back.map(Double.init)),
+                        .integer(Int64(hop.leg)),
                     ]
                     let inserted = service.run(
                         """
                         INSERT INTO traceroute_hops
                             (request_id, source_node_id, dest_node_id, timestamp, hop_index,
-                             node_id, snr_towards, snr_back)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                             node_id, snr_towards, snr_back, leg)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         bindings: bindings,
                         on: db
@@ -1488,6 +1532,14 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                 for column in ["source_node_id", "dest_node_id", "node_id"] {
                     ok = ok && exec("UPDATE traceroute_hops SET \(column) = ?2 WHERE \(column) = ?1")
                 }
+                ok = ok && exec("UPDATE packet_rx SET rx_node = ?2 WHERE rx_node = ?1", count: false)
+                for column in ["source_node", "dest_node"] {
+                    ok = ok && exec(
+                        "UPDATE OR REPLACE \(Self.tracerouteRequestsTableName) SET \(column) = ?2 WHERE \(column) = ?1",
+                        count: false
+                    )
+                }
+                ok = ok && exec("UPDATE radio_settings_log SET own_node = ?2 WHERE own_node = ?1", count: false)
                 for column in ["observer", "neighbor"] {
                     ok = ok && exec("UPDATE rf_link_obs SET \(column) = ?2 WHERE \(column) = ?1")
                 }
@@ -2058,7 +2110,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         }
     }
 
-    private func forEachRow(
+    func forEachRow(
         _ sql: String,
         on db: OpaquePointer,
         bind: (OpaquePointer) -> Void,
@@ -2583,62 +2635,6 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         }
     }
 
-    func getMeshHealthSummary(nodeIds: [UInt32], days: Int) -> TelemetryMeshHealthSummary {
-        let ids = nodeIds.isEmpty ? getKnownNodeIds() : nodeIds
-        guard !ids.isEmpty else {
-            return TelemetryMeshHealthSummary(
-                score: 0,
-                state: .noData,
-                averagePathCost: 0,
-                receptionScore: 0,
-                channelUtilization: 0,
-                packetCount: 0
-            )
-        }
-        let signal = getTimeSeries(nodeIds: ids, metric: .snr, days: days)
-        let packets = getTimeSeries(nodeIds: ids, metric: .packetCount, days: days)
-        let utilization = getTimeSeries(nodeIds: ids, metric: .channelUtilization, days: days)
-        let routing = ids.map { getRoutingStats(nodeId: $0, days: days) }
-        let packetCount = Int(packets.reduce(0) { $0 + $1.value })
-        let averageSnr = Self.average(signal.map(\.value))
-        let channelAverage = Self.average(utilization.map(\.value))
-        let averageHops = Self.average(routing.filter { !$0.hopDistribution.isEmpty }.map(\.avgHops))
-        let hasData = !signal.isEmpty || packetCount > 0 || !utilization.isEmpty
-        guard hasData else {
-            return TelemetryMeshHealthSummary(
-                score: 0,
-                state: .noData,
-                averagePathCost: averageHops,
-                receptionScore: 0,
-                channelUtilization: channelAverage,
-                packetCount: 0
-            )
-        }
-
-        let snrScore = min(1, max(0, (averageSnr + 20) / 30))
-        let expectedPackets = Double(max(1, ids.count * max(1, days) * 2))
-        let receptionScore = min(1, Double(packetCount) / expectedPackets)
-        let channelScore = 1 - min(1, max(0, channelAverage / 100))
-        let pathScore = 1 - min(1, max(0, averageHops / 7))
-        let score = (snrScore * 0.35 + receptionScore * 0.30
-            + channelScore * 0.20 + pathScore * 0.15) * 100
-        let state: TelemetryHealthState = if score >= 75 {
-            .good
-        } else if score >= 50 {
-            .warning
-        } else {
-            .alert
-        }
-        return TelemetryMeshHealthSummary(
-            score: score,
-            state: state,
-            averagePathCost: averageHops,
-            receptionScore: receptionScore,
-            channelUtilization: channelAverage,
-            packetCount: packetCount
-        )
-    }
-
     func getKnownNodeIds() -> [UInt32] {
         queue.sync { [weak self] in
             guard let self, let db = self.db else { return [] }
@@ -2724,7 +2720,12 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                     bindings: [.double(cutoff)],
                     on: db
                 )
-                return deletedEchoes && succeeded
+                let deletedRequests = service.run(
+                    "DELETE FROM \(Self.tracerouteRequestsTableName) WHERE timestamp < ?",
+                    bindings: [.double(cutoff)],
+                    on: db
+                )
+                return deletedEchoes && deletedRequests && succeeded
             }
         }
     }
@@ -2747,7 +2748,10 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                 }
 
                 var deletedRows = 0
-                for table in Self.telemetryTableNames + [Self.requestEchoTableName, Self.rfLinksTableName] {
+                let otherTables = [
+                    Self.requestEchoTableName, Self.rfLinksTableName, Self.tracerouteRequestsTableName,
+                ]
+                for table in Self.telemetryTableNames + otherTables {
                     guard self.run("DELETE FROM \(table)", bindings: [], on: db) else {
                         let detail = String(cString: sqlite3_errmsg(db))
                         _ = self.execute("ROLLBACK", on: db)
@@ -2852,7 +2856,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         }
     }
 
-    private func enqueueWrite(
+    func enqueueWrite(
         _ operation: @escaping @Sendable (TelemetryDatabaseService, OpaquePointer) -> Void
     ) {
         queue.async { [weak self] in
@@ -2936,7 +2940,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
     }
 
     @discardableResult
-    private func run(
+    func run(
         _ sql: String,
         bindings: [SQLiteBinding],
         on db: OpaquePointer
@@ -2948,6 +2952,15 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         }
         defer { sqlite3_finalize(statement) }
 
+        bind(bindings, to: statement)
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            AppLogger.shared.log("[TelemetryDB] SQL step failed: \(String(cString: sqlite3_errmsg(db)))")
+            return false
+        }
+        return true
+    }
+
+    func bind(_ bindings: [SQLiteBinding], to statement: OpaquePointer?) {
         for (offset, binding) in bindings.enumerated() {
             let index = Int32(offset + 1)
             switch binding {
@@ -2958,11 +2971,14 @@ final class TelemetryDatabaseService: @unchecked Sendable {
             case .null: sqlite3_bind_null(statement, index)
             }
         }
-        guard sqlite3_step(statement) == SQLITE_DONE else {
-            AppLogger.shared.log("[TelemetryDB] SQL step failed: \(String(cString: sqlite3_errmsg(db)))")
-            return false
+    }
+
+    /// Runs a read on the database queue and waits for it; `fallback` without a database.
+    func readSync<T>(default fallback: T, _ operation: (OpaquePointer) -> T) -> T {
+        queue.sync {
+            guard let db else { return fallback }
+            return operation(db)
         }
-        return true
     }
 
     @discardableResult
@@ -3082,7 +3098,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         }
     }
 
-    private static func median(_ values: [Double]) -> Double {
+    static func median(_ values: [Double]) -> Double {
         guard !values.isEmpty else { return 0 }
         let sorted = values.sorted()
         let middle = sorted.count / 2

@@ -5,8 +5,9 @@ struct TelemetryDashboardSnapshot: Sendable {
     var heatmap: [TelemetryHeatmapCell] = []
     var histogram: [TelemetryHistogramBin] = []
     var candles: [TelemetryCandlePoint] = []
-    var health: TelemetryMeshHealthSummary?
-    var healthByNode: [UInt32: TelemetryMeshHealthSummary] = [:]
+    var health: MeshHealthReport?
+    /// Reserve above the decoding limit, only for nodes our radio heard directly.
+    var reserveByNode: [UInt32: MeshNodeReserve] = [:]
     /// Whether radiation values in this snapshot are converted to µSv/h.
     var radiationInSievert = false
 
@@ -77,16 +78,11 @@ struct TelemetryDashboardDataLoader: Sendable {
             case .clock:
                 break
             case .meshhealth:
-                snapshot.health = database.getMeshHealthSummary(
+                snapshot.health = database.getMeshHealth(days: widget.effectiveDays)
+                snapshot.reserveByNode = database.getNodeReserves(
                     nodeIds: nodeIds,
                     days: widget.effectiveDays
                 )
-                for nodeId in nodeIds {
-                    snapshot.healthByNode[nodeId] = database.getMeshHealthSummary(
-                        nodeIds: [nodeId],
-                        days: widget.effectiveDays
-                    )
-                }
             case .heatmap:
                 if let nodeId = nodeIds.first {
                     snapshot.series = database.getTimeSeries(

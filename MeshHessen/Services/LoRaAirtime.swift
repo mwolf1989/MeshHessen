@@ -64,6 +64,44 @@ enum LoRaAirtime {
         return preambleMs + payloadSymbols * symbolMs
     }
 
+    // MARK: - Limits of the radio settings
+
+    /// Decoding limit of LongFast (SF11), used until the connected node reported its settings.
+    static let defaultSnrLimitDb = -17.5
+
+    /// Lowest SNR (dB) a LoRa receiver still decodes at a spreading factor: -7.5 dB at SF7,
+    /// 2.5 dB less per step.
+    static func snrLimitDb(sf: Int) -> Double {
+        -2.5 * Double(min(max(sf, 5), 12) - 4)
+    }
+
+    /// Decoding limit of the modem settings a node runs. Unknown values fall back to LongFast.
+    static func snrLimitDb(for config: Meshtastic_Config.LoRaConfig) -> Double {
+        let sf = config.usePreset
+            ? parameters(for: config.modemPreset)?.sf ?? 11
+            : Int(config.spreadFactor)
+        return snrLimitDb(sf: (5...12).contains(sf) ? sf : 11)
+    }
+
+    /// Transmit airtime the firmware allows in the region, percent of an hour (100 = no limit).
+    static func dutyCyclePercent(for config: Meshtastic_Config.LoRaConfig) -> Double {
+        guard !config.overrideDutyCycle else { return 100 }
+        switch config.region {
+        case .eu433, .eu868, .euN868, .th, .ua433: return 10
+        case .eu866: return 2.5
+        default: return 100
+        }
+    }
+
+    /// What makes two radio environments different, as one comparable string. Hop limit and
+    /// transmit power are left out on purpose: they do not change what the node hears.
+    static func radioSettingsSignature(for config: Meshtastic_Config.LoRaConfig) -> String {
+        let modem = config.usePreset
+            ? "preset\(config.modemPreset.rawValue)"
+            : "SF\(config.spreadFactor)/BW\(config.bandwidth)/CR\(config.codingRate)"
+        return "region\(config.region.rawValue)|\(modem)|slot\(config.channelNum)|f\(config.overrideFrequency)"
+    }
+
     // MARK: - Replies
 
     /// Rough OTA size (bytes including the 16-byte header) of the firmware's automatic reply
