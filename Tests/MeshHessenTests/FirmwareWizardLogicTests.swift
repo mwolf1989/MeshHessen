@@ -564,6 +564,16 @@ struct FirmwareUpdateSessionGateTests {
         #expect(host.endCount == 1)                                    // closing does not end it twice
     }
 
+    @Test("An ESP32 has lost its old firmware once the loader erases")
+    func erasedPhases() {
+        for phase in [FirmwareTransferPhase.erasing, .uploading(0), .uploading(0.7), .validating] {
+            #expect(phase.esp32FirmwareIsErased)
+        }
+        for phase in [FirmwareTransferPhase.backup, .requestingOta, .searchingLoader, .startingOta] {
+            #expect(!phase.esp32FirmwareIsErased)
+        }
+    }
+
     @Test("Closing without an active update does not touch link supervision")
     func closeWithoutUpdate() throws {
         let directory = try makeTemporaryDirectory()

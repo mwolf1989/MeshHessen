@@ -56,6 +56,15 @@ enum FirmwareTransferPhase: Equatable, Sendable {
         }
     }
 
+    /// An ESP32 that stops in this phase has lost its old firmware: the OTA loader erases its
+    /// only app partition before the transfer.
+    var esp32FirmwareIsErased: Bool {
+        switch self {
+        case .erasing, .uploading, .validating: true
+        default: false
+        }
+    }
+
     var fraction: Double? {
         switch self {
         case .uploading(let value), .copying(let value): value
@@ -564,6 +573,8 @@ final class FirmwareUpdateSession {
     private(set) var linkReleased = false
     /// After a successful Bluetooth update: macOS may keep the old pairing / GATT table of the node.
     private(set) var showsBluetoothPairingHint = false
+    /// After an ESP32 transfer that stopped once the old firmware was erased.
+    private(set) var showsUsbRecoveryHint = false
     private(set) var isWaitingForDrive = false
     private(set) var connectionTarget: (type: ConnectionType, parameters: ConnectionParameters)?
 
@@ -867,6 +878,7 @@ final class FirmwareUpdateSession {
         log = []
         linkReleased = false
         showsBluetoothPairingHint = false
+        showsUsbRecoveryHint = false
 
         do {
             // Last gate right before anything is sent: the file on disk must still be the checked one.
@@ -911,10 +923,12 @@ final class FirmwareUpdateSession {
             append(String(localized: "Done."))
         } catch is CancellationError {
             append(String(localized: "Cancelled."))
+            noteErasedFirmware(method)
             outcome = .cancelled
         } catch {
             AppLogger.shared.log("[FW] Update failed: \(error.localizedDescription)")
             append("✗ " + error.localizedDescription)
+            noteErasedFirmware(method)
             outcome = .failure(error.localizedDescription)
         }
 
@@ -926,6 +940,12 @@ final class FirmwareUpdateSession {
         isRunning = false
         phase = nil
         step = .done
+    }
+
+    /// After a failed or cancelled ESP32 transfer: tells the user when only a USB flash helps.
+    private func noteErasedFirmware(_ method: FirmwareUpdateMethod) {
+        guard method == .wifiOta || method == .bleOta, phase?.esp32FirmwareIsErased == true else { return }
+        showsUsbRecoveryHint = true
     }
 
     private func runWifiOta(host: any FirmwareUpdateHost, artifact: FirmwareArtifact) async throws {

@@ -9867,8 +9867,15 @@
         }
       }
     },
-    "Include contours and hillshade" : {
-
+    "Include topography and detail layers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Topografie und Detailebenen einbeziehen"
+          }
+        }
+      }
     },
     "Include fire and rescue features" : {
 
@@ -20620,12 +20627,12 @@
         }
       }
     },
-    "The firmware hash did not match after the transfer. The device keeps its old firmware." : {
+    "The firmware hash did not match after the transfer." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hash-Prüfung nach der Übertragung fehlgeschlagen. Das Gerät behält seine alte Firmware."
+            "value" : "Hash-Prüfung nach der Übertragung fehlgeschlagen."
           }
         }
       }
@@ -20720,12 +20727,12 @@
         }
       }
     },
-    "The mesh connection is released and the Mac connects to the device's OTA loader over Bluetooth. The loader verifies the SHA-256 hash before it activates the image; a failed or interrupted transfer leaves the old firmware on the device." : {
+    "The mesh connection is released and the Mac connects to the device's OTA loader over Bluetooth. The loader erases the old firmware before it writes the new one. If the transfer fails or is interrupted, the device stays in its OTA loader and must be flashed over USB." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Mesh-Verbindung wird getrennt und der Mac verbindet sich per Bluetooth mit dem OTA-Loader des Geräts. Der Loader prüft den SHA-256-Hash, bevor er das Image aktiviert; eine fehlgeschlagene oder unterbrochene Übertragung lässt die alte Firmware auf dem Gerät."
+            "value" : "Die Mesh-Verbindung wird getrennt und der Mac verbindet sich per Bluetooth mit dem OTA-Loader des Geräts. Der Loader löscht die alte Firmware, bevor er die neue schreibt. Schlägt die Übertragung fehl oder wird sie unterbrochen, bleibt das Gerät im OTA-Loader und muss per USB geflasht werden."
           }
         }
       }
@@ -20862,12 +20869,12 @@
         }
       }
     },
-    "The OTA loader verifies the SHA-256 hash before it activates the image; a failed or interrupted transfer leaves the old firmware on the device." : {
+    "The OTA loader erases the old firmware before it writes the new one. If the transfer fails or is interrupted, the device stays in its OTA loader and must be flashed over USB." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der OTA-Loader prüft den SHA-256-Hash, bevor er das Image aktiviert; eine fehlgeschlagene oder abgebrochene Übertragung lässt die alte Firmware auf dem Gerät."
+            "value" : "Der OTA-Loader löscht die alte Firmware, bevor er die neue schreibt. Schlägt die Übertragung fehl oder wird sie unterbrochen, bleibt das Gerät im OTA-Loader und muss per USB geflasht werden."
           }
         }
       }
@@ -21195,12 +21202,12 @@
         }
       }
     },
-    "The transfer is still running. An ESP32 keeps its old firmware as long as the loader has not activated the new image. A UF2 bootloader stays on its drive; the copy can be repeated." : {
+    "The transfer is still running. Once an ESP32 receives data, its old firmware is already erased: after a cancel it stays in its OTA loader and must be flashed over USB. A UF2 bootloader stays on its drive; the copy can be repeated." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Übertragung läuft noch. Ein ESP32 behält seine alte Firmware, solange der Loader das neue Image nicht aktiviert hat. Ein UF2-Bootloader bleibt als Laufwerk aktiv; das Kopieren kann wiederholt werden."
+            "value" : "Die Übertragung läuft noch. Sobald ein ESP32 Daten empfängt, ist seine alte Firmware schon gelöscht: Nach einem Abbruch bleibt er im OTA-Loader und muss per USB geflasht werden. Ein UF2-Bootloader bleibt als Laufwerk aktiv; das Kopieren kann wiederholt werden."
           }
         }
       }
@@ -27551,6 +27558,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der OTA-Loader lehnt den Firmware-Hash ab. Gerät neu starten und erneut versuchen. (Falls der OTA-Loader eines anderen Geräts geantwortet hat, wurde nichts darauf geschrieben.)"
+          }
+        }
+      }
+    },
+    "The old firmware was already erased. The device stays in its OTA loader and must be flashed over USB." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die alte Firmware wurde bereits gelöscht. Das Gerät bleibt im OTA-Loader und muss per USB geflasht werden."
+          }
+        }
+      }
+    },
+    "⚠ Delivery not proven" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚠ Zustellung nicht bestätigt"
+          }
+        }
+      }
+    },
+    "A receipt arrived, but the radio found its cryptographic proof invalid. It may be forged, so it is unknown whether the message arrived." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Quittung kam an, aber ihr kryptografischer Nachweis ist laut Funkgerät ungültig. Sie kann gefälscht sein; ob die Nachricht angekommen ist, ist daher unbekannt."
+          }
+        }
+      }
+    },
+    "Probably MQTT: no radio reading for the link into this hop" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vermutlich MQTT: kein Funk-Messwert für die Strecke zu diesem Hop"
+          }
+        }
+      }
+    },
+    "Higher zoom levels grow exponentially, and each layer counts separately. For all of Hessen with every layer, 15 is the highest possible zoom." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Bedarf wächst mit höheren Zoomstufen exponentiell, und jede Ebene zählt einzeln. Für ganz Hessen mit allen Ebenen ist 15 die höchste mögliche Zoomstufe."
           }
         }
       }

@@ -5,8 +5,8 @@ import Foundation
 
 /// ESP32 Unified OTA over Wi-Fi: SHA-256 → `ota_request(.otaWifi)` → wait for the firmware's answer →
 /// release the mesh link → find the loader (UDP beacon, else the known TCP host) → TCP connect with
-/// retries → `OTA <size> <sha>` → stream → final `OK`. The loader verifies the hash before it switches
-/// partitions, so a failed or interrupted transfer leaves the old firmware in place.
+/// retries → `OTA <size> <sha>` → stream → final `OK`. The loader has a single app partition
+/// and erases it first, so a failed or interrupted transfer leaves the device in the loader (USB flash).
 enum Esp32WifiOtaUpdater {
     static let chunkSize = 1024
     static let interChunkDelay: Duration = .milliseconds(10)

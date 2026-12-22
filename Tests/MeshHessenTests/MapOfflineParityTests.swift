@@ -200,6 +200,47 @@ struct MapOfflineParityTests {
         #expect(plans.contains(.init(source: "hillshade", minimumZoom: 1, maximumZoom: 14)))
         #expect(plans.contains(.init(source: "emergency", minimumZoom: 13, maximumZoom: 14)))
         #expect(VectorOfflinePackageDownloaderService.estimatedResourceCount(for: request) > 25_671)
+
+        // The layers the styles gained later, each inside its own zoom range.
+        #expect(plans.contains(.init(source: "relief", minimumZoom: 5, maximumZoom: 11)))
+        #expect(plans.contains(.init(source: "extras_polys", minimumZoom: 8, maximumZoom: 14)))
+        #expect(plans.contains(.init(source: "labels", minimumZoom: 10, maximumZoom: 14)))
+        #expect(plans.contains(.init(source: "barriers", minimumZoom: 14, maximumZoom: 14)))
+        #expect(Set(plans.map(\.source)) == [
+            "basemap", "contours", "hillshade", "emergency", "relief", "extras", "extras_lines",
+            "extras_polys", "labels", "boundaries", "details", "barriers", "forest",
+        ])
+    }
+
+    @Test("Sources that begin above the chosen zoom, or were not asked for, are left out")
+    func vectorOfflinePlansCoarse() {
+        var request = VectorOfflineDownloadRequest(
+            bounds: .hessen,
+            maximumDetailZoom: 10,
+            includeTopography: true,
+            includeEmergencyFeatures: false
+        )
+        let coarse = VectorOfflinePackageDownloaderService.plans(for: request)
+        #expect(Set(coarse.map(\.source)) == ["basemap", "hillshade", "relief", "extras_polys", "labels"])
+        #expect(coarse.contains(.init(source: "relief", minimumZoom: 5, maximumZoom: 10)))
+
+        request.maximumDetailZoom = 17
+        request.includeTopography = false
+        #expect(VectorOfflinePackageDownloaderService.plans(for: request).map(\.source) == ["basemap"])
+    }
+
+    @Test("All of Hessen with every layer fits up to zoom 15, as the form says")
+    func hessenLimit() {
+        func estimate(_ zoom: Int) -> Int {
+            VectorOfflinePackageDownloaderService.estimatedResourceCount(for: .init(
+                bounds: .hessen,
+                maximumDetailZoom: zoom,
+                includeTopography: true,
+                includeEmergencyFeatures: true
+            ))
+        }
+        #expect(estimate(15) <= TileCoordinateCalculator.maximumOfflineTileCount)
+        #expect(estimate(16) > TileCoordinateCalculator.maximumOfflineTileCount)
     }
 
     @Test("Offline mode downloads from the Mesh Hessen server, never from custom URLs")

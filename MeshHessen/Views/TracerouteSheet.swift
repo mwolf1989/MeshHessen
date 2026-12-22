@@ -562,6 +562,7 @@ private struct TracerouteHopRow: View {
                     Image(systemName: "bolt.fill")
                         .font(.caption2)
                         .foregroundStyle(.orange)
+                        .help("Probably MQTT: no radio reading for the link into this hop")
                         .accessibilityLabel("MQTT hop")
                 }
 

@@ -200,8 +200,29 @@ struct TracerouteHistoryParityTests {
         #expect(result.hops.map(\.nodeName) == ["Relay", "Ziel"])
         #expect(result.hops[0].snr == 3)
         #expect(result.hops[1].snr == -2)
-        #expect(result.hops.allSatisfy { $0.viaMqtt })
+        // IsViaMqtt describes how the reply came in, not the measured radio links.
+        #expect(result.hops.allSatisfy { !$0.viaMqtt })
         #expect(store.loadAll().count == 1)
+    }
+
+    @Test("only the link without a radio reading is marked as MQTT")
+    func mqttPerSegment() {
+        #expect(TracerouteHop.isLikelyMqttLink(0))
+        #expect(!TracerouteHop.isLikelyMqttLink(12))
+        #expect(!TracerouteHop.isLikelyMqttLink(-8))
+        #expect(!TracerouteHop.isLikelyMqttLink(-128))
+        #expect(!TracerouteHop.isLikelyMqttLink(nil))
+    }
+
+    @Test("an MQTT link on the way back marks the whole result")
+    func mqttOnReturnLeg() {
+        let result = TracerouteResult(
+            targetNodeId: 2,
+            targetName: "B",
+            hops: [TracerouteHop(nodeId: 2, nodeName: "B", snr: 3)],
+            returnHops: [TracerouteHop(nodeId: 1, nodeName: "A", viaMqtt: true)]
+        )
+        #expect(result.containsMqttHop)
     }
 
     @Test("a corrupt JSON file does not hide valid history")

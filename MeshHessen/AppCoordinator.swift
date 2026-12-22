@@ -75,6 +75,11 @@ final class AppCoordinator {
     private var expectingDisconnect: Bool = false
     private var expectedDisconnectTimeoutTask: Task<Void, Never>?
     private var pendingLocalNodeDatabaseReset: Bool = false
+    /// Drops the link once our node has restarted (`reconnectAfterExpectedRestart`). Separate
+    /// from `expectingDisconnect`: reading a config back can succeed before the node restarts.
+    @ObservationIgnored private var expectedRestartTask: Task<Void, Never>?
+    /// Extra wait after the announced restart, so that it has really begun.
+    private static let restartGraceSeconds = 2
     /// Set by the first `autoConnectIfEnabled()` call of this app run.
     private var autoConnectAttempted = false
 
@@ -144,6 +149,9 @@ final class AppCoordinator {
         }
         protocol_.onLinkStale = { [weak self] in
             self?.handleLinkStale()
+        }
+        protocol_.onLocalRestartExpected = { [weak self] seconds in
+            self?.reconnectAfterExpectedRestart(in: seconds)
         }
         protocol_.onClientNotification = { [weak self] note in
             guard let self else { return }
@@ -1637,6 +1645,33 @@ final class AppCoordinator {
             // disconnect callback arrives asynchronously and is then dropped by the
             // stale-service guard in `performConnect`, because
             // `handleUnexpectedDisconnect` detaches `activeConnection` first.
+            self.protocol_.disconnect()
+            connection.disconnect()
+            self.handleUnexpectedDisconnect()
+        }
+    }
+
+    /// Our node restarts in `seconds`. Over TCP (and some USB serial chips) nobody tells us:
+    /// the old link just stays silent until the watchdog gives up on it. So drop it ourselves
+    /// and reconnect at once. Bluetooth reports the loss on its own.
+    private func reconnectAfterExpectedRestart(in seconds: Int) {
+        expectedRestartTask?.cancel()
+        guard let connection = activeConnection, connection.type != .bluetooth else { return }
+        let session = connectionSession
+        expectedRestartTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(max(0, seconds) + Self.restartGraceSeconds))
+            } catch {
+                return
+            }
+            // A changed session means the transport noticed by itself or the user reconnected.
+            guard let self, self.connectionSession == session,
+                  let current = self.activeConnection, current === connection,
+                  !self.userRequestedDisconnect, !self.firmwareUpdateInProgress, self.autoReconnectEnabled
+            else { return }
+            AppLogger.shared.log("[Coordinator] Node restarts after an admin write — reconnecting on \(connection.type.rawValue)")
+            // Same teardown order as `handleLinkStale`.
+            self.expectingDisconnect = true
             self.protocol_.disconnect()
             connection.disconnect()
             self.handleUnexpectedDisconnect()

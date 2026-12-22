@@ -43,11 +43,13 @@ struct MessageSearchField: View {
 struct MessageByteCounter: View {
     let text: String
     var replyId: UInt32 = 0
+    /// Direct messages and AEAD channels carry an authentication tag, which costs 8 bytes.
+    var authTag = false
 
     var body: some View {
         let bytes = TextMessageBudget.bytes(of: text)
-        let maximum = TextMessageBudget.maxTextBytes(replyId: replyId)
-        let fits = TextMessageBudget.fits(text: text, replyId: replyId)
+        let maximum = TextMessageBudget.maxTextBytes(replyId: replyId, authTag: authTag)
+        let fits = TextMessageBudget.fits(text: text, replyId: replyId, authTag: authTag)
         VStack(alignment: .trailing, spacing: 2) {
             if !fits {
                 Text("Message too long: \(bytes) of \(maximum) bytes – umlauts, Hebrew and Cyrillic take 2 bytes per character, emoji 4")
@@ -87,6 +89,11 @@ struct DeliveryStateLabel: View {
                 .help(help)
                 .accessibilityLabel("Forwarded")
                 .accessibilityValue(help)
+        case .unproven:
+            Text("⚠ Delivery not proven")
+                .font(.caption2)
+                .foregroundStyle(.orange)
+                .help("A receipt arrived, but the radio found its cryptographic proof invalid. It may be forged, so it is unknown whether the message arrived.")
         case .acknowledged:
             HStack(spacing: 3) {
                 Text("Zugestellt")
@@ -124,7 +131,8 @@ extension DeliveryStateLabel {
     }
 }
 
-/// Signed-ACK marker (firmware 2.8). Flags a receipt, never blocks it.
+/// Signed-ACK marker (firmware 2.8) next to a receipt. New receipts with an invalid proof show
+/// as "Delivery not proven" instead.
 private struct AckProofBadge: View {
     let proof: AckProof
 

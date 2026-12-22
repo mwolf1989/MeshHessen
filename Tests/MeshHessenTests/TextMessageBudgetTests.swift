@@ -24,6 +24,35 @@ struct TextMessageBudgetTests {
         #expect(!TextMessageBudget.fits(text: String(repeating: "a", count: 224), replyId: replyId))
     }
 
+    @Test("An authentication tag leaves 220 bytes, or 215 for a reply")
+    func authTagCostsEightBytes() {
+        let replyId: UInt32 = 0xDEAD_BEEF
+        #expect(TextMessageBudget.maxTextBytes(authTag: true) == 220)
+        #expect(TextMessageBudget.maxTextBytes(replyId: replyId, authTag: true) == 215)
+        #expect(TextMessageBudget.fits(text: String(repeating: "a", count: 220), authTag: true))
+        #expect(!TextMessageBudget.fits(text: String(repeating: "a", count: 221), authTag: true))
+        #expect(TextMessageBudget.fits(text: String(repeating: "a", count: 215), replyId: replyId, authTag: true))
+        #expect(!TextMessageBudget.fits(text: String(repeating: "a", count: 216), replyId: replyId, authTag: true))
+        let cut = TextMessageBudget.truncating(String(repeating: "a", count: 300), authTag: true)
+        #expect(TextMessageBudget.bytes(of: cut) == 220)
+    }
+
+    @MainActor
+    @Test("Only a channel with AEAD needs room for the tag")
+    func aeadChannel() {
+        let state = AppState()
+        state.channels = [
+            ChannelInfo(id: 0, name: "Plain", psk: "", role: "PRIMARY", uplinkEnabled: false, downlinkEnabled: false),
+            ChannelInfo(
+                id: 1, name: "Aead", psk: "", role: "SECONDARY",
+                uplinkEnabled: false, downlinkEnabled: false, useAead: true
+            ),
+        ]
+        #expect(!state.channelUsesAead(0))
+        #expect(state.channelUsesAead(1))
+        #expect(!state.channelUsesAead(5))
+    }
+
     @Test("Characters are not bytes")
     func charactersAreNotBytes() {
         #expect(TextMessageBudget.bytes(of: "ä") == 2)

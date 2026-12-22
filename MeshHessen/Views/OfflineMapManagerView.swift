@@ -177,7 +177,7 @@ struct OfflineMapManagerView: View {
                 }
 
                 if downloadRenderMode == .vector {
-                    Toggle("Include contours and hillshade", isOn: $includeTopography)
+                    Toggle("Include topography and detail layers", isOn: $includeTopography)
                     Toggle("Include fire and rescue features", isOn: $includeEmergencyFeatures)
                     Text("The vector basemap is shared by all three styles. Existing resources are reused, so repeated downloads are incremental.")
                         .font(.caption)
@@ -190,9 +190,15 @@ struct OfflineMapManagerView: View {
                         localized: downloadRenderMode == .vector ? "resources" : "tiles"
                     )
                 )
-                Text("Higher zoom levels grow exponentially. The default 1–14 covers Hessen with roughly 26,000 tiles.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Group {
+                    if downloadRenderMode == .vector {
+                        Text("Higher zoom levels grow exponentially, and each layer counts separately. For all of Hessen with every layer, 15 is the highest possible zoom.")
+                    } else {
+                        Text("Higher zoom levels grow exponentially. The default 1–14 covers Hessen with roughly 26,000 tiles.")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
                 if downloadRenderMode == .raster && MapTilePolicy.isPublicTileServer(descriptor.urlTemplate) {
                     Label(

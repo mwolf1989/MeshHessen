@@ -152,7 +152,11 @@ struct AllChannelsChatView: View {
                         .keyboardShortcut(.return, modifiers: .command)
                 }
 
-                MessageByteCounter(text: trimmedMessage, replyId: replyingTo?.packetId ?? 0)
+                MessageByteCounter(
+                    text: trimmedMessage,
+                    replyId: replyingTo?.packetId ?? 0,
+                    authTag: usesAuthTag
+                )
             }
             .padding(10)
         }
@@ -209,9 +213,11 @@ struct AllChannelsChatView: View {
         messageText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var usesAuthTag: Bool { appState.channelUsesAead(sendChannelIndex) }
+
     private var canSend: Bool {
         !trimmedMessage.isEmpty
-            && TextMessageBudget.fits(text: trimmedMessage, replyId: replyingTo?.packetId ?? 0)
+            && TextMessageBudget.fits(text: trimmedMessage, replyId: replyingTo?.packetId ?? 0, authTag: usesAuthTag)
             && !isSending
             && appState.protocolReady
     }
@@ -232,7 +238,9 @@ struct AllChannelsChatView: View {
     private func send() {
         let text = trimmedMessage
         let replyPacketID = replyingTo?.packetId
-        guard !text.isEmpty, TextMessageBudget.fits(text: text, replyId: replyPacketID ?? 0) else { return }
+        guard !text.isEmpty,
+              TextMessageBudget.fits(text: text, replyId: replyPacketID ?? 0, authTag: usesAuthTag)
+        else { return }
         messageText = ""
         replyingTo = nil
         isSending = true
@@ -248,7 +256,7 @@ struct AllChannelsChatView: View {
 
     private func sendSOS() {
         let extra = trimmedMessage
-        let text = TextMessageBudget.truncating(AlertBell.text(extra))
+        let text = TextMessageBudget.truncating(AlertBell.text(extra), authTag: usesAuthTag)
         messageText = ""
         replyingTo = nil
         isSending = true

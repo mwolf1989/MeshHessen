@@ -422,6 +422,12 @@ final class AppState {
         }
     }
 
+    /// Whether messages on this channel slot carry an AEAD authentication tag, which
+    /// shortens the text that fits (`TextMessageBudget`).
+    func channelUsesAead(_ channelIndex: Int) -> Bool {
+        channels.first { $0.id == channelIndex }?.useAead ?? false
+    }
+
     /// Our own message with this packet id (packet ids are not unique across senders).
     func findOwnMessage(packetId: UInt32, myNodeId: UInt32) -> MessageItem? {
         if let message = allMessages.first(where: { $0.packetId == packetId && $0.fromId == myNodeId }) {
@@ -468,9 +474,10 @@ final class AppState {
     }
 
     /// Only an acknowledgement carries a proof verdict, and an absent verdict
-    /// from a duplicate ACK never erases a verdict already recorded.
-    static func mergedAckProof(_ current: AckProof, incoming: AckProof, state: MessageDeliveryState) -> AckProof {
-        guard state == .acknowledged, incoming != .absent else { return current }
+    /// from a duplicate ACK never erases a verdict already recorded. A valid proof is
+    /// final: a forged copy that follows must not taint the genuine receipt.
+    nonisolated static func mergedAckProof(_ current: AckProof, incoming: AckProof, state: MessageDeliveryState) -> AckProof {
+        guard state == .acknowledged, incoming != .absent, current != .valid else { return current }
         return incoming
     }
 

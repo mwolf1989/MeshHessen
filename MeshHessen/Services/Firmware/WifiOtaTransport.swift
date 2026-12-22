@@ -45,7 +45,7 @@ enum WifiOtaError: LocalizedError, Equatable {
         case .hashRejected:
             String(localized: "The OTA loader rejected the firmware hash. (If another device's OTA loader answered, nothing was written to it.)")
         case .verificationFailed:
-            String(localized: "The firmware hash did not match after the transfer. The device keeps its old firmware.")
+            String(localized: "The firmware hash did not match after the transfer.")
         case .loaderError(let message):
             String(localized: "The OTA loader reported an error: \(message)")
         case .unexpectedResponse(let line):

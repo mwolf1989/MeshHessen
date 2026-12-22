@@ -32,6 +32,10 @@ struct DeliveryStateTests {
         DeliveryEvent(fromId: from, error: .none, relayNode: relay, bearer: bearer)
     }
 
+    static func receipt(_ proof: AckProof) -> DeliveryEvent {
+        DeliveryEvent(fromId: peer, error: .none, ackProof: proof)
+    }
+
     static func nak(_ error: RoutingError, from: UInt32 = me) -> DeliveryEvent {
         DeliveryEvent(fromId: from, error: error)
     }
@@ -160,6 +164,64 @@ struct DeliveryStateTests {
         #expect(message.deliveryState == .acknowledged)
     }
 
+    @Test("A receipt with an invalid proof does not count as delivered")
+    func invalidProofIsUnproven() {
+        var message = Self.dm(state: .forwarded)
+        let applied = message.applyDelivery(Self.receipt(.invalid), myNodeId: Self.me)
+        #expect(applied)
+        #expect(message.deliveryState == .unproven)
+
+        // Neither an unsigned ACK, a relay ACK nor MAX_RETRANSMIT changes that.
+        message.applyDelivery(Self.receipt(.absent), myNodeId: Self.me)
+        message.applyDelivery(Self.receipt(.noKey), myNodeId: Self.me)
+        message.applyDelivery(Self.ack(from: Self.me, relay: 0x5a), myNodeId: Self.me)
+        message.applyDelivery(Self.nak(.maxRetransmit), myNodeId: Self.me)
+        #expect(message.deliveryState == .unproven)
+
+        message.applyDelivery(Self.receipt(.valid), myNodeId: Self.me)
+        #expect(message.deliveryState == .acknowledged)
+        message.applyDelivery(Self.receipt(.invalid), myNodeId: Self.me)
+        #expect(message.deliveryState == .acknowledged)
+    }
+
+    @Test("An unproven receipt gives way to a real NAK and never hides a failure")
+    func unprovenAndFailure() {
+        var message = Self.dm()
+        message.applyDelivery(Self.receipt(.invalid), myNodeId: Self.me)
+        message.applyDelivery(Self.nak(.noRoute), myNodeId: Self.me)
+        #expect(message.deliveryState == .failed(RoutingError.noRoute.describe))
+        let applied = message.applyDelivery(Self.receipt(.invalid), myNodeId: Self.me)
+        #expect(!applied)
+        #expect(message.deliveryState == .failed(RoutingError.noRoute.describe))
+    }
+
+    @Test("Receipts without a verdict or without a key still deliver")
+    func unsignedReceiptsDeliver() {
+        for proof in [AckProof.absent, .noKey, .valid] {
+            var message = Self.dm()
+            message.applyDelivery(Self.receipt(proof), myNodeId: Self.me)
+            #expect(message.deliveryState == .acknowledged)
+        }
+    }
+
+    @Test("A forged copy never replaces a valid proof")
+    func validProofIsFinal() {
+        #expect(AppState.mergedAckProof(.valid, incoming: .invalid, state: .acknowledged) == .valid)
+        #expect(AppState.mergedAckProof(.invalid, incoming: .valid, state: .acknowledged) == .valid)
+        #expect(AppState.mergedAckProof(.absent, incoming: .invalid, state: .acknowledged) == .invalid)
+    }
+
+    @Test("merging: unproven gives way only to acknowledged or failed")
+    func mergingUnproven() {
+        #expect(MessageDeliveryState.unproven.merging(.pending) == .unproven)
+        #expect(MessageDeliveryState.unproven.merging(.forwarded) == .unproven)
+        #expect(MessageDeliveryState.unproven.merging(.acknowledged) == .acknowledged)
+        #expect(MessageDeliveryState.unproven.merging(.failed("x")) == .failed("x"))
+        #expect(MessageDeliveryState.forwarded.merging(.unproven) == .unproven)
+        #expect(MessageDeliveryState.acknowledged.merging(.unproven) == .acknowledged)
+        #expect(MessageDeliveryState.failed("x").merging(.unproven) == .failed("x"))
+    }
+
     @Test("merging: forwarded gives way only to acknowledged or failed")
     func mergingForwarded() {
         #expect(MessageDeliveryState.forwarded.merging(.pending) == .forwarded)
@@ -197,7 +259,8 @@ struct DeliveryStateWiringTests {
         requestID: UInt32,
         error: Meshtastic_Routing.Error = .none,
         relayNode: UInt32 = 0,
-        transport: Meshtastic_MeshPacket.TransportMechanism = .transportInternal
+        transport: Meshtastic_MeshPacket.TransportMechanism = .transportInternal,
+        proof: Meshtastic_MeshPacket.AckProofStatus = .ackProofAbsent
     ) throws {
         var routing = Meshtastic_Routing()
         routing.errorReason = error
@@ -212,6 +275,7 @@ struct DeliveryStateWiringTests {
         packet.decoded = data
         packet.relayNode = relayNode
         packet.transportMechanism = transport
+        packet.ackProofStatus = proof
         var fromRadio = Meshtastic_FromRadio()
         fromRadio.packet = packet
         harness.service.onVirtualFromRadioPayload(try fromRadio.serializedData())
@@ -244,6 +308,40 @@ struct DeliveryStateWiringTests {
         try injectRouting(harness, from: Self.peer, requestID: 4711)
         bubble = try #require(harness.state.dmConversations[Self.peer]?.messages.first)
         #expect(bubble.deliveryState == .acknowledged)
+    }
+
+    @Test("The radio's INVALID verdict reaches the bubble as unproven")
+    func invalidProofReachesBubble() throws {
+        let harness = RemoteAdminHarness.make(withConnection: false)
+        defer { harness.cleanUp() }
+        try harness.setMyNode()
+        harness.state.addOrUpdateDM(ownDM(packetId: 4712), myNodeId: Self.me)
+
+        try injectRouting(harness, from: Self.peer, requestID: 4712, proof: .ackProofInvalid)
+        var bubble = try #require(harness.state.dmConversations[Self.peer]?.messages.first)
+        #expect(bubble.deliveryState == .unproven)
+
+        try injectRouting(harness, from: Self.peer, requestID: 4712, proof: .ackProofValid)
+        bubble = try #require(harness.state.dmConversations[Self.peer]?.messages.first)
+        #expect(bubble.deliveryState == .acknowledged)
+        #expect(bubble.ackProof == .valid)
+    }
+
+    @Test("\"unproven\" survives Core Data")
+    func unprovenPersists() async throws {
+        let persistence = PersistenceController(managedObjectModel: TestModelFactory.makeModel(), inMemory: true)
+        let store = MeshCoreDataStore(persistenceController: persistence)
+        store.upsertMessage(ownDM(packetId: 901), isDirect: true, partnerNodeId: Self.peer, partnerName: "Peer")
+        try await Task.sleep(for: .milliseconds(200))
+        store.updateDeliveryState(
+            requestId: 901,
+            event: DeliveryEvent(fromId: Self.peer, error: .none, ackProof: .invalid),
+            myNodeId: Self.me,
+            storageContext: .directMessage(partnerNodeId: Self.peer)
+        )
+        try await Task.sleep(for: .milliseconds(200))
+        let page = store.fetchDirectMessagePage(partnerNodeId: Self.peer)
+        #expect(page.messages.first?.deliveryState == .unproven)
     }
 
     @Test("A routing answer for someone else's message with the same id changes nothing")

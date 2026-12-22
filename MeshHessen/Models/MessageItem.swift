@@ -77,13 +77,18 @@ enum MessageDeliveryState: Equatable, Sendable {
     /// A relay passed the message on (implicit ACK from our own node); the
     /// addressee has not confirmed it yet. Persisted as `"forwarded"`.
     case forwarded
+    /// The addressee's receipt came with a cryptographic proof the radio found INVALID,
+    /// so it may be forged: we do not know whether the message arrived. Persisted as
+    /// `"unproven"`.
+    case unproven
     case acknowledged
     case failed(String)
 
     /// Merge potentially duplicated or out-of-order routing responses.
     /// A successful acknowledgement is terminal and must never be replaced by
     /// a later timeout/NACK from another transport path. `.forwarded` only
-    /// gives way to `.acknowledged` or `.failed`.
+    /// gives way to `.acknowledged`, `.unproven` or `.failed`, and `.unproven` only to
+    /// `.acknowledged` or `.failed`.
     func merging(_ incoming: MessageDeliveryState) -> MessageDeliveryState {
         switch (self, incoming) {
         case (.acknowledged, _):
@@ -92,9 +97,9 @@ enum MessageDeliveryState: Equatable, Sendable {
             return incoming
         case (.failed, _):
             return self
-        case (.forwarded, .failed):
+        case (.forwarded, .failed), (.forwarded, .unproven), (.unproven, .failed):
             return incoming
-        case (.forwarded, _):
+        case (.forwarded, _), (.unproven, _):
             return self
         case (.pending, .none):
             return self
@@ -135,6 +140,7 @@ struct DeliveryEvent: Sendable {
     var error: RoutingError
     var relayNode: UInt32 = 0
     var bearer: RelayBearer = .unknown
+    var ackProof: AckProof = .absent
 
     var isAck: Bool { error == .none }
 }
@@ -146,6 +152,10 @@ struct DeliveryEvent: Sendable {
 enum TextMessageBudget {
     /// `DATA_PAYLOAD_LEN`: the encoded `Data` proto must fit this.
     static let maxPayloadBytes = 233
+    /// Bound for messages that carry an authentication tag (PKI direct messages and AEAD
+    /// channels): 255-byte LoRa frame − 16-byte header − 12-byte tag − the 2-byte `bitfield`
+    /// the firmware adds. A longer one passes DATA_PAYLOAD_LEN but fails with TOO_LARGE.
+    static let maxAuthPayloadBytes = 225
     /// Portnum (tag + value) + payload tag + two-byte length varint (text ≥ 128 bytes).
     private static let portAndLengthBytes = 5
     /// `reply_id` is fixed32: tag + 4 bytes.
@@ -156,9 +166,14 @@ enum TextMessageBudget {
         text.utf8.count
     }
 
-    /// Text bytes that fit one packet: 228, or 223 for a reply.
-    static func maxTextBytes(replyId: UInt32 = 0) -> Int {
-        maxPayloadBytes - portAndLengthBytes - (replyId != 0 ? replyIdBytes : 0)
+    private static func payloadLimit(authTag: Bool) -> Int {
+        authTag ? maxAuthPayloadBytes : maxPayloadBytes
+    }
+
+    /// Text bytes that fit one packet: 228, or 223 for a reply; with an authentication
+    /// tag 220 and 215.
+    static func maxTextBytes(replyId: UInt32 = 0, authTag: Bool = false) -> Int {
+        payloadLimit(authTag: authTag) - portAndLengthBytes - (replyId != 0 ? replyIdBytes : 0)
     }
 
     /// The `Data` payload of a text message, optionally replying to another packet. No emoji
@@ -178,14 +193,14 @@ enum TextMessageBudget {
         (try? textMessageData(text: text, replyToPacketId: replyId).serializedData().count) ?? Int.max
     }
 
-    static func fits(text: String, replyId: UInt32 = 0) -> Bool {
-        encodedSize(text: text, replyId: replyId) <= maxPayloadBytes
+    static func fits(text: String, replyId: UInt32 = 0, authTag: Bool = false) -> Bool {
+        encodedSize(text: text, replyId: replyId) <= payloadLimit(authTag: authTag)
     }
 
     /// Cuts generated text (SOS / alert bell) to the budget at a Character boundary, so an
     /// emoji or composed grapheme is never split into invalid UTF-8. Never used on user input.
-    static func truncating(_ text: String, replyId: UInt32 = 0) -> String {
-        let limit = maxTextBytes(replyId: replyId)
+    static func truncating(_ text: String, replyId: UInt32 = 0, authTag: Bool = false) -> String {
+        let limit = maxTextBytes(replyId: replyId, authTag: authTag)
         guard bytes(of: text) > limit else { return text }
 
         var result = ""
@@ -201,8 +216,8 @@ enum TextMessageBudget {
 }
 
 /// Firmware 2.8 verdict on the cryptographic proof carried by a routing ACK
-/// (`MeshPacket.ack_proof_status`). Kept separate from `MessageDeliveryState`:
-/// the proof only flags a receipt, it never changes the delivery state.
+/// (`MeshPacket.ack_proof_status`). An invalid proof keeps a receipt from counting as
+/// delivered (`MessageDeliveryState.unproven`); the other verdicts only flag it.
 enum AckProof: Int, Sendable {
     case absent = 0
     case valid = 1
@@ -356,13 +371,26 @@ struct MessageItem: Identifiable, Sendable {
     /// receipt; any other ACK (the firmware's implicit ACK once a relay repeated the
     /// packet) means forwarded; a broadcast is delivered by any ACK. MAX_RETRANSMIT
     /// after a relay ACK is ignored, every other NAK fails the message. A receipt is
-    /// final; a late receipt recovers a failed message. Returns true when applied.
+    /// final; a late receipt recovers a failed message. A receipt whose proof is INVALID
+    /// is no receipt: it leaves the message unproven until one with a valid proof arrives,
+    /// and it never hides a failure. Returns true when applied.
     @discardableResult
     mutating func applyDelivery(_ event: DeliveryEvent, myNodeId: UInt32) -> Bool {
         guard fromId == myNodeId else { return false }
         let broadcast = !isDirect
         let receipt = event.isAck && (broadcast || event.fromId == toId)
         guard deliveryState != .acknowledged else { return false }
+
+        if receipt, event.ackProof == .invalid {
+            if deliveryState == .unproven { return false }
+            if case .failed = deliveryState { return false }
+            deliveryState = .unproven
+            return true
+        }
+        // After a possible forgery an unsigned ACK proves nothing.
+        if event.isAck, deliveryState == .unproven, !(receipt && event.ackProof == .valid) {
+            return false
+        }
 
         if event.isAck {
             if !receipt, event.relayNode != 0 { relayNode = event.relayNode }
@@ -374,7 +402,7 @@ struct MessageItem: Identifiable, Sendable {
             deliveryState = receipt ? .acknowledged : .forwarded
             return true
         }
-        if event.error == .maxRetransmit, deliveryState == .forwarded {
+        if event.error == .maxRetransmit, deliveryState == .forwarded || deliveryState == .unproven {
             return false
         }
         deliveryState = .failed(event.error.describe)
