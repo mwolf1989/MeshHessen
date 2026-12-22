@@ -476,7 +476,7 @@ final class AppState {
     /// Only an acknowledgement carries a proof verdict, and an absent verdict
     /// from a duplicate ACK never erases a verdict already recorded. A valid proof is
     /// final: a forged copy that follows must not taint the genuine receipt.
-    static func mergedAckProof(_ current: AckProof, incoming: AckProof, state: MessageDeliveryState) -> AckProof {
+    nonisolated static func mergedAckProof(_ current: AckProof, incoming: AckProof, state: MessageDeliveryState) -> AckProof {
         guard state == .acknowledged, incoming != .absent, current != .valid else { return current }
         return incoming
     }
