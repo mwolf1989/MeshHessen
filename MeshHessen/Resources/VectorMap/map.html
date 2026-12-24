@@ -236,7 +236,7 @@ function makePinMarker(cls, color, label, lon, lat, onClick, onContext) {
     span.textContent = label;
     el.appendChild(span);
   }
-  if (onClick) el.addEventListener('click', function (ev) { ev.stopPropagation(); onClick(); });
+  if (onClick) el.addEventListener('click', function (ev) { ev.stopPropagation(); onClick(ev); });
   if (onContext) el.addEventListener('contextmenu', function (ev) {
     ev.preventDefault(); ev.stopPropagation(); onContext(ev);
   });
@@ -254,11 +254,11 @@ function setNodes(nodes) {
   nodeMarkers.clear();
   (nodes || []).filter(validPos).forEach(function (n) {
     const m = makePinMarker('node-pin', n.color || '#e53935', n.label || '', n.lon, n.lat,
-      function () { post('nodeclick', { id: n.id }); },
+      function (ev) { post('nodeclick', { id: n.id, x: ev.clientX, y: ev.clientY }); },
       function (ev) { post('nodecontext', { id: n.id, x: ev.clientX, y: ev.clientY }); });
     const el = m.getElement();
-    el.addEventListener('mouseenter', function () { envBoxHoverShow(n.id); });
-    el.addEventListener('mouseleave', function () { envBoxHoverHide(n.id); });
+    el.addEventListener('mouseenter', function () { envBoxHoverShow(n.place); });
+    el.addEventListener('mouseleave', function () { envBoxHoverHide(n.place); });
     nodeMarkers.set(n.id, m);
   });
 }
@@ -279,22 +279,24 @@ function setWaypoints(wps) {
 // Modes: 'off' (none), 'always' (all shown), 'hover' (only while hovering the node).
 
 let envBoxMode = 'off';
-const envBoxById = new Map();      // id -> box data
-const envBoxMarkers = new Map();   // id -> rendered marker
+const envBoxById = new Map();      // place -> box data (one box per spot)
+const envBoxMarkers = new Map();   // place -> rendered marker
 
 function makeEnvBoxEl(it) {
   const el = document.createElement('div');
   el.className = 'env-box' + (it.dark ? ' dark' : '');
-  const title = document.createElement('div');
-  title.className = 'env-title'; title.textContent = it.title || '';
-  el.appendChild(title);
-  (it.lines || []).forEach(function (ln) {
-    const d = document.createElement('div'); d.textContent = ln; el.appendChild(d);
-  });
-  if (it.time) {
-    const tm = document.createElement('div'); tm.className = 'env-time'; tm.textContent = it.time;
-    el.appendChild(tm);
+  function add(text, cls) {
+    const d = document.createElement('div');
+    if (cls) d.className = cls;
+    d.textContent = text;
+    el.appendChild(d);
   }
+  (it.sections || []).forEach(function (s) {
+    add(s.title || '', 'env-title');
+    (s.lines || []).forEach(function (ln) { add(ln); });
+    if (s.time) add(s.time, 'env-time');
+  });
+  if (it.more) add(it.more, 'env-time');
   return el;
 }
 

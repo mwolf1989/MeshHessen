@@ -342,7 +342,7 @@ struct EnvironmentDatabaseTests {
         )
         let overlay = EnvironmentOverlayBuilder.build(revision: 1, nodes: nodes, readings: readings, options: options)
         #expect(overlay.boxes.count == 2)
-        #expect(overlay.boxes.first { $0.nodeId == 1 }?.lines.count == 1)   // virtual SNR not in boxes
+        #expect(overlay.boxes.first { $0.nodeId == 1 }?.sections.first?.lines.count == 1)   // virtual SNR not in boxes
         #expect(overlay.sensorNodes.map(\.title) == ["COLD", "HOT"])
         #expect(overlay.availableMetricKeys == ["temperature", "snr"])
         let surface = overlay.surface

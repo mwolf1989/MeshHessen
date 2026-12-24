@@ -101,14 +101,26 @@ struct EnvironmentNodePosition: Equatable, Sendable {
 
 /// Value box next to a sensor node.
 struct EnvironmentValueBox: Equatable, Sendable, Identifiable {
+    /// The readings of one node.
+    struct Section: Equatable, Sendable {
+        let title: String
+        let lines: [String]
+        let time: String
+    }
+
     let nodeId: UInt32
     let latitude: Double
     let longitude: Double
-    let title: String
-    let lines: [String]
-    let time: String
+    /// One per node of the spot, the newest reading first.
+    let sections: [Section]
+    /// Nodes of the spot that the box does not spell out.
+    let hiddenCount: Int
 
     var id: UInt32 { nodeId }
+
+    var moreText: String? {
+        hiddenCount > 0 ? String(localized: "+\(String(hiddenCount)) more") : nil
+    }
 }
 
 /// Text written on an iso-line (zone average).
@@ -187,9 +199,7 @@ enum EnvironmentOverlayBuilder {
         }
 
         let active = sensors.filter { !options.excludedNodeIds.contains($0.nodeId) }
-        let boxes: [EnvironmentValueBox] = options.boxMode == .off ? [] : active.compactMap { reading in
-            positions[reading.nodeId].map { box(for: reading, at: $0, options: options) }
-        }
+        let boxes = options.boxMode == .off ? [] : Self.boxes(for: active, positions: positions, options: options)
 
         var surface: EnvironmentSurface?
         if options.showHeatmap {
@@ -210,11 +220,36 @@ enum EnvironmentOverlayBuilder {
         )
     }
 
-    private static func box(
-        for reading: EnvironmentNodeSamples,
-        at position: EnvironmentNodePosition,
+    /// One box per spot: nodes with the same coordinates would cover each other's boxes.
+    private static func boxes(
+        for readings: [EnvironmentNodeSamples],
+        positions: [UInt32: EnvironmentNodePosition],
         options: Options
-    ) -> EnvironmentValueBox {
+    ) -> [EnvironmentValueBox] {
+        let stacks = NodeStacks.group(readings) { reading in
+            positions[reading.nodeId].flatMap { NodeStacks.Place(latitude: $0.latitude, longitude: $0.longitude) }
+        }
+        return stacks.compactMap { stack in
+            let ordered = stack.items.sorted {
+                ($1.latestTimestamp ?? .distantPast, $0.nodeId) < ($0.latestTimestamp ?? .distantPast, $1.nodeId)
+            }
+            guard let top = ordered.first.flatMap({ positions[$0.nodeId] }) else { return nil }
+            let shown = ordered.prefix(NodeStacks.maxBoxSections)
+            return EnvironmentValueBox(
+                nodeId: top.nodeId,
+                latitude: top.latitude,
+                longitude: top.longitude,
+                sections: shown.map { section(for: $0, title: positions[$0.nodeId]?.title ?? "", options: options) },
+                hiddenCount: ordered.count - shown.count
+            )
+        }
+    }
+
+    private static func section(
+        for reading: EnvironmentNodeSamples,
+        title: String,
+        options: Options
+    ) -> EnvironmentValueBox.Section {
         let lines = EnvironmentMetricInfo.environmentOnly.compactMap { metric -> String? in
             guard let value = reading.latestValues[metric.key] else { return nil }
             let text = EnvironmentMetricInfo.format(
@@ -227,11 +262,8 @@ enum EnvironmentOverlayBuilder {
         let formatter = DateFormatter()
         formatter.dateFormat = "dd.MM. HH:mm"
         formatter.timeZone = options.timeZone
-        return EnvironmentValueBox(
-            nodeId: position.nodeId,
-            latitude: position.latitude,
-            longitude: position.longitude,
-            title: position.title,
+        return EnvironmentValueBox.Section(
+            title: title,
             lines: lines,
             time: reading.latestTimestamp.map(formatter.string(from:)) ?? ""
         )

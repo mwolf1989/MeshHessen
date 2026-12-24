@@ -1426,32 +1426,58 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
             updateEmergencyAnnotations(map)
         }
 
+        /// One pin per spot: nodes with the same coordinates would cover each other.
         private func updateNodeAnnotations(_ map: MKMapView) {
             let existing = Dictionary(
-                uniqueKeysWithValues: map.annotations.compactMap { annotation -> (UInt32, NodeAnnotation)? in
+                uniqueKeysWithValues: map.annotations.compactMap { annotation -> (NodeStacks.Place, NodeAnnotation)? in
                     guard let annotation = annotation as? NodeAnnotation else { return nil }
-                    return (annotation.nodeId, annotation)
+                    return (annotation.place, annotation)
                 }
             )
-            let visibleNodes = parent.nodes.filter { $0.latitude != nil && $0.longitude != nil }
-            let newIDs = Set(visibleNodes.map(\.id))
-            map.removeAnnotations(existing.compactMap { newIDs.contains($0.key) ? nil : $0.value })
+            let stacks = NodeStacks.stacks(of: parent.nodes)
+            let places = Set(stacks.map(\.place))
+            map.removeAnnotations(existing.compactMap { places.contains($0.key) ? nil : $0.value })
 
-            for node in visibleNodes {
-                guard let latitude = node.latitude, let longitude = node.longitude else { continue }
-                let coordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
-                if let annotation = existing[node.id] {
-                    annotation.coordinate = coordinate
-                    annotation.title = node.name
-                    annotation.colorHex = node.colorHex
-                } else {
-                    let annotation = NodeAnnotation(nodeId: node.id, coordinate: coordinate)
-                    annotation.title = node.name
-                    annotation.subtitle = node.nodeId
-                    annotation.colorHex = node.colorHex
+            for stack in stacks {
+                guard let top = stack.nodes.first,
+                      let latitude = top.latitude, let longitude = top.longitude else { continue }
+                let annotation = existing[stack.place] ?? NodeAnnotation(
+                    place: stack.place,
+                    nodeId: top.id,
+                    coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+                )
+                let title = NodeStacks.label(top.name, count: stack.nodes.count)
+                if annotation.title != title { annotation.title = title }
+                if annotation.nodeId != top.id || annotation.subtitle == nil {
+                    annotation.nodeId = top.id
+                    annotation.subtitle = top.nodeId
+                }
+                annotation.colorHex = top.colorHex
+                annotation.nodeIds = stack.nodes.map(\.id)
+                annotation.names = stack.nodes.map(\.name)
+                if existing[stack.place] == nil {
                     map.addAnnotation(annotation)
+                } else if let view = map.view(for: annotation) as? MKMarkerAnnotationView {
+                    configure(view, for: annotation)
                 }
             }
+        }
+
+        private func configure(_ view: MKMarkerAnnotationView, for node: NodeAnnotation) {
+            view.markerTintColor = node.colorHex.flatMap(Color.init(hex:)).map(NSColor.init) ?? .systemBlue
+            guard node.names.count > 1 else {
+                view.detailCalloutAccessoryView = nil
+                return
+            }
+            let text = ([NodeStacks.title(count: node.names.count)] + node.names).joined(separator: "\n")
+            if let label = view.detailCalloutAccessoryView as? NSTextField {
+                if label.stringValue != text { label.stringValue = text }
+                return
+            }
+            let label = NSTextField(wrappingLabelWithString: text)
+            label.maximumNumberOfLines = 12
+            label.preferredMaxLayoutWidth = 300
+            view.detailCalloutAccessoryView = label
         }
 
         private func updateWaypointAnnotations(_ map: MKMapView) {
@@ -1644,24 +1670,43 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
             showMapMenu(at: point, in: map)
         }
 
+        /// Several nodes at the spot: a list of them, each with its usual menu.
         private func showNodeMenu(_ annotation: NodeAnnotation, at point: CGPoint, in map: MKMapView) {
-            let menu = NSMenu(title: annotation.title ?? String(localized: "Node"))
-            let node = parent.appState.node(forId: annotation.nodeId)
-            addMenuItem(String(localized: "Send Direct Message"), .sendDM(annotation.nodeId), to: menu)
-            addMenuItem(String(localized: "Show Node Info"), .showNodeInfo(annotation.nodeId), to: menu)
-            addMenuItem(String(localized: "Show Telemetry"), .telemetry(annotation.nodeId), to: menu)
-            if annotation.nodeId != parent.appState.myNodeInfo?.nodeId {
-                addMenuItem(String(localized: "Traceroute"), .traceroute(annotation.nodeId), to: menu)
+            let menu: NSMenu
+            if annotation.nodeIds.count > 1 {
+                menu = nodeStackMenu(annotation.nodeIds.map { nodeId in
+                    let item = NSMenuItem(title: nodeMenuTitle(nodeId), action: nil, keyEquivalent: "")
+                    item.submenu = nodeMenu(for: nodeId)
+                    return item
+                })
+            } else {
+                menu = nodeMenu(for: annotation.nodeId)
+            }
+            menu.popUp(positioning: nil, at: point, in: map)
+        }
+
+        private func nodeMenuTitle(_ nodeId: UInt32) -> String {
+            parent.appState.node(forId: nodeId)?.name ?? NodeInfo.placeholderName(for: nodeId)
+        }
+
+        private func nodeMenu(for nodeId: UInt32) -> NSMenu {
+            let menu = NSMenu(title: nodeMenuTitle(nodeId))
+            let node = parent.appState.node(forId: nodeId)
+            addMenuItem(String(localized: "Send Direct Message"), .sendDM(nodeId), to: menu)
+            addMenuItem(String(localized: "Show Node Info"), .showNodeInfo(nodeId), to: menu)
+            addMenuItem(String(localized: "Show Telemetry"), .telemetry(nodeId), to: menu)
+            if nodeId != parent.appState.myNodeInfo?.nodeId {
+                addMenuItem(String(localized: "Traceroute"), .traceroute(nodeId), to: menu)
             }
             if node?.isFavorite == true {
-                addMenuItem(String(localized: "Remote Administration"), .remoteAdmin(annotation.nodeId), to: menu)
+                addMenuItem(String(localized: "Remote Administration"), .remoteAdmin(nodeId), to: menu)
             }
 
             let requestMenu = NSMenu(title: String(localized: "Request Information"))
             for requestType in NodeInfoRequestType.allCases {
                 addMenuItem(
                     requestType.displayName,
-                    .requestInfo(annotation.nodeId, requestType),
+                    .requestInfo(nodeId, requestType),
                     to: requestMenu
                 )
                 requestMenu.items.last?.toolTip = requestType.helpText
@@ -1679,37 +1724,37 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
                 node?.isFavorite == true
                     ? String(localized: "Remove Favorite")
                     : String(localized: "Add Favorite"),
-                .toggleFavorite(annotation.nodeId),
+                .toggleFavorite(nodeId),
                 to: menu
             )
             addMenuItem(
                 node?.isPinned == true ? String(localized: "Unpin") : String(localized: "Pin"),
-                .togglePin(annotation.nodeId),
+                .togglePin(nodeId),
                 to: menu
             )
 
             let colorMenu = NSMenu(title: String(localized: "Set Color"))
             for preset in nodeColorPresets {
-                let item = addMenuItem(preset.name, .setColor(annotation.nodeId, preset.hex), to: colorMenu)
+                let item = addMenuItem(preset.name, .setColor(nodeId, preset.hex), to: colorMenu)
                 item.image = createColorSwatch(hex: preset.hex)
             }
             colorMenu.addItem(.separator())
-            addMenuItem(String(localized: "Clear Color"), .setColor(annotation.nodeId, ""), to: colorMenu)
+            addMenuItem(String(localized: "Clear Color"), .setColor(nodeId, ""), to: colorMenu)
             let colors = NSMenuItem(title: String(localized: "Set Color"), action: nil, keyEquivalent: "")
             colors.submenu = colorMenu
             menu.addItem(colors)
 
-            addMenuItem(String(localized: "Set Note"), .setNote(annotation.nodeId), to: menu)
-            addNodeManagementItems(for: node, nodeId: annotation.nodeId, to: menu)
+            addMenuItem(String(localized: "Set Note"), .setNote(nodeId), to: menu)
+            addNodeManagementItems(for: node, nodeId: nodeId, to: menu)
             menu.addItem(.separator())
-            addMenuItem(String(localized: "Set as My Position"), .setAsMyPosition(annotation.nodeId), to: menu)
-            if LocationLogger.shared.hasPositionLog(for: annotation.nodeId) {
-                let title = parent.pathNodeIds.contains(annotation.nodeId)
+            addMenuItem(String(localized: "Set as My Position"), .setAsMyPosition(nodeId), to: menu)
+            if LocationLogger.shared.hasPositionLog(for: nodeId) {
+                let title = parent.pathNodeIds.contains(nodeId)
                     ? String(localized: "Hide Path")
                     : String(localized: "Show Path")
-                addMenuItem(title, .togglePath(annotation.nodeId), to: menu)
+                addMenuItem(title, .togglePath(nodeId), to: menu)
             }
-            menu.popUp(positioning: nil, at: point, in: map)
+            return menu
         }
 
         private func showWaypointMenu(_ waypoint: MeshWaypoint, at point: CGPoint, in map: MKMapView) {
@@ -1890,7 +1935,7 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
                     ?? MKMarkerAnnotationView(annotation: node, reuseIdentifier: identifier)
                 view.annotation = node
                 view.canShowCallout = true
-                view.markerTintColor = node.colorHex.flatMap(Color.init(hex:)).map(NSColor.init) ?? .systemBlue
+                configure(view, for: node)
                 return view
             }
             if let waypoint = annotation as? WaypointAnnotation {
@@ -2073,14 +2118,20 @@ private final class MapContextAction: NSObject {
     init(_ kind: Kind) { self.kind = kind }
 }
 
+/// The pin of one spot with all nodes there.
 private final class NodeAnnotation: NSObject, MKAnnotation {
-    let nodeId: UInt32
+    let place: NodeStacks.Place
+    /// The node on top.
+    var nodeId: UInt32
+    var nodeIds: [UInt32] = []
+    var names: [String] = []
     @objc dynamic var coordinate: CLLocationCoordinate2D
     @objc dynamic var title: String?
     @objc dynamic var subtitle: String?
     var colorHex: String?
 
-    init(nodeId: UInt32, coordinate: CLLocationCoordinate2D) {
+    init(place: NodeStacks.Place, nodeId: UInt32, coordinate: CLLocationCoordinate2D) {
+        self.place = place
         self.nodeId = nodeId
         self.coordinate = coordinate
     }
@@ -2136,6 +2187,16 @@ private final class TracerouteSegmentAnnotation: NSObject, MKAnnotation {
     }
 }
 
+/// The menu of a spot with several nodes, headed by their number.
+@MainActor
+func nodeStackMenu(_ items: [NSMenuItem]) -> NSMenu {
+    let title = NodeStacks.title(count: items.count)
+    let menu = NSMenu(title: title)
+    menu.addItem(.sectionHeader(title: title))
+    for item in items { menu.addItem(item) }
+    return menu
+}
+
 // MARK: - Environment overlay (raster map)
 
 private final class EnvironmentBoxAnnotation: NSObject, MKAnnotation {
@@ -2172,21 +2233,22 @@ private final class EnvironmentBoxAnnotationView: MKAnnotationView {
     required init?(coder: NSCoder) { nil }
 
     func configure(with box: EnvironmentValueBox, dark: Bool) {
-        let text = NSMutableAttributedString(
-            string: box.title,
-            attributes: [.font: NSFont.boldSystemFont(ofSize: 11), .foregroundColor: NSColor.black]
-        )
-        for line in box.lines {
-            text.append(NSAttributedString(
-                string: "\n\(line)",
-                attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.black]
-            ))
+        let text = NSMutableAttributedString()
+        func append(_ string: String, font: NSFont, color: NSColor = .black) {
+            text.append(NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: color]))
         }
-        if !box.time.isEmpty {
-            text.append(NSAttributedString(
-                string: "\n\(box.time)",
-                attributes: [.font: NSFont.systemFont(ofSize: 10), .foregroundColor: NSColor.black.withAlphaComponent(0.65)]
-            ))
+        let faded = NSColor.black.withAlphaComponent(0.65)
+        for section in box.sections {
+            append((text.length == 0 ? "" : "\n") + section.title, font: .boldSystemFont(ofSize: 11))
+            for line in section.lines {
+                append("\n\(line)", font: .systemFont(ofSize: 11))
+            }
+            if !section.time.isEmpty {
+                append("\n\(section.time)", font: .systemFont(ofSize: 10), color: faded)
+            }
+        }
+        if let more = box.moreText {
+            append("\n\(more)", font: .systemFont(ofSize: 10), color: faded)
         }
         label.attributedStringValue = text
         let size = label.fittingSize

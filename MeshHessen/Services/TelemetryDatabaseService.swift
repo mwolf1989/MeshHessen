@@ -1672,7 +1672,8 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         source: RfLinkSource,
         timestamp: Date
     ) {
-        guard observer != 0, neighbor != 0, observer != neighbor else { return }
+        guard observer != 0, neighbor != 0, observer != neighbor,
+              observer != TracerouteHop.unknownNodeId, neighbor != TracerouteHop.unknownNodeId else { return }
         let snr = snr == 0 ? nil : snr
         let ts = timestamp.timeIntervalSince1970
         enqueueWrite { service, db in

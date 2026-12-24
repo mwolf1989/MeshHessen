@@ -127,6 +127,16 @@
         }
       }
     },
+    "%@ nodes at this location" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Nodes an diesem Standort"
+          }
+        }
+      }
+    },
     "%@ nodes depend on it" : {
       "localizations" : {
         "de" : {
@@ -209,6 +219,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld devices in DFU mode are in range and cannot be told apart. Switch the others off or move them away, then repeat the update (recovery mode)."
+          }
+        }
+      }
+    },
+    "+%@ more" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%@ weitere"
           }
         }
       }

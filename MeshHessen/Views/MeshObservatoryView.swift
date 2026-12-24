@@ -218,7 +218,7 @@ struct MeshObservatoryView: View {
             }
             return ObservatoryMapNode(
                 id: id, name: node.displayName, latitude: latitude, longitude: longitude,
-                mark: mark, isSelected: selection.contains(id)
+                mark: mark, linkCount: snapshot.graph.partnerCount(of: id), isSelected: selection.contains(id)
             )
         }
     }
