@@ -1077,43 +1077,16 @@ final class AppCoordinator {
 
     // MARK: - Message history
 
-    /// Loads the next older persisted page for a channel and prepends it to
-    /// the live message collection without creating duplicates.
+    /// Loads the next older persisted page for a channel into the live message collection.
     @discardableResult
     func loadOlderChannelMessages(_ channelIndex: Int, limit: Int = 50) -> MessagePage {
-        let context = MessageStorageContext.channel(channelIndex)
-        let cursor = appState.channelMessages[channelIndex]?.first.map {
-            MessagePageCursor(
-                createdAt: $0.createdAt,
-                persistenceKey: $0.persistenceKey(in: context)
-            )
-        }
-        let page = coreDataStore.fetchChannelMessagePage(
-            channelIndex: channelIndex,
-            limit: limit,
-            before: cursor
-        )
-        appState.prependChannelMessages(page.messages, channelIndex: channelIndex)
-        return page
+        coreDataStore.loadOlderChannelMessages(channelIndex, into: appState, limit: limit)
     }
 
     /// Loads the next older persisted page for a direct conversation.
     @discardableResult
     func loadOlderDirectMessages(for nodeId: UInt32, limit: Int = 50) -> MessagePage {
-        let context = MessageStorageContext.directMessage(partnerNodeId: nodeId)
-        let cursor = appState.dmConversations[nodeId]?.messages.first.map {
-            MessagePageCursor(
-                createdAt: $0.createdAt,
-                persistenceKey: $0.persistenceKey(in: context)
-            )
-        }
-        let page = coreDataStore.fetchDirectMessagePage(
-            partnerNodeId: nodeId,
-            limit: limit,
-            before: cursor
-        )
-        appState.prependDirectMessages(page.messages, partnerNodeId: nodeId)
-        return page
+        coreDataStore.loadOlderDirectMessages(partnerNodeId: nodeId, into: appState, limit: limit)
     }
 
     func searchChannelMessages(

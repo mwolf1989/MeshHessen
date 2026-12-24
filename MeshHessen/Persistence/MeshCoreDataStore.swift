@@ -42,12 +42,16 @@ final class MeshCoreDataStore {
     /// Every channel and DM partner starts with at least its newest messages, even
     /// when nothing arrived in the last 24 h (Windows `HistoryFloor`).
     private let initialMessagesPerConversation = 20
+    /// Upper limit for the messages of the last 24 h loaded at start.
+    private let initialMessageLimit: Int
 
     init(
         persistenceController: PersistenceController,
+        initialMessageLimit: Int = 10_000,
         isMessageHistoryEnabled: @escaping () -> Bool = { true }
     ) {
         self.persistenceController = persistenceController
+        self.initialMessageLimit = initialMessageLimit
         self.isMessageHistoryEnabled = isMessageHistoryEnabled
     }
 
@@ -622,6 +626,28 @@ final class MeshCoreDataStore {
             limit: limit,
             before: cursor
         )
+    }
+
+    /// Loads the newest stored channel messages that are not in memory yet and returns them.
+    ///
+    /// The page is counted from the newest stored message, not from the oldest one in memory: a
+    /// message that arrives late with an old time lies before stored messages that were never
+    /// loaded, and paging from it would skip them.
+    @MainActor
+    func loadOlderChannelMessages(_ channelIndex: Int, into appState: AppState, limit: Int = 50) -> MessagePage {
+        let loadedCount = appState.channelMessages[channelIndex]?.count ?? 0
+        let page = fetchChannelMessagePage(channelIndex: channelIndex, limit: loadedCount + limit)
+        let added = appState.prependChannelMessages(page.messages, channelIndex: channelIndex)
+        return MessagePage(messages: added, nextCursor: page.nextCursor)
+    }
+
+    /// The same for a direct conversation.
+    @MainActor
+    func loadOlderDirectMessages(partnerNodeId: UInt32, into appState: AppState, limit: Int = 50) -> MessagePage {
+        let loadedCount = appState.dmConversations[partnerNodeId]?.messages.count ?? 0
+        let page = fetchDirectMessagePage(partnerNodeId: partnerNodeId, limit: loadedCount + limit)
+        let added = appState.prependDirectMessages(page.messages, partnerNodeId: partnerNodeId)
+        return MessagePage(messages: added, nextCursor: page.nextCursor)
     }
 
     private static func directHistoryPredicate(partnerNodeId: UInt32) -> NSPredicate {
@@ -1247,7 +1273,9 @@ final class MeshCoreDataStore {
             NSPredicate(format: "createdAt >= %@", recentCutoff as NSDate),
             NSPredicate(format: "createdAt == nil"),
         ])
-        messageRequest.fetchLimit = 10_000 // Safety cap for large databases
+        // Safety cap for large databases: the newest ones, so that no recent message is missing.
+        let recentCount = (try? context.count(for: messageRequest)) ?? 0
+        messageRequest.fetchOffset = max(0, recentCount - initialMessageLimit)
         var seenPersistenceKeys = Set<String>()
         // Messages received before the history was loaded. Everything else is new to
         // the state, so it is added without searching the lists for a copy.

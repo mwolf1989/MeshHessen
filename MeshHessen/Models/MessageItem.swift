@@ -366,6 +366,16 @@ struct MessageItem: Identifiable, Sendable {
         return index
     }
 
+    /// Adds stored messages to a list sorted by time. They are usually older than all of it, but may
+    /// also belong into a gap behind a message that arrived late.
+    static func merge(stored: [MessageItem], into list: [MessageItem]) -> [MessageItem] {
+        let merged = stored + list
+        guard let lastStored = stored.last, let first = list.first, lastStored.createdAt > first.createdAt else {
+            return merged
+        }
+        return merged.sorted { $0.createdAt < $1.createdAt }
+    }
+
     /// Applies a routing ACK/NAK to one of our own messages, with the Android rules
     /// (Windows `MessageItem.ApplyDelivery`): only an ACK from the addressed node is a
     /// receipt; any other ACK (the firmware's implicit ACK once a relay repeated the
