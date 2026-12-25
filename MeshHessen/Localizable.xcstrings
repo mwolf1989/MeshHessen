@@ -57,12 +57,112 @@
         }
       }
     },
+    "%@ carries %@ of the connections in the mesh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ trägt %@ der Verbindungen im Mesh"
+          }
+        }
+      }
+    },
+    "%@ days ago" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vor %@ Tagen"
+          }
+        }
+      }
+    },
     "%@ dropped sends at %@ own airtime: the node may be overloaded as a relay." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ verworfene Sendungen bei %@ eigener Sendezeit: Der Node ist als Weiterleiter möglicherweise überlastet."
+          }
+        }
+      }
+    },
+    "%@ groups with %@ nodes in total without a known radio path to you" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Gruppen mit zusammen %@ Nodes ohne bekannten Funkweg zu dir"
+          }
+        }
+      }
+    },
+    "%@ h ago" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vor %@ h"
+          }
+        }
+      }
+    },
+    "%@ is the only known radio neighbor of your node" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist der einzige bekannte Funknachbar deines Nodes"
+          }
+        }
+      }
+    },
+    "%@ nodes arrived only over MQTT" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Nodes kamen nur über MQTT an"
+          }
+        }
+      }
+    },
+    "%@ nodes at this location" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Nodes an diesem Standort"
+          }
+        }
+      }
+    },
+    "%@ nodes depend on it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Nodes hängen daran"
+          }
+        }
+      }
+    },
+    "%@ nodes lie beyond the hop limit of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Nodes liegen hinter dem Hop-Limit von %@"
+          }
+        }
+      }
+    },
+    "%@ nodes observed only through it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Nodes nur über ihn beobachtet"
           }
         }
       }
@@ -87,6 +187,26 @@
         }
       }
     },
+    "%@: %@ nodes depend on this node" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: %@ Nodes hängen an diesem Node"
+          }
+        }
+      }
+    },
+    "%@: %@ nodes observed only through this node" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: %@ Nodes nur über diesen Node beobachtet"
+          }
+        }
+      }
+    },
     "%lld devices in DFU mode are in range and cannot be told apart. Switch the others off or move them away, then repeat the update (recovery mode)." : {
       "localizations" : {
         "de" : {
@@ -99,6 +219,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld devices in DFU mode are in range and cannot be told apart. Switch the others off or move them away, then repeat the update (recovery mode)."
+          }
+        }
+      }
+    },
+    "+%@ more" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%@ weitere"
           }
         }
       }
@@ -127,12 +257,52 @@
         }
       }
     },
+    "Beyond the hop limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinter dem Hop-Limit"
+          }
+        }
+      }
+    },
+    "both directions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "beide Richtungen"
+          }
+        }
+      }
+    },
+    "By the known links nobody is cut off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach den bekannten Strecken wird niemand abgetrennt."
+          }
+        }
+      }
+    },
     "Canceled relays: %@ (another node was faster)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abgebrochene Weiterleitungen: %@ (ein anderer Node war schneller)"
+          }
+        }
+      }
+    },
+    "carries %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "trägt %@"
           }
         }
       }
@@ -167,12 +337,142 @@
         }
       }
     },
+    "Clear selection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auswahl aufheben"
+          }
+        }
+      }
+    },
+    "Click a node on the map or in the list. You then see its known links and can play through its failure. ⌘-click selects several nodes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klicke einen Node auf der Karte oder in der Liste an. Du siehst dann seine bekannten Strecken und kannst seinen Ausfall durchspielen. ⌘-Klick wählt mehrere Nodes."
+          }
+        }
+      }
+    },
+    "Click opens the Mesh Observatory." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klick öffnet das Mesh Observatory."
+          }
+        }
+      }
+    },
+    "Computed with the observed links, with relaying by every node except Client Mute." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerechnet wird mit den beobachteten Strecken, mit Weiterleitung durch jeden Node außer Client Mute."
+          }
+        }
+      }
+    },
+    "confirmed in both directions: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in beide Richtungen belegt: %@"
+          }
+        }
+      }
+    },
+    "confirmed, open: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "belegt, offen: %@"
+          }
+        }
+      }
+    },
+    "Confirmed: %@ of %@ affected nodes report their neighbors themselves." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belegt: %@ von %@ betroffenen Nodes melden ihre Nachbarn selbst."
+          }
+        }
+      }
+    },
+    "Confirmed: %@ of %@ of these nodes report their neighbors themselves and name no other path. A second radio path or a safe power supply pays off here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belegt: %@ von %@ dieser Nodes melden ihre Nachbarn selbst und nennen keinen anderen Weg. Ein zweiter Funkweg oder eine sichere Stromversorgung lohnt sich hier."
+          }
+        }
+      }
+    },
+    "Critical nodes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kritische Nodes"
+          }
+        }
+      }
+    },
+    "Critical, confirmed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kritisch, belegt"
+          }
+        }
+      }
+    },
+    "Critical, open" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kritisch, offen"
+          }
+        }
+      }
+    },
+    "Cut off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgetrennt"
+          }
+        }
+      }
+    },
     "Data basis: recorded over %@ days, direct neighbors in the window: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Datenbasis: Aufzeichnung über %@ Tage, direkte Nachbarn im Zeitfenster: %@"
+          }
+        }
+      }
+    },
+    "data coverage %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datenabdeckung %@"
           }
         }
       }
@@ -193,12 +493,82 @@
         }
       }
     },
+    "Direct neighbor of your node" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direkter Nachbar deines Nodes"
+          }
+        }
+      }
+    },
+    "Does not relay: role Client Mute" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leitet nicht weiter: Rolle Client Mute"
+          }
+        }
+      }
+    },
+    "End simulation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simulation beenden"
+          }
+        }
+      }
+    },
     "Evaluated only from %@ on: the node got other radio settings then, older readings are not comparable." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ausgewertet wird erst ab %@: Da hat der Node andere Funkeinstellungen bekommen, ältere Werte sind nicht vergleichbar."
+          }
+        }
+      }
+    },
+    "Evaluating…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird ausgewertet …"
+          }
+        }
+      }
+    },
+    "Everything your node reaches over the radio runs through this one node. If it fails, your node is cut off from the mesh." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles, was dein Node über Funk erreicht, läuft über diesen einen Node. Fällt er aus, ist dein Node vom Mesh getrennt."
+          }
+        }
+      }
+    },
+    "Failed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgefallen"
+          }
+        }
+      }
+    },
+    "From the mesh health of your own station." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus der Mesh-Gesundheit der eigenen Station."
           }
         }
       }
@@ -213,12 +583,142 @@
         }
       }
     },
+    "Heard only over MQTT" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur über MQTT gehört"
+          }
+        }
+      }
+    },
+    "Heard over the radio" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Über Funk gehört"
+          }
+        }
+      }
+    },
+    "hears it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hört ihn"
+          }
+        }
+      }
+    },
     "Hints from the readings taken together:" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hinweise aus der Kombination der Werte:"
+          }
+        }
+      }
+    },
+    "Hop limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hop-Limit"
+          }
+        }
+      }
+    },
+    "If the node fails, so many pairs of nodes no longer reach each other with a hop limit of %@. Hardly anyone is cut off then, but the paths become too long." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fällt der Node aus, erreichen sich so viele Node-Paare nicht mehr mit einem Hop-Limit von %@. Abgetrennt ist dann kaum jemand, aber die Wege werden zu lang."
+          }
+        }
+      }
+    },
+    "In the whole mesh the node carries %@ of the connections, computed with a hop limit of %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im ganzen Mesh trägt der Node %@ der Verbindungen, gerechnet mit einem Hop-Limit von %@."
+          }
+        }
+      }
+    },
+    "is heard by it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wird von ihm gehört"
+          }
+        }
+      }
+    },
+    "It is therefore not on the map, and its radio links (%@) are missing there. You can set a position in the settings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Er steht deshalb nicht auf der Karte, und seine Funkstrecken (%@) fehlen dort. Eine Position kannst du in den Einstellungen setzen."
+          }
+        }
+      }
+    },
+    "Known links" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekannte Strecken"
+          }
+        }
+      }
+    },
+    "Last 90 days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte 90 Tage"
+          }
+        }
+      }
+    },
+    "Lines: color by SNR reserve" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linien: Farbe nach SNR-Reserve"
+          }
+        }
+      }
+    },
+    "links: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strecken: %@"
+          }
+        }
+      }
+    },
+    "Load-bearing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tragend"
           }
         }
       }
@@ -253,6 +753,16 @@
         }
       }
     },
+    "Mesh Observatory" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesh Observatory"
+          }
+        }
+      }
+    },
     "Messages and nodes of this session will not be saved. Quit the app and check that there is enough free disk space.\n\n%@" : {
       "localizations" : {
         "de" : {
@@ -265,6 +775,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Messages and nodes of this session will not be saved. Quit the app and check that there is enough free disk space.\n\n%@"
+          }
+        }
+      }
+    },
+    "Needs attention" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handlungsbedarf"
+          }
+        }
+      }
+    },
+    "No known radio path to you" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein bekannter Funkweg zu dir"
+          }
+        }
+      }
+    },
+    "No radio links in the period yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Funkstrecken im Zeitraum"
+          }
+        }
+      }
+    },
+    "No radio path to you is confirmed for them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für sie ist kein Funkweg zu dir belegt."
+          }
+        }
+      }
+    },
+    "no SNR" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kein SNR"
+          }
+        }
+      }
+    },
+    "Node Info" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node-Info"
+          }
+        }
+      }
+    },
+    "Nodes heard" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gehörte Nodes"
+          }
+        }
+      }
+    },
+    "nodes heard with a known link: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gehörte Nodes mit bekannter Strecke: %@"
+          }
+        }
+      }
+    },
+    "Nodes that lose their known radio path: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nodes, die ihren bekannten Funkweg verlieren: %@"
+          }
+        }
+      }
+    },
+    "Nodes that stay connected, but only over more relays than a hop limit of %@ allows: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nodes, die verbunden bleiben, aber nur über mehr Weiterleitungen, als ein Hop-Limit von %@ erlaubt: %@"
           }
         }
       }
@@ -289,12 +899,142 @@
         }
       }
     },
+    "Not confirmed: hardly any of the affected nodes reports its neighbors. There may be further paths." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht belegt: Kaum einer der betroffenen Nodes meldet seine Nachbarn. Es kann weitere Wege geben."
+          }
+        }
+      }
+    },
+    "Not confirmed: who else hears these nodes was never reported. A traceroute to %@ shows whether there is a second path." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht belegt: Wer diese Nodes sonst noch hört, wurde nie gemeldet. Ein Traceroute zu %@ zeigt, ob es einen zweiten Weg gibt."
+          }
+        }
+      }
+    },
+    "Not heard" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht gehört"
+          }
+        }
+      }
+    },
+    "Not heard in the period" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Zeitraum nicht selbst gehört"
+          }
+        }
+      }
+    },
+    "Nothing can be said about a failure: no link to a remaining node is known." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Über einen Ausfall lässt sich nichts sagen: Es ist keine Strecke zu einem verbleibenden Node bekannt."
+          }
+        }
+      }
+    },
+    "Nothing conspicuous in the observed data" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichts Auffälliges in den beobachteten Daten"
+          }
+        }
+      }
+    },
+    "One group of %@ nodes without a known radio path to you" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Gruppe mit %@ Nodes ohne bekannten Funkweg zu dir"
+          }
+        }
+      }
+    },
+    "One node arrived only over MQTT" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Node kam nur über MQTT an"
+          }
+        }
+      }
+    },
+    "One node lies beyond the hop limit of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Node liegt hinter dem Hop-Limit von %@"
+          }
+        }
+      }
+    },
+    "Only %@ of %@ nodes heard have a known radio link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur %@ von %@ gehörten Nodes haben eine bekannte Funkstrecke"
+          }
+        }
+      }
+    },
     "Only %@ of %@ traceroutes answered while your own reception is unremarkable: the problem is more likely in remote parts of the mesh or at the target." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nur %@ von %@ Traceroutes beantwortet, der eigene Empfang ist unauffällig: Das Problem liegt eher in entfernten Abschnitten des Meshes oder am Ziel."
+          }
+        }
+      }
+    },
+    "Only MQTT" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur MQTT"
+          }
+        }
+      }
+    },
+    "Over the known links more relays would be needed than your node allows. Shorter paths may exist but were not observed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Über die bekannten Strecken wären mehr Weiterleitungen nötig, als dein Node erlaubt. Kürzere Wege können bestehen, wurden aber nicht beobachtet."
+          }
+        }
+      }
+    },
+    "over the radio: %@, only over MQTT: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "über Funk: %@, nur über MQTT: %@"
           }
         }
       }
@@ -359,6 +1099,16 @@
         }
       }
     },
+    "own reception" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eigener Empfang"
+          }
+        }
+      }
+    },
     "path changes" : {
       "localizations" : {
         "de" : {
@@ -409,12 +1159,32 @@
         }
       }
     },
+    "Position unknown, so the node is not on the map" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position unbekannt, der Node steht deshalb nicht auf der Karte"
+          }
+        }
+      }
+    },
     "Radio delivers %@ of the usual packets, MQTT %@: the node currently depends on the MQTT path." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Über Funk kommen %@ der üblichen Pakete, über MQTT %@: Der Node hängt gerade am MQTT-Weg."
+          }
+        }
+      }
+    },
+    "Radio links" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funkstrecken"
           }
         }
       }
@@ -499,6 +1269,16 @@
         }
       }
     },
+    "Refresh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktualisieren"
+          }
+        }
+      }
+    },
     "Related to the time the radio could listen: %@" : {
       "localizations" : {
         "de" : {
@@ -509,12 +1289,62 @@
         }
       }
     },
+    "Relays to you over known links: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiterleitungen bis zu dir über bekannte Strecken: %@"
+          }
+        }
+      }
+    },
+    "Search nodes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nodes suchen"
+          }
+        }
+      }
+    },
+    "Selected nodes: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgewählte Nodes: %@"
+          }
+        }
+      }
+    },
     "Sent automatically – the sender's program states that a bot or script wrote this message, not a person. The statement comes from the sender itself and cannot be verified." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatisch gesendet – das Programm des Absenders gibt an, dass ein Bot oder Skript diese Nachricht geschrieben hat, kein Mensch. Die Angabe stammt vom Absender selbst und ist nicht überprüfbar."
+          }
+        }
+      }
+    },
+    "Show" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigen"
+          }
+        }
+      }
+    },
+    "Show all" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles zeigen"
           }
         }
       }
@@ -2611,6 +3441,26 @@
         }
       }
     },
+    "Simulate failure" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausfall simulieren"
+          }
+        }
+      }
+    },
+    "Simulated failure: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simulierter Ausfall: %@"
+          }
+        }
+      }
+    },
     "SOS is locked in kiosk mode." : {
       "localizations" : {
         "de" : {
@@ -2637,12 +3487,52 @@
         }
       }
     },
+    "The load of the nodes and the failure simulation are computed with this hop limit. 3 is the default of the firmware. The client does not know the hop limit of the other nodes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit diesem Hop-Limit rechnen die tragenden Nodes und die Ausfallsimulation. 3 ist die Voreinstellung der Firmware. Das Hop-Limit der anderen Nodes kennt der Client nicht."
+          }
+        }
+      }
+    },
+    "The mesh as it was observed. What is missing here was not seen. That does not mean it is not there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Mesh, wie es beobachtet wurde. Was hier fehlt, wurde nicht gesehen. Das heißt nicht, dass es fehlt."
+          }
+        }
+      }
+    },
+    "The observatory is locked" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Observatory ist gesperrt"
+          }
+        }
+      }
+    },
     "The radio rebooted %@ times in 24 hours: check the power supply." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das Funkgerät ist in 24 Stunden %@-mal neu gestartet: Stromversorgung prüfen."
+          }
+        }
+      }
+    },
+    "The structure figures only speak about this part. Traceroutes to single nodes fill the gaps." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Strukturwerte sprechen nur über diesen Teil. Traceroutes zu einzelnen Nodes füllen die Lücken."
           }
         }
       }
@@ -2663,6 +3553,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Wert beschreibt die Funkumgebung des verbundenen Nodes, nicht den Zustand des ganzen Meshes."
+          }
+        }
+      }
+    },
+    "They come from your own direct reception, traceroutes and NeighborInfo." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie entstehen aus eigenem Direktempfang, Traceroutes und NeighborInfo."
+          }
+        }
+      }
+    },
+    "They hear each other. A path to your node was not observed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie hören sich untereinander. Ein Weg zu deinem Node wurde nicht beobachtet."
           }
         }
       }
@@ -2699,12 +3609,62 @@
         }
       }
     },
+    "Topology coverage" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Topologie-Abdeckung"
+          }
+        }
+      }
+    },
+    "Traceroute of %@: answered. The measured links are included." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traceroute vom %@: beantwortet. Die gemessenen Strecken sind eingerechnet."
+          }
+        }
+      }
+    },
+    "Traceroute of %@: no answer." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traceroute vom %@: ohne Antwort."
+          }
+        }
+      }
+    },
+    "Traceroute of %@: running. The answer can take up to three minutes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traceroute vom %@: läuft. Die Antwort kann bis zu drei Minuten dauern."
+          }
+        }
+      }
+    },
     "Traceroutes: %@ of %@ answered" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Traceroutes: %@ von %@ beantwortet"
+          }
+        }
+      }
+    },
+    "Unlock kiosk mode to view the Mesh Observatory." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entsperre den Kioskmodus, um das Mesh Observatory zu sehen."
           }
         }
       }
@@ -2741,6 +3701,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ohne Daten und deshalb nicht im Wert: %@"
+          }
+        }
+      }
+    },
+    "Your node" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Node"
+          }
+        }
+      }
+    },
+    "Your own node has failed too, so this is seen from %@, the best connected node that stays." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein eigener Node ist dabei ausgefallen. Gesehen wird deshalb von %@ aus, dem bestverbundenen Node, der bleibt."
+          }
+        }
+      }
+    },
+    "Your own node has no position" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein eigener Node hat keine Position"
           }
         }
       }

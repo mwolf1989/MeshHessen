@@ -107,6 +107,7 @@ struct MeshHessenApp: App {
                     coordinator.appState.mapDetached = true
                     openWindow(id: "map")
                 }
+                Button("Mesh Observatory") { openWindow(id: "observatory") }
             }
         }
 
@@ -150,6 +151,22 @@ struct MeshHessenApp: App {
         }
         .windowStyle(.titleBar)
         .defaultSize(width: 1180, height: 760)
+        .windowResizability(.contentMinSize)
+
+        // MARK: - Mesh Observatory
+        Window("Mesh Observatory", id: "observatory") {
+            MeshObservatoryView()
+                .font(settings.scaledBodyFont)
+                .environment(\.locale, settings.appLocale)
+                .preferredColorScheme(settings.preferredColorScheme)
+                .environment(\.appState, coordinator.appState)
+                .environment(\.managedObjectContext, persistenceController.container.viewContext)
+                .environment(\.persistenceController, persistenceController)
+                .environment(coordinator)
+                .environment(\.dynamicTypeSize, settings.dynamicTypeSize)
+        }
+        .windowStyle(.titleBar)
+        .defaultSize(width: 1180, height: 780)
         .windowResizability(.contentMinSize)
 
         // MARK: - Device Display Mirror

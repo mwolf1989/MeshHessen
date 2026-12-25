@@ -232,7 +232,7 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
             case "viewport":
                 updateViewport(from: payload)
             case "nodeclick":
-                if let nodeId = Self.uint32(payload["id"]) { parent.onShowNodeInfo(nodeId) }
+                if let nodeId = Self.uint32(payload["id"]) { openNode(nodeId, at: menuPoint(from: payload)) }
             case "nodecontext":
                 guard let nodeId = Self.uint32(payload["id"]) else { return }
                 showNodeMenu(nodeId: nodeId, at: menuPoint(from: payload))
@@ -342,14 +342,16 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
                 return
             }
             let dark = parent.configuration.source == .dark
-            let boxes: [[String: Any]] = overlay.boxes.map { box in
-                [
-                    "id": box.nodeId,
+            let boxes: [[String: Any]] = overlay.boxes.compactMap { box in
+                guard let place = NodeStacks.Place(latitude: box.latitude, longitude: box.longitude) else { return nil }
+                return [
+                    "id": place.key,
                     "lon": box.longitude,
                     "lat": box.latitude,
-                    "title": box.title,
-                    "lines": box.lines,
-                    "time": box.time,
+                    "sections": box.sections.map { section in
+                        ["title": section.title, "lines": section.lines, "time": section.time] as [String: Any]
+                    },
+                    "more": box.moreText ?? "",
                     "dark": dark,
                 ]
             }
@@ -501,8 +503,9 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
         }
 
         private func nodePayload() -> [[String: Any]] {
-            parent.nodes.compactMap { node in
-                guard let latitude = node.latitude, let longitude = node.longitude else { return nil }
+            NodeStacks.stacks(of: parent.nodes).compactMap { stack in
+                guard let node = stack.nodes.first,
+                      let latitude = node.latitude, let longitude = node.longitude else { return nil }
                 let baseLabel = node.shortName.isEmpty ? node.nodeId : node.shortName
                 let label = node.note.isEmpty ? baseLabel : "\(baseLabel) (\(node.note))"
                 return [
@@ -510,7 +513,8 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
                     "lon": longitude,
                     "lat": latitude,
                     "color": normalizedColor(node.colorHex, fallback: "#E53935"),
-                    "label": label,
+                    "label": NodeStacks.label(label, count: stack.nodes.count),
+                    "place": stack.place.key,
                 ]
             }
         }
@@ -733,8 +737,40 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
             return .init(x: x, y: Double(view.bounds.height) - y)
         }
 
+        /// The nodes at the spot of the clicked pin, the one on top first.
+        private func nodeStack(at nodeId: UInt32) -> [NodeInfo] {
+            NodeStacks.stacks(of: parent.nodes).first { $0.nodes.contains { $0.id == nodeId } }?.nodes ?? []
+        }
+
+        /// A click opens the node; several nodes at the spot are listed first.
+        private func openNode(_ nodeId: UInt32, at point: CGPoint) {
+            let stack = nodeStack(at: nodeId)
+            guard stack.count > 1, let view = webView else {
+                parent.onShowNodeInfo(nodeId)
+                return
+            }
+            let menu = nodeStackMenu(stack.map { menuItem($0.name, .showNodeInfo($0.id)) })
+            menu.popUp(positioning: nil, at: point, in: view)
+        }
+
+        /// Several nodes at the spot: a list of them, each with its usual menu.
         private func showNodeMenu(nodeId: UInt32, at point: CGPoint) {
             guard let view = webView else { return }
+            let stack = nodeStack(at: nodeId)
+            let menu: NSMenu
+            if stack.count > 1 {
+                menu = nodeStackMenu(stack.map { node in
+                    let item = NSMenuItem(title: node.name, action: nil, keyEquivalent: "")
+                    item.submenu = nodeMenu(for: node.id)
+                    return item
+                })
+            } else {
+                menu = nodeMenu(for: nodeId)
+            }
+            menu.popUp(positioning: nil, at: point, in: view)
+        }
+
+        private func nodeMenu(for nodeId: UInt32) -> NSMenu {
             let node = parent.appState.node(forId: nodeId)
             let menu = NSMenu(title: node?.name ?? String(localized: "Node"))
             addMenuItem(String(localized: "Send Direct Message"), .sendDM(nodeId), to: menu)
@@ -797,7 +833,7 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
                     to: menu
                 )
             }
-            menu.popUp(positioning: nil, at: point, in: view)
+            return menu
         }
 
         private func showWaypointMenu(_ waypoint: MeshWaypoint, at point: CGPoint) {
@@ -824,10 +860,15 @@ struct VectorMeshMapViewRepresentable: NSViewRepresentable {
             _ action: VectorMapContextAction.Kind,
             to menu: NSMenu
         ) -> NSMenuItem {
+            let item = menuItem(title, action)
+            menu.addItem(item)
+            return item
+        }
+
+        private func menuItem(_ title: String, _ action: VectorMapContextAction.Kind) -> NSMenuItem {
             let item = NSMenuItem(title: title, action: #selector(contextMenuAction(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = VectorMapContextAction(action)
-            menu.addItem(item)
             return item
         }
 

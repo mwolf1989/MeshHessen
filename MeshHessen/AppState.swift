@@ -239,13 +239,14 @@ final class AppState {
         }
     }
 
-    /// Prepends an older persisted channel page without duplicating live or
-    /// previously hydrated messages.
-    func prependChannelMessages(_ messages: [MessageItem], channelIndex: Int) {
+    /// Adds a persisted channel page without duplicating live or previously hydrated
+    /// messages, and returns the messages that were not loaded yet.
+    @discardableResult
+    func prependChannelMessages(_ messages: [MessageItem], channelIndex: Int) -> [MessageItem] {
         let knownMessages = messages
             .map { $0.normalizingUnknownChannel() }
             .filter { $0.hasKnownChannel && $0.channelIndex == channelIndex }
-        guard !knownMessages.isEmpty else { return }
+        guard !knownMessages.isEmpty else { return [] }
 
         let context = MessageStorageContext.channel(channelIndex)
         let existingKeys = Set(
@@ -254,9 +255,12 @@ final class AppState {
         let uniqueOlder = knownMessages.filter {
             !existingKeys.contains($0.persistenceKey(in: context))
         }
-        guard !uniqueOlder.isEmpty else { return }
+        guard !uniqueOlder.isEmpty else { return [] }
 
-        channelMessages[channelIndex, default: []].insert(contentsOf: uniqueOlder, at: 0)
+        channelMessages[channelIndex] = MessageItem.merge(
+            stored: uniqueOlder,
+            into: channelMessages[channelIndex] ?? []
+        )
         let allKeys = Set(allMessages.map {
             $0.persistenceKey(in: .channel($0.channelIndex))
         })
@@ -264,16 +268,20 @@ final class AppState {
             !allKeys.contains($0.persistenceKey(in: context))
         })
         allMessages.sort { $0.createdAt < $1.createdAt }
+        return uniqueOlder
     }
 
-    /// Prepends an older persisted direct-message page to the selected partner.
-    func prependDirectMessages(_ messages: [MessageItem], partnerNodeId: UInt32) {
+    /// Adds a persisted direct-message page to the selected partner, and returns the
+    /// messages that were not loaded yet.
+    @discardableResult
+    func prependDirectMessages(_ messages: [MessageItem], partnerNodeId: UInt32) -> [MessageItem] {
         let conversation = ensureDMConversation(for: partnerNodeId)
         let context = MessageStorageContext.directMessage(partnerNodeId: partnerNodeId)
         let existingKeys = Set(conversation.messages.map { $0.persistenceKey(in: context) })
         let uniqueOlder = messages.filter { !existingKeys.contains($0.persistenceKey(in: context)) }
-        guard !uniqueOlder.isEmpty else { return }
-        conversation.messages.insert(contentsOf: uniqueOlder, at: 0)
+        guard !uniqueOlder.isEmpty else { return [] }
+        conversation.messages = MessageItem.merge(stored: uniqueOlder, into: conversation.messages)
+        return uniqueOlder
     }
 
     /// Mark all messages in `index` as read.

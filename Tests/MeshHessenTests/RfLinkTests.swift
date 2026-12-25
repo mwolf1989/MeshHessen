@@ -39,6 +39,16 @@ struct RfLinkTests {
         #expect(db.rowCount(in: "rf_links") == 1)
     }
 
+    @Test("The broadcast address is no node, so it has no links")
+    func broadcastAddressIsIgnored() {
+        let (db, directory) = makeDatabase()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        db.upsertRfLink(observer: 1, neighbor: .max, snr: 5, source: .neighborInfo, timestamp: Self.now)
+        db.upsertRfLink(observer: .max, neighbor: 1, snr: 5, source: .traceroute, timestamp: Self.now)
+        #expect(db.rowCount(in: "rf_links") == 0)
+    }
+
     @Test("A missing SNR keeps the previous value")
     func nilSnrKeepsPreviousValue() async throws {
         let (db, directory) = makeDatabase()

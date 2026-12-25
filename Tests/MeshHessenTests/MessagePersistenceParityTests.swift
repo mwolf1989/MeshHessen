@@ -6,12 +6,15 @@ import Testing
 
 @Suite("Message Persistence Parity")
 struct MessagePersistenceParityTests {
-    private func makeStore() -> (MeshCoreDataStore, PersistenceController) {
+    private func makeStore(initialMessageLimit: Int = 10_000) -> (MeshCoreDataStore, PersistenceController) {
         let controller = PersistenceController(
             managedObjectModel: TestModelFactory.makeModel(),
             inMemory: true
         )
-        return (MeshCoreDataStore(persistenceController: controller), controller)
+        return (
+            MeshCoreDataStore(persistenceController: controller, initialMessageLimit: initialMessageLimit),
+            controller
+        )
     }
 
     private func message(
@@ -254,6 +257,75 @@ struct MessagePersistenceParityTests {
         #expect(second.hasMore)
         #expect(!third.hasMore)
         #expect(Set((first.messages + second.messages + third.messages).map(\.id)).count == 5)
+    }
+
+    @Test("A message that arrives late with an old time does not hide stored messages")
+    @MainActor
+    func loadOlderFillsGap() {
+        let (store, _) = makeStore()
+        let state = AppState()
+        let base = Date(timeIntervalSince1970: 2_000_000_000)
+        let items = (1...6).map { index in
+            message(
+                packetId: UInt32(index), createdAt: base.addingTimeInterval(Double(index)), text: "\(index)"
+            )
+        }
+        for item in items { store.upsertMessage(item, isDirect: false, partnerNodeId: nil) }
+        // In memory: the newest one, and number 2, which the radio delivered late.
+        state.appendMessage(items[5])
+        state.appendMessage(items[1])
+
+        let first = store.loadOlderChannelMessages(0, into: state, limit: 2)
+        #expect(first.messages.map(\.message) == ["3", "4", "5"])
+        #expect(first.hasMore)
+        #expect(state.channelMessages[0]?.map(\.message) == ["2", "3", "4", "5", "6"])
+
+        let second = store.loadOlderChannelMessages(0, into: state, limit: 2)
+        #expect(second.messages.map(\.message) == ["1"])
+        #expect(!second.hasMore)
+        #expect(state.channelMessages[0]?.map(\.message) == ["1", "2", "3", "4", "5", "6"])
+        #expect(state.allMessages.map(\.message) == ["1", "2", "3", "4", "5", "6"])
+    }
+
+    @Test("Loading older direct messages fills the same gap")
+    @MainActor
+    func loadOlderFillsGapInDirectMessages() {
+        let (store, _) = makeStore()
+        let state = AppState()
+        let base = Date(timeIntervalSince1970: 2_000_000_000)
+        let items = (1...4).map { index in
+            message(
+                packetId: UInt32(index), createdAt: base.addingTimeInterval(Double(index)), text: "\(index)"
+            )
+        }
+        for item in items { store.upsertMessage(item, isDirect: true, partnerNodeId: 100) }
+        state.addOrUpdateDM(items[3], myNodeId: 1, partnerNodeId: 100)
+        state.addOrUpdateDM(items[0], myNodeId: 1, partnerNodeId: 100)
+
+        let page = store.loadOlderDirectMessages(partnerNodeId: 100, into: state, limit: 2)
+        #expect(page.messages.map(\.message) == ["2", "3"])
+        #expect(!page.hasMore)
+        #expect(state.dmConversations[100]?.messages.map(\.message) == ["1", "2", "3", "4"])
+    }
+
+    @Test("The start-up limit keeps the newest messages")
+    @MainActor
+    func hydrationLimitKeepsNewest() {
+        let (store, _) = makeStore(initialMessageLimit: 2)
+        let state = AppState()
+        for index in 1...4 {
+            store.upsertMessage(
+                message(
+                    packetId: UInt32(index),
+                    createdAt: Date().addingTimeInterval(Double(index - 10)),
+                    text: "\(index)"
+                ),
+                isDirect: false,
+                partnerNodeId: nil
+            )
+        }
+        _ = store.hydrate(appState: state)
+        #expect(state.allMessages.map(\.message) == ["3", "4"])
     }
 
     @Test("Search finds retained channel history without including direct messages")
