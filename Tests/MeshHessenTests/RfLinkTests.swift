@@ -9,16 +9,6 @@ import Testing
 struct RfLinkTests {
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private func makeDatabase() -> (TelemetryDatabaseService, URL) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-RfLinkTests-\(UUID().uuidString)", isDirectory: true)
-        let url = directory.appendingPathComponent("telemetry.sqlite")
-        return (
-            TelemetryDatabaseService(databaseURL: url, retentionDays: 0, clock: { Self.now }),
-            directory
-        )
-    }
-
     // MARK: - Upsert
 
     @Test("A repeated upsert updates the row instead of duplicating it")

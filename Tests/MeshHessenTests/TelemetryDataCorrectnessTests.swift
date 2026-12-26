@@ -36,14 +36,8 @@ struct TelemetryDataCorrectnessTests {
 
     @Test("a relayed packet is still counted but adds no SNR series point")
     func relayedPacketStillCounted() {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-DataCorrectness-\(UUID().uuidString)", isDirectory: true)
+        let (database, directory) = makeDatabase()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let database = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0,
-            clock: { Self.now }
-        )
         let nodeId: UInt32 = 7
 
         database.insertPacketRx(

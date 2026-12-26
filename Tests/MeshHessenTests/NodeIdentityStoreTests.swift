@@ -32,6 +32,8 @@ struct IdentityTestHarness {
         persistence = PersistenceController(managedObjectModel: TestModelFactory.makeModel(), inMemory: true)
         store = MeshCoreDataStore(persistenceController: persistence)
         service = MeshtasticProtocolService(telemetryDatabase: self.database)
+        // Keep test chat lines out of the user's real log.
+        service.messageLogger = MessageLogger(logsDir: directory.appendingPathComponent("logs"))
         state = AppState()
         service.appState = state
         service.coreDataStore = store

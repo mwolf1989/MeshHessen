@@ -130,7 +130,7 @@ private func randomBytes(_ count: Int) -> Data {
     return Data((0..<count).map { _ in UInt8.random(in: 0...255, using: &generator) })
 }
 
-private func hex(_ string: String) -> Data {
+func hex(_ string: String) -> Data {
     var data = Data()
     var index = string.startIndex
     while index < string.endIndex {

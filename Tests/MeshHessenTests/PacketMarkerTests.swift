@@ -47,9 +47,7 @@ struct PacketTestHarness {
     }
 
     func inject(_ packet: Meshtastic_MeshPacket) throws {
-        var fromRadio = Meshtastic_FromRadio()
-        fromRadio.packet = packet
-        service.onVirtualFromRadioPayload(try fromRadio.serializedData())
+        try service.receive(packet)
     }
 
     static func textPacket(
@@ -146,8 +144,7 @@ struct PacketMarkerTests {
     func automationBitMarksMessageAndPersists() async throws {
         let harness = try PacketTestHarness.make()
         defer { harness.cleanUp() }
-        let model = TestModelFactory.makeModel()
-        let store = MeshCoreDataStore(persistenceController: PersistenceController(managedObjectModel: model, inMemory: true))
+        let (store, _) = makeStore()
         harness.service.coreDataStore = store
 
         let automation = MeshtasticProtocolService.dataBitfieldAutomation

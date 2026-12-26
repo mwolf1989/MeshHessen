@@ -3,13 +3,14 @@ import Testing
 
 @testable import MeshHessen
 
+// Values ported from the Windows client's ChannelDecryptTests.cs / ProtobufV28FeatureTests.cs.
+private let testPsk = Data([
+    0x01, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+    0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff,
+])
+
 @Suite("ChannelCrypto")
 struct ChannelCryptoTests {
-    // Values ported from the Windows client's ChannelDecryptTests.cs / ProtobufV28FeatureTests.cs.
-    private let testPsk = Data([
-        0x01, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
-        0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff,
-    ])
     private let testChannelName = "TestCh"
     private let fromNode: UInt32 = 0x9e9f3118
     private let packetId: UInt32 = 0xEA01136D
@@ -229,10 +230,6 @@ struct ChannelCryptoTests {
 @Suite("ChannelCrypto protocol integration")
 @MainActor
 struct ChannelCryptoProtocolTests {
-    private let testPsk = Data([
-        0x01, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
-        0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff,
-    ])
     private let senderID: UInt32 = 0x9e9f3118
 
     @Test("A channel-encrypted packet with a matching hash is decrypted and dispatched")
@@ -343,17 +340,9 @@ struct ChannelCryptoProtocolTests {
 
     // MARK: - Helpers
 
-    private func makeHarness() -> (service: MeshtasticProtocolService, state: AppState, directory: URL) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-ChannelCryptoTests-\(UUID().uuidString)", isDirectory: true)
-        let database = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0
-        )
-        let service = MeshtasticProtocolService(telemetryDatabase: database)
-        let state = AppState()
-        service.appState = state
-        return (service, state, directory)
+    private func makeHarness() -> (MeshtasticProtocolService, AppState, URL) {
+        let harness = IdentityTestHarness(myNodeNum: nil)
+        return (harness.service, harness.state, harness.directory)
     }
 
     private func ingestChannel(
@@ -395,19 +384,6 @@ struct ChannelCryptoProtocolTests {
         packet.channel = channelHash
         packet.viaMqtt = true
         packet.encrypted = ciphertext
-        var fromRadio = Meshtastic_FromRadio()
-        fromRadio.packet = packet
-        service.onVirtualFromRadioPayload(try fromRadio.serializedData())
+        try service.receive(packet)
     }
-}
-
-private func hex(_ string: String) -> Data {
-    var data = Data()
-    var index = string.startIndex
-    while index < string.endIndex {
-        let next = string.index(index, offsetBy: 2)
-        data.append(UInt8(string[index..<next], radix: 16)!)
-        index = next
-    }
-    return data
 }

@@ -7,17 +7,10 @@ import Testing
 struct TelemetrySettingsTests {
     private let metricsKey = "telemetryChartMetrics"
 
-    private func makeDefaults() throws -> (suiteName: String, defaults: UserDefaults) {
-        let suiteName = "TelemetrySettingsTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defaults.removePersistentDomain(forName: suiteName)
-        return (suiteName, defaults)
-    }
-
     @Test("Chart metrics default to SNR")
     func defaultMetrics() throws {
-        let store = try makeDefaults()
-        defer { store.defaults.removePersistentDomain(forName: store.suiteName) }
+        let store = try IsolatedDefaults()
+        defer { store.cleanUp() }
 
         let settings = SettingsService(defaults: store.defaults)
 
@@ -26,8 +19,8 @@ struct TelemetrySettingsTests {
 
     @Test("Chart metrics persist across settings instances")
     func metricsPersist() throws {
-        let store = try makeDefaults()
-        defer { store.defaults.removePersistentDomain(forName: store.suiteName) }
+        let store = try IsolatedDefaults()
+        defer { store.cleanUp() }
 
         let settings = SettingsService(defaults: store.defaults)
         settings.telemetryChartMetrics = [.battery, .voltage]
@@ -41,8 +34,8 @@ struct TelemetrySettingsTests {
 
     @Test("Unknown chart metrics are ignored and invalid selections fall back to SNR")
     func invalidMetrics() throws {
-        let store = try makeDefaults()
-        defer { store.defaults.removePersistentDomain(forName: store.suiteName) }
+        let store = try IsolatedDefaults()
+        defer { store.cleanUp() }
 
         store.defaults.set(["Unknown", TelemetryMetric.rssi.rawValue], forKey: metricsKey)
         #expect(SettingsService(defaults: store.defaults).telemetryChartMetrics == [.rssi])
@@ -53,8 +46,8 @@ struct TelemetrySettingsTests {
 
     @Test("An intentionally empty chart selection persists")
     func emptyMetricsPersist() throws {
-        let store = try makeDefaults()
-        defer { store.defaults.removePersistentDomain(forName: store.suiteName) }
+        let store = try IsolatedDefaults()
+        defer { store.cleanUp() }
 
         let settings = SettingsService(defaults: store.defaults)
         settings.telemetryChartMetrics = []

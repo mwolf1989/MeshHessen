@@ -9,18 +9,6 @@ import Testing
 @Suite("Serial framing")
 @MainActor
 struct SerialFramingTests {
-    private func makeHarness() -> (service: MeshtasticProtocolService, directory: URL) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-SerialFramingTests-\(UUID().uuidString)", isDirectory: true)
-        let database = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0
-        )
-        let service = MeshtasticProtocolService(telemetryDatabase: database)
-        service.appState = AppState()
-        return (service, directory)
-    }
-
     private func queueStatusFrame() throws -> Data {
         var fromRadio = Meshtastic_FromRadio()
         fromRadio.queueStatus = Meshtastic_QueueStatus()
@@ -32,7 +20,7 @@ struct SerialFramingTests {
 
     @Test("A frame preceded by device log text in the same chunk is decoded")
     func frameAfterLogText() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
 
         var chunk = Data("DEBUG | 12:29:53 30 [NodeInfo] Send our nodeinfo to mesh (wantReplies=1)\n".utf8)
@@ -44,7 +32,7 @@ struct SerialFramingTests {
 
     @Test("A frame split across chunks after log text is decoded once complete")
     func splitFrameAfterLogText() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
 
         let frame = try queueStatusFrame()

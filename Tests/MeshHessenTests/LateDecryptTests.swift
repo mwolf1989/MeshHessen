@@ -347,11 +347,7 @@ struct LateDecryptStateTests {
 
     @Test("cipher survives a Core Data round trip and is cleared by the decrypted update")
     func persistenceRoundTrip() {
-        let controller = PersistenceController(
-            managedObjectModel: TestModelFactory.makeModel(),
-            inMemory: true
-        )
-        let store = MeshCoreDataStore(persistenceController: controller)
+        let (store, controller) = makeStore()
         let original = placeholder()
 
         store.upsertMessage(original, isDirect: true, partnerNodeId: senderId)

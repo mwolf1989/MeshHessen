@@ -14,37 +14,12 @@ private let scopePeer: UInt32 = 0x9C94_2A1D
 private let scopeR1: UInt32 = 0x1111_1111
 private let scopeR2: UInt32 = 0x2222_2222
 
-private func scopePacket(
-    from: UInt32,
-    to: UInt32,
-    port: Meshtastic_PortNum,
-    payload: Data = Data(),
-    wantResponse: Bool = false,
-    requestId: UInt32 = 0,
-    hopStart: UInt32 = 3,
-    hopLimit: UInt32 = 3
-) -> Meshtastic_MeshPacket {
-    var data = Meshtastic_Data()
-    data.portnum = port
-    data.payload = payload
-    data.wantResponse = wantResponse
-    data.requestID = requestId
-    var packet = Meshtastic_MeshPacket()
-    packet.from = from
-    packet.to = to
-    packet.id = 42
-    packet.hopStart = hopStart
-    packet.hopLimit = hopLimit
-    packet.decoded = data
-    return packet
-}
-
 @Suite("Scope packet observation")
 struct PacketObservationTests {
     @Test("A text message observation carries hops and addressing")
     func textMessage() throws {
         let obs = try #require(PacketObservation.from(
-            scopePacket(from: scopePeer, to: 0xFFFF_FFFF, port: .textMessageApp, hopStart: 3, hopLimit: 1),
+            makePacket(from: scopePeer, to: 0xFFFF_FFFF, port: .textMessageApp, hopStart: 3, hopLimit: 1),
             now: Date()
         ))
         #expect(obs.fromId == scopePeer)
@@ -60,7 +35,7 @@ struct PacketObservationTests {
         var discovery = Meshtastic_RouteDiscovery()
         discovery.route = [scopeR1, scopeR2]
         let obs = try #require(PacketObservation.from(
-            scopePacket(
+            makePacket(
                 from: scopePeer, to: scopeMe, port: .tracerouteApp,
                 payload: try discovery.serializedData(), wantResponse: true
             ),
@@ -81,7 +56,7 @@ struct PacketObservationTests {
         discovery.snrTowards = [10, 20]
         discovery.snrBack = [5, 6]
         let obs = try #require(PacketObservation.from(
-            scopePacket(
+            makePacket(
                 from: scopePeer, to: scopeMe, port: .tracerouteApp,
                 payload: try discovery.serializedData(), requestId: 77
             ),
@@ -96,7 +71,7 @@ struct PacketObservationTests {
     @Test("An admin packet to us is a request even without want_response")
     func adminRequest() throws {
         let obs = try #require(PacketObservation.from(
-            scopePacket(from: scopePeer, to: scopeMe, port: .adminApp),
+            makePacket(from: scopePeer, to: scopeMe, port: .adminApp),
             now: Date()
         ))
         #expect(obs.isRequest(to: scopeMe))
@@ -110,13 +85,13 @@ struct PacketObservationTests {
         encrypted.to = scopeMe
         encrypted.encrypted = Data([1, 2, 3])
         #expect(PacketObservation.from(encrypted, now: Date()) == nil)
-        #expect(PacketObservation.from(scopePacket(from: 0, to: scopeMe, port: .textMessageApp), now: Date()) == nil)
+        #expect(PacketObservation.from(makePacket(from: 0, to: scopeMe, port: .textMessageApp), now: Date()) == nil)
     }
 
     @Test("A malformed traceroute payload still yields an observation without a path")
     func malformedTraceroute() throws {
         let obs = try #require(PacketObservation.from(
-            scopePacket(from: scopePeer, to: scopeMe, port: .tracerouteApp, payload: Data([0xFF, 0xFF, 0xFF])),
+            makePacket(from: scopePeer, to: scopeMe, port: .tracerouteApp, payload: Data([0xFF, 0xFF, 0xFF])),
             now: Date()
         ))
         #expect(obs.route == nil)

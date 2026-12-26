@@ -10,27 +10,6 @@ import Testing
 struct Protobuf284Tests {
     private let myNodeID: UInt32 = 0x1234_ABCD
 
-    private func makeHarness() -> (service: MeshtasticProtocolService, state: AppState, directory: URL) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-Protobuf284Tests-\(UUID().uuidString)", isDirectory: true)
-        let database = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0
-        )
-        let service = MeshtasticProtocolService(telemetryDatabase: database)
-        let state = AppState()
-        service.appState = state
-        return (service, state, directory)
-    }
-
-    /// Feeds a FromRadio as if it came from the physical device (serial/TCP framing).
-    private func receiveFromDevice(_ fromRadio: Meshtastic_FromRadio, on service: MeshtasticProtocolService) throws {
-        let payload = try fromRadio.serializedData()
-        var frame = Data([0x94, 0xC3, UInt8(payload.count >> 8), UInt8(payload.count & 0xFF)])
-        frame.append(payload)
-        service.onDataReceived(frame)
-    }
-
     private func myInfoFrame() -> Meshtastic_FromRadio {
         var info = Meshtastic_MyNodeInfo()
         info.myNodeNum = myNodeID
@@ -58,11 +37,11 @@ struct Protobuf284Tests {
         ]
     )
     func newHardwareModelNames(model: Meshtastic_HardwareModel, expected: String) throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
 
-        try receiveFromDevice(myInfoFrame(), on: harness.service)
-        try receiveFromDevice(metadataFrame(hwModel: model), on: harness.service)
+        try harness.service.receiveFromDevice(myInfoFrame())
+        try harness.service.receiveFromDevice(metadataFrame(hwModel: model))
 
         let info = try #require(harness.state.myNodeInfo)
         #expect(info.hardwareModel == expected)

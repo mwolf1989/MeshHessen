@@ -122,10 +122,7 @@ struct StoreForwardReplayTests {
     func replayAlreadyStoredIsDropped() throws {
         let harness = try PacketTestHarness.make()
         defer { harness.cleanUp() }
-        let store = MeshCoreDataStore(persistenceController: PersistenceController(
-            managedObjectModel: TestModelFactory.makeModel(),
-            inMemory: true
-        ))
+        let (store, _) = makeStore()
         harness.service.coreDataStore = store
 
         // Stored in an earlier session (this service has never seen the packet).

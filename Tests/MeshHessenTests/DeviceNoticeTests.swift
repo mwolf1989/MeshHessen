@@ -209,14 +209,9 @@ struct DeviceNoticeTests {
 
     @Test("A ClientNotification frame from the device reaches the banner")
     func frameReachesCentre() throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-DeviceNoticeTests-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let service = MeshtasticProtocolService(telemetryDatabase: TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0
-        ))
-        service.appState = AppState()
+        let harness = IdentityTestHarness(myNodeNum: nil)
+        defer { harness.cleanup() }
+        let service = harness.service
         let notices = DeviceNoticeCenter()
         service.onClientNotification = { notices.receive($0) }
 
@@ -252,9 +247,6 @@ struct DeviceNoticeTests {
     private func deliverNoticeFrame(_ note: Meshtastic_ClientNotification, to service: MeshtasticProtocolService) throws {
         var fromRadio = Meshtastic_FromRadio()
         fromRadio.clientNotification = note
-        let payload = try fromRadio.serializedData()
-        var frame = Data([0x94, 0xC3, UInt8(payload.count >> 8), UInt8(payload.count & 0xFF)])
-        frame.append(payload)
-        service.onDataReceived(frame)
+        try service.receiveFromDevice(fromRadio)
     }
 }

@@ -8,16 +8,6 @@ import Testing
 struct LocalStatsRateTests {
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private func makeDatabase() -> (TelemetryDatabaseService, URL) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-LocalStatsRateTests-\(UUID().uuidString)", isDirectory: true)
-        let url = directory.appendingPathComponent("telemetry.sqlite")
-        return (
-            TelemetryDatabaseService(databaseURL: url, retentionDays: 0, clock: { Self.now }),
-            directory
-        )
-    }
-
     private func insert(_ db: TelemetryDatabaseService, _ timestamp: Date, rx: Double, node: UInt32 = 1) {
         db.insertLocalStatsTelemetry(
             nodeId: node,

@@ -315,11 +315,7 @@ struct MeshGraphAnalysisTests {
 @Suite("Mesh observatory recordings")
 struct MeshObservatoryStoreTests {
     private static func database() -> (TelemetryDatabaseService, URL) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-Observatory-\(UUID().uuidString)", isDirectory: true)
-        let database = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"), retentionDays: 0, clock: { now }
-        )
+        let (database, directory) = makeDatabase(now: now)
         database.setAnalysisOwnNode(me)
         return (database, directory)
     }

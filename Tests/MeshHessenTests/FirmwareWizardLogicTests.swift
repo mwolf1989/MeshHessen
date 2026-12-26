@@ -356,26 +356,9 @@ private final class FakeFirmwareHost: FirmwareUpdateHost {
 @MainActor
 @Suite("Firmware update session gate")
 struct FirmwareUpdateSessionGateTests {
-    private func makeTemporaryDirectory() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-FwSession-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory
-    }
-
     private func uf2File(in directory: URL, valid: Bool) throws -> URL {
         let url = directory.appendingPathComponent("firmware-rak4631-2.7.26.uf2")
-        var block = Data(count: 512)
-        if valid {
-            func put(_ value: UInt32, _ offset: Int) {
-                for index in 0..<4 { block[offset + index] = UInt8((value >> (8 * UInt32(index))) & 0xFF) }
-            }
-            put(FirmwareFileInspector.uf2MagicStart0, 0)
-            put(FirmwareFileInspector.uf2MagicStart1, 4)
-            put(FirmwareFileInspector.uf2FlagFamilyId, 8)
-            put(0x26000, 12)
-            put(UF2Family.nrf52840, 28)
-        }
+        let block = valid ? FirmwareFileInspectorTests.uf2Block(family: UF2Family.nrf52840) : Data(count: 512)
         try block.write(to: url)
         return url
     }
@@ -472,15 +455,7 @@ struct FirmwareUpdateSessionGateTests {
 
     /// An ESP32 app image (ESP32 chip, app descriptor) named for the guessed "heltec-v3" target.
     private func espImage(in directory: URL) throws -> URL {
-        var image = Data(count: 1024)
-        image[0] = FirmwareFileInspector.espImageMagic
-        image[1] = 3
-        let magic = FirmwareFileInspector.espAppDescriptorMagic
-        for index in 0..<4 { image[0x20 + index] = UInt8((magic >> (8 * UInt32(index))) & 0xFF) }
-        let version = Data("2.8.4.abc1234".utf8)
-        image.replaceSubrange(0x30..<(0x30 + version.count), with: version)
-        let project = Data("firmware".utf8)
-        image.replaceSubrange(0x50..<(0x50 + project.count), with: project)
+        let image = FirmwareFileInspectorTests.fakeEspAppImage(chipId: 0, version: "2.8.4.abc1234", project: "firmware")
         let url = directory.appendingPathComponent("firmware-heltec-v3-2.8.4.abc1234.bin")
         try image.write(to: url)
         return url
@@ -583,36 +558,19 @@ struct FirmwareUpdateSessionGateTests {
 
 // MARK: - Link supervision hooks
 
-private final class IdleConnection: ConnectionService {
-    let type: ConnectionType = .serial
-    var isConnected = true
-    var onDataReceived: ((Data) -> Void)?
-    var onConnectionStateChanged: ((Bool) -> Void)?
-    private(set) var writes = 0
-
-    func connect(parameters: ConnectionParameters) async throws {}
-    func disconnect() { isConnected = false }
-    func write(_ data: Data) async throws { writes += 1 }
-}
-
 @MainActor
 @Suite("Firmware update link supervision")
 struct FirmwareLinkSupervisionTests {
     @Test("Supervision can be suspended and resumed; resume needs a live link")
     func suspendResume() throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-FwSupervision-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let database = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0
-        )
-        let service = MeshtasticProtocolService(telemetryDatabase: database)
+        let harness = IdentityTestHarness(myNodeNum: nil)
+        defer { harness.cleanup() }
+        let service = harness.service
 
         service.resumeLinkSupervision()
         #expect(!service.isLinkSupervisionActive)
 
-        let connection = IdleConnection()
+        let connection = SessionRecordingConnection(type: .serial)
         service.connectionService = connection
         service.resumeLinkSupervision()
         #expect(service.isLinkSupervisionActive)
@@ -623,6 +581,6 @@ struct FirmwareLinkSupervisionTests {
         connection.isConnected = false
         service.resumeLinkSupervision()
         #expect(!service.isLinkSupervisionActive)
-        #expect(connection.writes == 0)
+        #expect(connection.written.isEmpty)
     }
 }

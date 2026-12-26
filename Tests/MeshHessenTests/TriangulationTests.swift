@@ -329,16 +329,6 @@ struct TriangulationDataProviderTests {
     private static let me: UInt32 = 0x100
     private static let target: UInt32 = 0x200
 
-    private func makeDatabase() -> (TelemetryDatabaseService, URL) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-TriangulationTests-\(UUID().uuidString)", isDirectory: true)
-        let url = directory.appendingPathComponent("telemetry.sqlite")
-        return (
-            TelemetryDatabaseService(databaseURL: url, retentionDays: 0, clock: { Self.now }),
-            directory
-        )
-    }
-
     private func rx(
         _ db: TelemetryDatabaseService,
         node: UInt32,

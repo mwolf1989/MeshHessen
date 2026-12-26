@@ -174,80 +174,50 @@ enum TestModelFactory {
 
     // MARK: - Attribute Helpers
 
-    private static func string(_ name: String, optional: Bool = true) -> NSAttributeDescription {
-        let a = NSAttributeDescription()
-        a.name = name
-        a.attributeType = .stringAttributeType
-        a.isOptional = optional
-        return a
-    }
-
-    private static func int32(_ name: String, optional: Bool = true) -> NSAttributeDescription {
-        let a = NSAttributeDescription()
-        a.name = name
-        a.attributeType = .integer32AttributeType
-        a.isOptional = optional
-        return a
-    }
-
-    private static func int64(_ name: String, optional: Bool = true) -> NSAttributeDescription {
-        let a = NSAttributeDescription()
-        a.name = name
-        a.attributeType = .integer64AttributeType
-        a.isOptional = optional
-        return a
-    }
-
-    private static func double(_ name: String, optional: Bool = true) -> NSAttributeDescription {
-        let a = NSAttributeDescription()
-        a.name = name
-        a.attributeType = .doubleAttributeType
-        a.isOptional = optional
-        return a
-    }
-
-    private static func float(_ name: String, optional: Bool = true) -> NSAttributeDescription {
-        let a = NSAttributeDescription()
-        a.name = name
-        a.attributeType = .floatAttributeType
-        a.isOptional = optional
-        return a
-    }
-
-    private static func bool(
-        _ name: String,
-        optional: Bool = true,
-        defaultValue: Bool? = nil
+    private static func attribute(
+        _ name: String, _ type: NSAttributeType, optional: Bool, defaultValue: Bool? = nil
     ) -> NSAttributeDescription {
         let a = NSAttributeDescription()
         a.name = name
-        a.attributeType = .booleanAttributeType
+        a.attributeType = type
         a.isOptional = optional
-        a.defaultValue = defaultValue
+        if let defaultValue { a.defaultValue = defaultValue }
         return a
+    }
+
+    private static func string(_ name: String, optional: Bool = true) -> NSAttributeDescription {
+        attribute(name, .stringAttributeType, optional: optional)
+    }
+
+    private static func int32(_ name: String, optional: Bool = true) -> NSAttributeDescription {
+        attribute(name, .integer32AttributeType, optional: optional)
+    }
+
+    private static func int64(_ name: String, optional: Bool = true) -> NSAttributeDescription {
+        attribute(name, .integer64AttributeType, optional: optional)
+    }
+
+    private static func double(_ name: String, optional: Bool = true) -> NSAttributeDescription {
+        attribute(name, .doubleAttributeType, optional: optional)
+    }
+
+    private static func float(_ name: String, optional: Bool = true) -> NSAttributeDescription {
+        attribute(name, .floatAttributeType, optional: optional)
     }
 
     private static func date(_ name: String, optional: Bool = true) -> NSAttributeDescription {
-        let a = NSAttributeDescription()
-        a.name = name
-        a.attributeType = .dateAttributeType
-        a.isOptional = optional
-        return a
+        attribute(name, .dateAttributeType, optional: optional)
     }
 
     private static func uuid(_ name: String, optional: Bool = true) -> NSAttributeDescription {
-        let a = NSAttributeDescription()
-        a.name = name
-        a.attributeType = .UUIDAttributeType
-        a.isOptional = optional
-        return a
+        attribute(name, .UUIDAttributeType, optional: optional)
     }
 
     private static func binary(_ name: String, optional: Bool = true) -> NSAttributeDescription {
-        let a = NSAttributeDescription()
-        a.name = name
-        a.attributeType = .binaryDataAttributeType
-        a.isOptional = optional
-        return a
+        attribute(name, .binaryDataAttributeType, optional: optional)
+    }
+
+    private static func bool(_ name: String, optional: Bool = true, defaultValue: Bool? = nil) -> NSAttributeDescription {
+        attribute(name, .booleanAttributeType, optional: optional, defaultValue: defaultValue)
     }
 }

@@ -187,14 +187,8 @@ struct MeshRfLinkSegmentTests {
 
     @Test("meshRfLinkRows returns measured links newest first within the cutoff")
     func meshRfLinkRowsOrdering() async {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-MeshRfLinkTests-\(UUID().uuidString)", isDirectory: true)
+        let (db, directory) = makeDatabase()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let db = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0,
-            clock: { Self.now }
-        )
 
         db.upsertRfLink(observer: 2, neighbor: 3, snr: 4, source: .neighborInfo, timestamp: Self.now.addingTimeInterval(-3_600))
         db.upsertRfLink(observer: 3, neighbor: 2, snr: -2, source: .traceroute, timestamp: Self.now.addingTimeInterval(-60))

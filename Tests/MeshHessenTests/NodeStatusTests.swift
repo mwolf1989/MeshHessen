@@ -101,35 +101,9 @@ struct NodeStatusTests {
 
     // MARK: - Helpers
 
-    private func makeDatabase() -> (TelemetryDatabaseService, URL) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-NodeStatusTests-\(UUID().uuidString)", isDirectory: true)
-        return (
-            TelemetryDatabaseService(
-                databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-                retentionDays: 0,
-                clock: { Self.now }
-            ),
-            directory
-        )
-    }
-
-    private func makeHarness() -> (
-        service: MeshtasticProtocolService,
-        state: AppState,
-        database: TelemetryDatabaseService,
-        directory: URL
-    ) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-NodeStatusProtocolTests-\(UUID().uuidString)", isDirectory: true)
-        let database = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0
-        )
-        let service = MeshtasticProtocolService(telemetryDatabase: database)
-        let state = AppState()
-        service.appState = state
-        return (service, state, database, directory)
+    private func makeHarness() -> (MeshtasticProtocolService, AppState, TelemetryDatabaseService, URL) {
+        let harness = IdentityTestHarness(myNodeNum: nil)
+        return (harness.service, harness.state, harness.database, harness.directory)
     }
 
     private func ingestStatus(
@@ -148,8 +122,6 @@ struct NodeStatusTests {
         packet.to = UInt32.max
         packet.id = packetID
         packet.decoded = data
-        var fromRadio = Meshtastic_FromRadio()
-        fromRadio.packet = packet
-        service.onVirtualFromRadioPayload(try fromRadio.serializedData())
+        try service.receive(packet)
     }
 }
