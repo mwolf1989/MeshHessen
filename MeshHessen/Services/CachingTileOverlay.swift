@@ -7,18 +7,6 @@ struct MapTileOverlayConfiguration: Sendable {
     var liveCacheDirectory: URL
     var offlinePackageDirectories: [URL]
     var offlineOnly: Bool
-
-    init(
-        descriptor: MapTileSourceDescriptor,
-        liveCacheDirectory: URL,
-        offlinePackageDirectories: [URL] = [],
-        offlineOnly: Bool = false
-    ) {
-        self.descriptor = descriptor
-        self.liveCacheDirectory = liveCacheDirectory
-        self.offlinePackageDirectories = offlinePackageDirectories
-        self.offlineOnly = offlineOnly
-    }
 }
 
 /// XYZ raster tile overlay with a persistent cache and an explicit offline mode.

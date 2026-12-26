@@ -240,7 +240,6 @@ extension TelemetryDatabaseService {
     }
 
     private static func variance(_ values: [Double]) -> Double {
-        guard !values.isEmpty else { return 0 }
         let mean = values.reduce(0, +) / Double(values.count)
         return values.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(values.count)
     }

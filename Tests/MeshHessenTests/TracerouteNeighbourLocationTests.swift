@@ -4,8 +4,6 @@ import Testing
 
 @testable import MeshHessen
 
-/// Plan 041: traceroute return leg, neighbour-info request, all-RF-links map layer,
-/// bearing in the node info and the connected node's position as "here".
 @Suite("Traceroute return leg")
 struct TraceroutePathTests {
     private func back(

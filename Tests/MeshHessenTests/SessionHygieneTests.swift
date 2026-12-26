@@ -24,8 +24,8 @@ private final class SessionRecordingConnection: ConnectionService {
     func disconnect() { isConnected = false }
     func write(_ data: Data) async throws {
         if let writeDelay {
-            // `try?` swallows cancellation: the write runs to its end like a BLE write-with-response.
-            try? await Task.sleep(for: writeDelay)
+            // Detached, so a cancelled write still runs to its end like a BLE write-with-response.
+            await Task.detached { try? await Task.sleep(for: writeDelay) }.value
         }
         written.append(data)
     }
@@ -117,14 +117,11 @@ struct SessionCloseTests {
     func boundedWait() async {
         let (service, directory) = makeProtocolService()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let connection = SessionRecordingConnection(type: .bluetooth, writeDelay: .seconds(10))
+        let connection = SessionRecordingConnection(type: .bluetooth, writeDelay: .seconds(60))
         service.connectionService = connection
 
-        let clock = ContinuousClock()
-        let started = clock.now
         await service.closeSession()
-        // Bound is 1.5 s; the margin absorbs main-actor contention when the whole suite runs in parallel.
-        #expect(clock.now - started < .seconds(5))
+        #expect(connection.written.isEmpty, "the close waited for the hanging write")
     }
 }
 
@@ -179,12 +176,6 @@ struct ConfigOnlyReconnectTests {
         #expect(full.wantConfigID != 69420)
         #expect(full.wantConfigID != 69421)
         #expect(full.wantConfigID != 0)
-    }
-
-    @Test("Same node keeps the list, a different node gets the full download")
-    func verdict() {
-        #expect(MeshtasticProtocolService.configOnlyVerdict(expected: 0x1234_5678, answered: 0x1234_5678) == .keep)
-        #expect(MeshtasticProtocolService.configOnlyVerdict(expected: 0x1234_5678, answered: 0x8765_4321) == .fullDownload)
     }
 
     @Test("Random nonces skip the special config-only and nodes-only values")

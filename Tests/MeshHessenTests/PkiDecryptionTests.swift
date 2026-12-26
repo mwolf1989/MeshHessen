@@ -4,11 +4,9 @@ import Testing
 
 @testable import MeshHessen
 
-/// `PkiDecryptionService.shared` is a singleton holding the private key, so every
-/// test loads its own freshly generated key and clears it again; the suite runs serialized.
-@Suite("PkiDecryption", .serialized)
+@Suite("PkiDecryption")
 struct PkiDecryptionTests {
-    private let service = PkiDecryptionService.shared
+    private let service = PkiDecryptionService()
     private let fromNode: UInt32 = 0xA1B2_C3D4
     private let packetId: UInt32 = 0x1234_5678
     private let extraNonce: UInt32 = 0xDEAD_BEEF
@@ -18,7 +16,6 @@ struct PkiDecryptionTests {
     func roundTripViaIndependentLayout() throws {
         let sender = Curve25519.KeyAgreement.PrivateKey()
         let recipient = Curve25519.KeyAgreement.PrivateKey()
-        defer { service.clearPrivateKey() }
 
         let blob = try pkiBlob(
             plaintext: plaintext, from: sender, to: recipient.publicKey,
@@ -39,7 +36,6 @@ struct PkiDecryptionTests {
     @Test("Wrong sender key returns nil")
     func wrongSenderKey() throws {
         let fixture = try makeBlob()
-        defer { service.clearPrivateKey() }
         let stranger = Curve25519.KeyAgreement.PrivateKey()
 
         service.setPrivateKey(fixture.recipient.rawRepresentation)
@@ -54,7 +50,6 @@ struct PkiDecryptionTests {
     @Test("Blob with a flipped byte returns nil")
     func flippedByte() throws {
         let fixture = try makeBlob()
-        defer { service.clearPrivateKey() }
         var tampered = fixture.blob
         tampered[2] ^= 0x01
 
@@ -70,7 +65,6 @@ struct PkiDecryptionTests {
     @Test("Wrong packet id or sender node returns nil")
     func wrongNonceInputs() throws {
         let fixture = try makeBlob()
-        defer { service.clearPrivateKey() }
         let senderKey = fixture.sender.publicKey.rawRepresentation
 
         service.setPrivateKey(fixture.recipient.rawRepresentation)

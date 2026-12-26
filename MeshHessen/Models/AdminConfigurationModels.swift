@@ -302,15 +302,7 @@ enum ChannelPSKValidationError: LocalizedError, Equatable, Sendable {
     }
 }
 
-struct ValidatedChannelPSK: Equatable, Sendable {
-    let base64: String
-    let data: Data
-}
-
 enum ChannelPSKValidator {
-    private static let allowedBase64Bytes = Set(
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=".utf8
-    )
     private static let validKeyLengths: Set<Int> = [0, 1, 16, 32]
 
     /// Removes only ASCII whitespace accepted in copied Base64 values. Other
@@ -328,11 +320,9 @@ enum ChannelPSKValidator {
 
     /// Strictly validates canonical Base64 and the key sizes supported by
     /// Meshtastic channel settings.
-    static func validate(_ value: String) throws -> ValidatedChannelPSK {
+    static func validate(_ value: String) throws -> Data {
         let normalized = removingASCIIWhitespace(from: value)
-        guard normalized.utf8.allSatisfy(allowedBase64Bytes.contains),
-              normalized.utf8.count.isMultiple(of: 4),
-              let decoded = Data(base64Encoded: normalized),
+        guard let decoded = Data(base64Encoded: normalized),
               decoded.base64EncodedString() == normalized
         else {
             throw ChannelPSKValidationError.invalidBase64
@@ -340,7 +330,7 @@ enum ChannelPSKValidator {
         guard validKeyLengths.contains(decoded.count) else {
             throw ChannelPSKValidationError.invalidKeyLength(decoded.count)
         }
-        return ValidatedChannelPSK(base64: normalized, data: decoded)
+        return decoded
     }
 }
 

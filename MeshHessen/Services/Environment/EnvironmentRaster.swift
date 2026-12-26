@@ -21,32 +21,25 @@ enum EnvironmentRaster {
 
     /// - Parameters:
     ///   - maxOpacity: peak fill opacity (0…1) so the base map stays readable.
-    ///   - bandCount: > 0 quantises the colour into that many bands, so it changes exactly at
-    ///     the contour lines. 0 = smooth gradient.
+    ///   - bandCount: number of flat colour bands, so the colour changes exactly at the contour
+    ///     lines.
     static func render(
         _ grid: EnvironmentField.Grid,
         min: Double,
         max: Double,
         maxOpacity: Double,
-        bandCount: Int = 0,
-        cellPixels: Int = 10,
-        maxDimension: Int = 640,
-        rgbAt: (Double) -> EnvironmentRGB = EnvironmentMetricInfo.rgb(at:)
+        bandCount: Int
     ) -> Image? {
         guard grid.nx >= 2, grid.ny >= 2 else { return nil }
 
-        let width = Swift.min(maxDimension, Swift.max(128, grid.nx * cellPixels))
-        let height = Swift.min(maxDimension, Swift.max(128, grid.ny * cellPixels))
+        let width = Swift.min(640, Swift.max(128, grid.nx * 10))
+        let height = Swift.min(640, Swift.max(128, grid.ny * 10))
         let span = max - min
 
-        // 256-entry colour table; when banded, snap to the band centre (flat colour per band).
+        // 256-entry colour table, snapped to the band centre (flat colour per band).
         let lookup: [EnvironmentRGB] = (0..<256).map { index in
-            var t = Double(index) / 255
-            if bandCount > 0 {
-                let band = Swift.min(bandCount - 1, Swift.max(0, Int(t * Double(bandCount))))
-                t = (Double(band) + 0.5) / Double(bandCount)
-            }
-            return rgbAt(t)
+            let band = Swift.min(bandCount - 1, Int(Double(index) / 255 * Double(bandCount)))
+            return EnvironmentMetricInfo.rgb(at: (Double(band) + 0.5) / Double(bandCount))
         }
 
         var pixels = [UInt8](repeating: 0, count: width * height * 4)

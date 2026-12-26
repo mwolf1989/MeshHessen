@@ -1,31 +1,12 @@
 import Foundation
 
 struct NodeKeyMismatch: Identifiable, Equatable, Sendable {
-    let id: UUID
+    let id = UUID()
     let nodeId: UInt32
     let shortName: String
     let longName: String
     let oldKey: Data
     let newKey: Data
-    let detectedAt: Date
-
-    init(
-        id: UUID = UUID(),
-        nodeId: UInt32,
-        shortName: String,
-        longName: String,
-        oldKey: Data,
-        newKey: Data,
-        detectedAt: Date = Date()
-    ) {
-        self.id = id
-        self.nodeId = nodeId
-        self.shortName = shortName
-        self.longName = longName
-        self.oldKey = oldKey
-        self.newKey = newKey
-        self.detectedAt = detectedAt
-    }
 }
 
 extension Notification.Name {
@@ -142,8 +123,7 @@ final class NodeKeyService: @unchecked Sendable {
                             shortName: keptShortName,
                             longName: keptLongName,
                             oldKey: oldKey,
-                            newKey: publicKey,
-                            detectedAt: now
+                            newKey: publicKey
                         )
                         existing.shortName = keptShortName
                         existing.longName = keptLongName

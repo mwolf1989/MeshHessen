@@ -46,7 +46,6 @@ actor StubFirmwareHTTPClient: FirmwareHTTPClient {
     }
 }
 
-/// Windows reference: MeshhessenClient.Tests/FirmwareUpdateTests.cs (catalog part).
 @Suite("Firmware catalog")
 struct FirmwareCatalogTests {
     static let hardwareJSON = """
@@ -235,7 +234,7 @@ struct FirmwareCatalogTests {
         try Data(Self.releasesJSON.utf8).write(to: cache.appendingPathComponent("releases.json"))
 
         let client = StubFirmwareHTTPClient(responses: [:], error: URLError(.notConnectedToInternet))
-        let service = FirmwareCatalogService(httpClient: client, cacheDirectory: cache, cacheMaxAge: 3600)
+        let service = FirmwareCatalogService(httpClient: client, cacheDirectory: cache)
         let catalog = await service.load()
 
         #expect(catalog.isFromCache)

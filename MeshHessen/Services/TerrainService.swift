@@ -4,16 +4,6 @@ import ImageIO
 
 // Terrain elevation from the Mesh Hessen terrain-RGB tiles (port of the Windows client's
 // `TerrainService.cs`).
-//
-// Public API (also used by plan 029, triangulation):
-// - `TerrainService.shared.grid(covering:)` loads every tile covering a bounding box once
-//   and returns one contiguous `TerrainGrid` (nil when no tile could be loaded).
-// - `TerrainGrid.height(latitude:longitude:)` answers point queries bilinearly (metres
-//   above sea level, nil outside the grid or where the DEM has no data). Grids are
-//   immutable value types and `Sendable`, so a scan with millions of lookups can run off
-//   the main actor without touching the service again.
-// - `TerrainGrid.sampler` adapts a grid to the `(latitude, longitude) -> Double?` closure
-//   shape used by `LinkProfile` / the C# `Func<double, double, double?>` helpers.
 
 // MARK: - Bounds
 

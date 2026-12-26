@@ -171,8 +171,6 @@ enum EncryptedPacketRoute: Equatable, Sendable {
     case ignoreForeignUnicast
     /// Broadcast on a channel we have no key for: shown in the channel feed.
     case channelFeed
-    /// Our own unicast echoed back by the radio.
-    case directMessageFromUs
     /// Unicast addressed to us: buffered for late decryption. `showPlaceholder`
     /// is `false` when it most likely answers an explicit info request.
     case directMessageToUs(showPlaceholder: Bool)
@@ -180,7 +178,6 @@ enum EncryptedPacketRoute: Equatable, Sendable {
     static let broadcastAddress: UInt32 = 0xFFFF_FFFF
 
     static func route(
-        from: UInt32,
         to: UInt32,
         myNodeId: UInt32,
         hasRecentInfoRequest: Bool
@@ -190,9 +187,6 @@ enum EncryptedPacketRoute: Equatable, Sendable {
         }
         if myNodeId != 0, to == myNodeId {
             return .directMessageToUs(showPlaceholder: !hasRecentInfoRequest)
-        }
-        if myNodeId != 0, from == myNodeId {
-            return .directMessageFromUs
         }
         return .ignoreForeignUnicast
     }

@@ -93,8 +93,6 @@ struct DisplayMirrorAssembler {
     /// and it takes taps whether or not the panel has a touch layer.
     private(set) var lastFrameWasRGB565 = false
 
-    init() {}
-
     // MARK: - High-level API
 
     /// Feeds one frame chunk; returns the rendered image when a frame completes.

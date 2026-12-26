@@ -35,7 +35,6 @@ struct MainView: View {
     @State private var exportFileName: String = "export.csv"
     @State private var showExporter = false
 
-    // Tips
     private let connectionTip = ConnectionTip()
     private let messagesTip = MessagesTip()
 
@@ -155,9 +154,7 @@ struct MainView: View {
     private var windowContent: some View {
         ZStack(alignment: .top) {
             NavigationSplitView {
-                // Sidebar: node list
                 VStack(spacing: 0) {
-                    // Connection tip when disconnected
                     if !appState.connectionState.isConnected {
                         TipView(connectionTip)
                             .padding(.horizontal, 8)
@@ -175,7 +172,6 @@ struct MainView: View {
                 }
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
             } detail: {
-                // Detail: tab view
                 VStack(spacing: 0) {
                     tabContent
                 }
@@ -399,7 +395,6 @@ struct MainView: View {
 
     @ToolbarContentBuilder
     private var mainToolbar: some ToolbarContent {
-        // Left: Connect button
         ToolbarItem(placement: .navigation) {
             Button {
                 if appState.connectionState.isConnected {
@@ -434,7 +429,6 @@ struct MainView: View {
             }
         }
 
-        // Center: Status
         ToolbarItem(placement: .principal) {
             HStack(spacing: 6) {
                 Circle()
@@ -484,7 +478,6 @@ struct MainView: View {
             }
         }
 
-        // Right: DM button
         ToolbarItem(placement: .primaryAction) {
             Button {
                 openWindow(id: "dm")
@@ -508,7 +501,6 @@ struct MainView: View {
             }
         }
 
-        // Device Config
         if !kioskState.isFeatureLocked(.nodeConfiguration) {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -532,7 +524,6 @@ struct MainView: View {
             }
         }
 
-        // Export menu
         if !kioskState.isFeatureLocked(.tools) {
             // Shown while the connected device reports a display (firmware 2.8);
             // one window scene, so a second click only brings it to the front.
@@ -678,12 +669,12 @@ struct MainView: View {
             return
         }
         switch navigationState.messages {
-        case .channels(let channelId, _):
+        case .channels(let channelId):
             if let channelId {
                 appState.selectedChannelIndex = channelId
                 appState.messagesSidebarRequest = .channel(channelId)
             }
-        case .directMessages(let userNum, _):
+        case .directMessages(let userNum):
             if let userNum {
                 coordinator.openDirectMessage(nodeId: userNum, openWindow: openWindow)
             }
@@ -696,7 +687,7 @@ struct MainView: View {
             routedNodeInfo = appState.node(forId: nodeId)
         }
 
-        if case .selectedNode(let nodeId) = navigationState.map {
+        if let nodeId = navigationState.mapSelectedNodeNum {
             appState.mapFocusNodeId = nodeId
         }
 

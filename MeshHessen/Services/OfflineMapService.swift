@@ -164,15 +164,14 @@ actor OfflineMapService {
                         failures += 1
                     }
                 }
-                let completed = min(batchEnd, coordinates.count)
                 await progress(
                     .init(
                         phase: .downloading,
-                        completed: completed,
+                        completed: batchEnd,
                         total: coordinates.count,
                         status: failures == 0
-                            ? "\(completed) / \(coordinates.count)"
-                            : "\(completed) / \(coordinates.count) · \(failures) errors"
+                            ? "\(batchEnd) / \(coordinates.count)"
+                            : "\(batchEnd) / \(coordinates.count) · \(failures) errors"
                     )
                 )
             }
@@ -202,9 +201,7 @@ actor OfflineMapService {
             await progress(.init(phase: .finished, completed: downloaded, total: downloaded, status: package.name))
             return package
         } catch {
-            if fileManager.fileExists(atPath: stagingDirectory.path) {
-                try? fileManager.removeItem(at: stagingDirectory)
-            }
+            try? fileManager.removeItem(at: stagingDirectory)
             throw error
         }
     }
@@ -272,9 +269,7 @@ actor OfflineMapService {
 
     func clearLiveCache() throws {
         try ensureDirectories()
-        if fileManager.fileExists(atPath: liveCacheDirectory.path) {
-            try fileManager.removeItem(at: liveCacheDirectory)
-        }
+        try fileManager.removeItem(at: liveCacheDirectory)
         try fileManager.createDirectory(at: liveCacheDirectory, withIntermediateDirectories: true)
     }
 

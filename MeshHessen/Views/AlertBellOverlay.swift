@@ -28,7 +28,6 @@ struct AlertBellOverlay: View {
                             .fontWeight(.bold)
                         Spacer()
 
-                        // Show on Map button (only if sender has GPS)
                         if senderHasLocation {
                             Button {
                                 showOnMap()
@@ -107,7 +106,6 @@ struct AlertBellOverlay: View {
             // Play alternating system sounds to create a siren effect
             for i in 0..<4 {
                 if Task.isCancelled { break }
-                // Alternate between two system sounds
                 if i % 2 == 0 {
                     NSSound.beep()
                 } else {
@@ -137,7 +135,6 @@ struct AlertBellOverlay: View {
 
     private func showOnMap() {
         guard let alert = appState.activeAlertBell else { return }
-        // Set focus node for the map, then switch to Map tab
         appState.mapFocusNodeId = alert.fromId
         appState.selectedTab = .map
         dismissAlert()

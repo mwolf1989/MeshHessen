@@ -100,8 +100,8 @@ enum Uf2VolumeFlasher {
         }.value
     }
 
-    /// Synchronous copy (see `copy`). Internal for tests.
-    static func copySync(_ source: URL, to destination: URL, progress: (Double) -> Void) throws {
+    /// Synchronous copy (see `copy`).
+    private static func copySync(_ source: URL, to destination: URL, progress: (Double) -> Void) throws {
         let data: Data
         do {
             data = try Data(contentsOf: source, options: .mappedIfSafe)

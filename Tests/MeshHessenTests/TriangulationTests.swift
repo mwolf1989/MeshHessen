@@ -174,39 +174,6 @@ struct TriangulationTests {
 
     // MARK: - Terrain
 
-    @Test("Knife-edge loss is zero when clear and grows with v")
-    func knifeEdgeLoss() {
-        #expect(equal(Tri.knifeEdgeLossDb(-1), 0, precision: 6))
-        #expect(equal(Tri.knifeEdgeLossDb(-0.79), 0, precision: 6))
-        #expect(abs(Tri.knifeEdgeLossDb(0) - 6.0) <= 0.1)
-        #expect(Tri.knifeEdgeLossDb(1) > Tri.knifeEdgeLossDb(0))
-        #expect(Tri.knifeEdgeLossDb(3) > Tri.knifeEdgeLossDb(1))
-    }
-
-    @Test("Flat terrain has no excess loss")
-    func flatTerrainHasNoExcessLoss() {
-        let flat: (Double, Double) -> Double? = { _, _ in 100 }
-        let excess = Tri.pathExcessLossDb(flat, lat1: 50.0, lon1: 8.0, h1AglM: 2.5, lat2: 50.0, lon2: 8.14, h2AglM: 2.5)
-        #expect(equal(excess, 0, precision: 6))
-        #expect(Tri.pathFresnelV(flat, lat1: 50.0, lon1: 8.0, h1AglM: 2.5, lat2: 50.0, lon2: 8.14, h2AglM: 2.5) > -0.78)
-    }
-
-    @Test("A ridge between the endpoints yields excess loss")
-    func ridgeYieldsExcessLoss() {
-        let ridge: (Double, Double) -> Double? = { _, lon in lon > 8.06 && lon < 8.08 ? 300 : 100 }
-        let excess = Tri.pathExcessLossDb(ridge, lat1: 50.0, lon1: 8.0, h1AglM: 2.5, lat2: 50.0, lon2: 8.14, h2AglM: 2.5)
-        #expect(excess > 6, "expected clearly positive excess loss, got \(excess) dB")
-        let beyond = Tri.pathExcessLossDb(ridge, lat1: 50.0, lon1: 8.09, h1AglM: 2.5, lat2: 50.0, lon2: 8.14, h2AglM: 2.5)
-        #expect(equal(beyond, 0, precision: 6))
-    }
-
-    @Test("No elevation data means no penalty")
-    func noElevationDataMeansNoPenalty() {
-        let none: (Double, Double) -> Double? = { _, _ in nil }
-        let excess = Tri.pathExcessLossDb(none, lat1: 50.0, lon1: 8.0, h1AglM: 2.5, lat2: 50.0, lon2: 8.14, h2AglM: 2.5)
-        #expect(equal(excess, 0, precision: 6))
-    }
-
     @Test("Terrain breaks the mirror ambiguity toward the clear side")
     func terrainBreaksMirrorAmbiguity() throws {
         let anchors = [

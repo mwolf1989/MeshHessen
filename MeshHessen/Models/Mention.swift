@@ -47,24 +47,13 @@ enum Mention {
         return tokens(in: text).contains { $0.nodeId == nodeId }
     }
 
-    /// The "@…" token being typed before `caret`: index of the `@` and the text after it,
-    /// or nil when the caret is not inside such a token (the `@` must start the text or
-    /// follow whitespace) — Windows `TokenAtCaret`.
-    static func tokenAtCaret(_ text: String, caret: String.Index) -> (start: String.Index, query: Substring)? {
-        guard !text.isEmpty, caret > text.startIndex, caret <= text.endIndex else { return nil }
-        var index = text.index(before: caret)
-        while !text[index].isWhitespace, text[index] != "@" {
-            guard index > text.startIndex else { return nil }
-            index = text.index(before: index)
-        }
-        guard text[index] == "@" else { return nil }
-        if index > text.startIndex, !text[text.index(before: index)].isWhitespace { return nil }
-        return (index, text[text.index(after: index)..<caret])
-    }
-
-    /// `tokenAtCaret` with the caret at the end: SwiftUI's `TextField` exposes no caret on macOS 14.
+    /// The "@…" token being typed at the end of `text`: index of the `@` and the text after it, or nil
+    /// when there is none (the `@` must start the text or follow whitespace). Only the end counts:
+    /// SwiftUI's `TextField` exposes no caret on macOS 14.
     static func tokenAtEnd(_ text: String) -> (start: String.Index, query: Substring)? {
-        tokenAtCaret(text, caret: text.endIndex)
+        guard let index = text.lastIndex(where: { $0 == "@" || $0.isWhitespace }), text[index] == "@" else { return nil }
+        if index > text.startIndex, !text[text.index(before: index)].isWhitespace { return nil }
+        return (index, text[text.index(after: index)...])
     }
 
     /// Replaces the token being typed at the end of `text` with the wire token for

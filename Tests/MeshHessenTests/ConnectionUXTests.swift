@@ -4,8 +4,6 @@ import Testing
 
 @testable import MeshHessen
 
-/// Plan 043: TCP favourites / recent hosts / network search, auto-connect, header battery
-/// and Bluetooth signal, node log over Bluetooth.
 @Suite("Connection UX")
 struct ConnectionUXTests {
     // MARK: - TCP addresses (Windows IssueFollowupTests #113)

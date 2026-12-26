@@ -27,7 +27,7 @@ enum HiddenChatPolicy {
             // already has it (a true replay) it counts as heard now; dropping would lose it.
             return alreadyStored ? .drop : .unhide
         }
-        let heardAt = MessageNotificationService.messageDate(rxTime: rxTime, now: now)
+        let heardAt = PacketTime.heardAt(rxTime: rxTime, now: now)
         return heardAt > hiddenAt ? .unhide : .drop
     }
 }

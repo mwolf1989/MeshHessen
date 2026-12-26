@@ -73,42 +73,28 @@ enum VectorTileCacheError: LocalizedError, Equatable {
     }
 }
 
-/// Persistent MapLibre resource cache shared by the vector renderer and future
+/// Persistent MapLibre resource cache shared by the vector renderer and the
 /// offline-package downloads.
 actor VectorTileCacheService {
     static let shared = VectorTileCacheService()
 
     private let cacheBaseDirectory: URL
     private let httpClient: any VectorTileHTTPClient
-    private let userAgent: String
-    private var offlineOnly: Bool
+    private var offlineOnly = false
 
-    init(
-        cacheBaseDirectory: URL? = nil,
-        offlineOnly: Bool = false,
-        userAgent: String = MapTilePolicy.userAgent
-    ) {
+    init(cacheBaseDirectory: URL? = nil) {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 60
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         self.init(
             cacheBaseDirectory: cacheBaseDirectory ?? Self.defaultCacheBaseDirectory,
-            offlineOnly: offlineOnly,
-            userAgent: userAgent,
             httpClient: URLSessionVectorTileHTTPClient(session: URLSession(configuration: configuration))
         )
     }
 
-    init(
-        cacheBaseDirectory: URL,
-        offlineOnly: Bool = false,
-        userAgent: String = MapTilePolicy.userAgent,
-        httpClient: any VectorTileHTTPClient
-    ) {
+    init(cacheBaseDirectory: URL, httpClient: any VectorTileHTTPClient) {
         self.cacheBaseDirectory = cacheBaseDirectory
-        self.offlineOnly = offlineOnly
-        self.userAgent = userAgent
         self.httpClient = httpClient
     }
 
@@ -141,7 +127,7 @@ actor VectorTileCacheService {
 
         var request = URLRequest(url: remoteURL)
         request.timeoutInterval = 30
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(MapTilePolicy.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("*/*", forHTTPHeaderField: "Accept")
 
         do {

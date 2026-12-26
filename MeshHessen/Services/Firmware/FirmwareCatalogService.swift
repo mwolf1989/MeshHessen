@@ -26,16 +26,10 @@ protocol FirmwareHTTPClient: Sendable {
     ) async throws -> Int
 }
 
-/// Production client on top of an injectable `URLSession`.
+/// Production client on top of `URLSession`.
 struct URLSessionFirmwareHTTPClient: FirmwareHTTPClient {
-    let session: URLSession
-
-    init(session: URLSession = .shared) {
-        self.session = session
-    }
-
     func get(_ request: URLRequest) async throws -> FirmwareHTTPResponse {
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         return FirmwareHTTPResponse(data: data, statusCode: status)
     }
@@ -45,7 +39,7 @@ struct URLSessionFirmwareHTTPClient: FirmwareHTTPClient {
         to destination: URL,
         progress: (@Sendable (Double) -> Void)?
     ) async throws -> Int {
-        let (bytes, response) = try await session.bytes(for: request)
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { return status }
 
@@ -121,7 +115,7 @@ enum FirmwareCatalogError: LocalizedError {
 final class FirmwareCatalogService: Sendable {
     static let apiBaseURL = "https://api.meshtastic.org/"
     static let releaseBaseURL = "https://release.meshtastic.org"
-    static let webFlasherURL = "https://flasher.meshtastic.org"
+    static let webFlasherURL = URL(string: "https://flasher.meshtastic.org")!
     /// No personal data in the User-Agent.
     static let userAgent = "MeshHessen-FirmwareWizard/1.0"
     static let requestTimeout: TimeInterval = 25
@@ -141,21 +135,15 @@ final class FirmwareCatalogService: Sendable {
 
     let cacheDirectory: URL
     /// A cache younger than this is used without going online unless `forceRefresh` is set.
-    let cacheMaxAge: TimeInterval
+    private static let cacheMaxAge: TimeInterval = 3600
     private let httpClient: any FirmwareHTTPClient
 
     init(
         httpClient: any FirmwareHTTPClient = URLSessionFirmwareHTTPClient(),
-        cacheDirectory: URL = FirmwareCatalogService.defaultCacheDirectory,
-        cacheMaxAge: TimeInterval = 3600
+        cacheDirectory: URL = FirmwareCatalogService.defaultCacheDirectory
     ) {
         self.httpClient = httpClient
         self.cacheDirectory = cacheDirectory
-        self.cacheMaxAge = cacheMaxAge
-    }
-
-    convenience init(session: URLSession, cacheDirectory: URL = FirmwareCatalogService.defaultCacheDirectory) {
-        self.init(httpClient: URLSessionFirmwareHTTPClient(session: session), cacheDirectory: cacheDirectory)
     }
 
     static func request(for url: URL) -> URLRequest {
@@ -171,7 +159,7 @@ final class FirmwareCatalogService: Sendable {
     /// otherwise the API is asked first and the cache is the fallback. An empty catalog with
     /// `errorMessage` set means neither source was available.
     func load(forceRefresh: Bool = false) async -> FirmwareCatalog {
-        if !forceRefresh, let date = cacheFileDate(), Date().timeIntervalSince(date) < cacheMaxAge {
+        if !forceRefresh, let date = cacheFileDate(), Date().timeIntervalSince(date) < Self.cacheMaxAge {
             let cached = loadFromCache()
             if !cached.hardware.isEmpty, !cached.releases.isEmpty {
                 return cached

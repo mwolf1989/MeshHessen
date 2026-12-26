@@ -147,10 +147,6 @@ enum MapOverlay: String, CaseIterable, Codable, Identifiable, Sendable {
 struct KioskFeatureMask: OptionSet, Codable, Hashable, Identifiable, Sendable {
     let rawValue: UInt16
 
-    init(rawValue: UInt16) {
-        self.rawValue = rawValue
-    }
-
     var id: UInt16 { rawValue }
 
     static let nodes = Self(rawValue: 1 << 0)
@@ -196,27 +192,6 @@ struct KioskFeatureMask: OptionSet, Codable, Hashable, Identifiable, Sendable {
         case .quickConfiguration: return String(localized: "Mesh Hessen quick configuration")
         case .funkEcho: return String(localized: "Funk-Echo")
         default: return String(localized: "Unknown feature")
-        }
-    }
-}
-
-// MARK: - Connection persistence
-
-extension ConnectionType {
-    init?(settingsIdentifier: String) {
-        switch settingsIdentifier.lowercased() {
-        case "serial", "serial / usb": self = .serial
-        case "bluetooth", "ble": self = .bluetooth
-        case "tcp", "tcp / wifi": self = .tcp
-        default: return nil
-        }
-    }
-
-    var settingsIdentifier: String {
-        switch self {
-        case .serial: return "Serial"
-        case .bluetooth: return "Bluetooth"
-        case .tcp: return "Tcp"
         }
     }
 }

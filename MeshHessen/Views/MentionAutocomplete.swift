@@ -1,18 +1,11 @@
 import SwiftUI
 
-/// One suggestion of the @mention list.
-struct MentionSuggestion: Identifiable, Equatable {
-    let id: UInt32
-    let shortName: String
-    let name: String
-}
-
 /// State of the @mention suggestion list of one composer. `TextField` exposes no caret on
 /// macOS 14, so the token being typed is the one at the end of the text.
 @MainActor
 @Observable
 final class MentionAutocompleteModel {
-    private(set) var suggestions: [MentionSuggestion] = []
+    private(set) var suggestions: [NodeInfo] = []
     private(set) var selectedIndex = 0
     /// Escape hides the list until the text changes.
     private var dismissedText: String?
@@ -26,9 +19,7 @@ final class MentionAutocompleteModel {
             clear()
             return
         }
-        let next = Mention.candidates(nodes, query: token.query, myNodeId: myNodeId).map {
-            MentionSuggestion(id: $0.id, shortName: $0.shortName, name: $0.name)
-        }
+        let next = Mention.candidates(nodes, query: token.query, myNodeId: myNodeId)
         if next.map(\.id) != suggestions.map(\.id) { selectedIndex = 0 }
         suggestions = next
     }
@@ -46,7 +37,7 @@ final class MentionAutocompleteModel {
     }
 
     @discardableResult
-    func accept(_ suggestion: MentionSuggestion, in text: inout String) -> Bool {
+    func accept(_ suggestion: NodeInfo, in text: inout String) -> Bool {
         guard let completed = Mention.completing(text, with: suggestion.id) else { return false }
         text = completed
         clear()

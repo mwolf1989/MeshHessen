@@ -115,7 +115,6 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
 
     // MARK: - Thread-safe continuation helpers
 
-    /// Atomically stores a new connect continuation under the lock.
     private func storeConnectContinuation(_ cont: CheckedContinuation<Void, Error>) {
         continuationLock.withLock { connectContinuation = cont }
     }
@@ -129,7 +128,6 @@ final class BluetoothConnectionService: NSObject, ConnectionService, @unchecked 
         }
     }
 
-    /// Thread-safe check whether a connect continuation is pending.
     private var hasConnectContinuation: Bool {
         continuationLock.withLock { connectContinuation != nil }
     }
@@ -834,7 +832,6 @@ extension BluetoothConnectionService: CBPeripheralDelegate {
         }
 
         if characteristic.uuid == BluetoothConnectionService.fromNumUUID {
-            // fromNum notification: new data is available
             linkStats.countNotify()
             signalReadPump(.notify)
             return

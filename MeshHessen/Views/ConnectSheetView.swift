@@ -28,7 +28,6 @@ struct ConnectSheetView: View {
             Text("Connect to Device")
                 .font(.title2.bold())
 
-            // Connection type picker
             Picker("Connection Type", selection: $selectedType) {
                 ForEach(ConnectionType.allCases) { type in
                     Text(type.localizedName).tag(type)
@@ -36,7 +35,6 @@ struct ConnectSheetView: View {
             }
             .pickerStyle(.segmented)
 
-            // Type-specific parameters
             Group {
                 switch selectedType {
                 case .serial:
@@ -349,7 +347,6 @@ struct ConnectSheetView: View {
         isConnecting = true
         errorMessage = nil
 
-        // Save last used
         settings.lastConnectionType = selectedType
 
         let params: ConnectionParameters
@@ -366,7 +363,6 @@ struct ConnectSheetView: View {
             }
             settings.lastBluetoothDeviceIdentifier = device.id.uuidString
             settings.lastBluetoothDeviceName = device.name
-            // Stop scanning before connecting
             if isBleScanActive {
                 coordinator.stopBLEScanning()
                 isBleScanActive = false
@@ -410,8 +406,7 @@ private struct TcpFavoriteDraft: Identifiable {
     var id: String { endpoint.address }
 }
 
-/// Names an address and keeps it as a favourite, or renames / removes an existing favourite
-/// (Windows `TcpFavoriteDialog`).
+/// Names an address and keeps it as a favourite, or renames / removes an existing favourite.
 private struct TcpFavoriteSheet: View {
     let draft: TcpFavoriteDraft
     let onSave: (String) -> Void

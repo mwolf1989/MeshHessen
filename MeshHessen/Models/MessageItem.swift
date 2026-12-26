@@ -161,11 +161,6 @@ enum TextMessageBudget {
     /// `reply_id` is fixed32: tag + 4 bytes.
     private static let replyIdBytes = 5
 
-    /// UTF-8 bytes of the text itself.
-    static func bytes(of text: String) -> Int {
-        text.utf8.count
-    }
-
     private static func payloadLimit(authTag: Bool) -> Int {
         authTag ? maxAuthPayloadBytes : maxPayloadBytes
     }
@@ -200,18 +195,7 @@ enum TextMessageBudget {
     /// Cuts generated text (SOS / alert bell) to the budget at a Character boundary, so an
     /// emoji or composed grapheme is never split into invalid UTF-8. Never used on user input.
     static func truncating(_ text: String, replyId: UInt32 = 0, authTag: Bool = false) -> String {
-        let limit = maxTextBytes(replyId: replyId, authTag: authTag)
-        guard bytes(of: text) > limit else { return text }
-
-        var result = ""
-        var byteCount = 0
-        for character in text {
-            let characterBytes = String(character).utf8.count
-            guard byteCount + characterBytes <= limit else { break }
-            result.append(character)
-            byteCount += characterBytes
-        }
-        return result
+        UTF8Limits.clamp(text, maxBytes: maxTextBytes(replyId: replyId, authTag: authTag))
     }
 }
 

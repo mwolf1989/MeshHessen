@@ -106,13 +106,7 @@ struct LinkProfileSheet: View {
 
     @ViewBuilder
     private var content: some View {
-        if !request.isAvailable {
-            ContentUnavailableView(
-                "No Position",
-                systemImage: "location.slash",
-                description: Text("No position known for one of the two nodes.")
-            )
-        } else if isLoading {
+        if isLoading {
             ProgressView("Loading elevation data…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let result, result.verdict != .unknown {
@@ -135,7 +129,6 @@ struct LinkProfileSheet: View {
             AntennaHeightField(title: "Antenna height \(request.endName)", value: $endHeight)
             Spacer()
         }
-        .disabled(!request.isAvailable)
     }
 
     // MARK: - Loading

@@ -60,17 +60,6 @@ struct MessageNotificationTests {
         #expect(input.evaluate())
     }
 
-    @Test("rx_time without a valid clock falls back to now")
-    func messageDate() {
-        let now = Self.now
-        #expect(MessageNotificationService.messageDate(rxTime: 0, now: now) == now)
-        #expect(MessageNotificationService.messageDate(rxTime: 3_600, now: now) == now)
-        #expect(
-            MessageNotificationService.messageDate(rxTime: 1_799_999_000, now: now)
-                == Date(timeIntervalSince1970: 1_799_999_000)
-        )
-    }
-
     // MARK: - Summary
 
     private func event(_ sender: String, _ conversation: String, _ text: String) -> MessageNotificationEvent {

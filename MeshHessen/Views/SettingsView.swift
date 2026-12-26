@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// macOS Settings window (⌘,) with the system-wide feature-parity settings.
+/// macOS Settings window (⌘,).
 struct SettingsView: View {
     @State private var selectedTab = SettingsTab.general
     @State private var settings = SettingsService.shared
@@ -431,20 +431,11 @@ private struct URLSettingField: View {
 private struct DataSettingsPane: View {
     @Environment(\.appState) private var appState
     @Bindable var settings: SettingsService
-    let telemetryDatabase: TelemetryDatabaseService
 
     @State private var confirmTelemetryDeletion = false
     @State private var isClearingTelemetry = false
     @State private var telemetryClearResult: String?
     @State private var telemetryClearError: String?
-
-    init(
-        settings: SettingsService,
-        telemetryDatabase: TelemetryDatabaseService = .shared
-    ) {
-        self.settings = settings
-        self.telemetryDatabase = telemetryDatabase
-    }
 
     var body: some View {
         Form {
@@ -583,7 +574,7 @@ private struct DataSettingsPane: View {
         Task {
             defer { isClearingTelemetry = false }
             do {
-                let deletedRows = try await telemetryDatabase.clearAllTelemetry()
+                let deletedRows = try await TelemetryDatabaseService.shared.clearAllTelemetry()
                 telemetryClearResult = String(
                     localized: "\(deletedRows) telemetry records deleted."
                 )

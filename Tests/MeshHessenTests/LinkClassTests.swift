@@ -1,5 +1,4 @@
 import Foundation
-import SwiftProtobuf
 import Testing
 
 @testable import MeshHessen

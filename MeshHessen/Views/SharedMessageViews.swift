@@ -47,7 +47,7 @@ struct MessageByteCounter: View {
     var authTag = false
 
     var body: some View {
-        let bytes = TextMessageBudget.bytes(of: text)
+        let bytes = text.utf8.count
         let maximum = TextMessageBudget.maxTextBytes(replyId: replyId, authTag: authTag)
         let fits = TextMessageBudget.fits(text: text, replyId: replyId, authTag: authTag)
         VStack(alignment: .trailing, spacing: 2) {
@@ -255,7 +255,6 @@ struct CharacterPaletteButton: View {
     }
 }
 
-/// Shows reaction pills below a message bubble
 struct ReactionPillsView: View {
     let reactions: [String: [UInt32]]
     var nameForNode: ((UInt32) -> String)? = nil
@@ -511,7 +510,6 @@ struct MessageBubbleView: View {
 
     var body: some View {
         VStack(alignment: isMine ? .trailing : .leading, spacing: 2) {
-            // Header: sender name, optional color dot, optional MQTT indicator, timestamp
             HStack(spacing: 6) {
                 if !isMine {
                     if showColorDot,
@@ -623,7 +621,6 @@ struct MessageBubbleView: View {
                 }
             }
 
-            // Reaction pills
             ReactionPillsView(reactions: message.reactionsByEmoji) { nodeId in
                 appState.node(forId: nodeId)?.name ?? NodeInfo.placeholderName(for: nodeId)
             }

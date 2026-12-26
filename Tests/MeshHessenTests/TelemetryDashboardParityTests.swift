@@ -153,7 +153,7 @@ struct TelemetryDatabaseParityTests {
         #expect(values.map(\.value) == [70])
     }
 
-    @Test("Clearing telemetry deletes all thirteen tables transactionally and keeps the schema")
+    @Test("Clearing telemetry deletes all tables transactionally and keeps the schema")
     func clearAllTelemetry() async throws {
         let (database, directory) = makeDatabase()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -483,14 +483,8 @@ struct TelemetryDashboardModelTests {
         #expect(zone(50, warnHigh: .nan, alarmHigh: nil) == .ok)
     }
 
-    @Test("Every zone change notifies, staying in a zone does not")
-    func zoneTransitionsNotify() {
-        #expect(TelemetryAlarmEvaluator.shouldNotify(previous: .ok, current: .warnHigh))
-        #expect(TelemetryAlarmEvaluator.shouldNotify(previous: .warnHigh, current: .alarmHigh))
-        #expect(TelemetryAlarmEvaluator.shouldNotify(previous: .alarmHigh, current: .ok))
-        #expect(TelemetryAlarmEvaluator.shouldNotify(previous: .alarmLow, current: .alarmHigh))
-        #expect(!TelemetryAlarmEvaluator.shouldNotify(previous: .ok, current: .ok))
-        #expect(!TelemetryAlarmEvaluator.shouldNotify(previous: .alarmHigh, current: .alarmHigh))
+    @Test("Alarm zones are more severe than warning zones")
+    func zoneSeverity() {
         #expect(TelemetryZone.ok.severity == 0)
         #expect(TelemetryZone.warnLow.severity == 1)
         #expect(TelemetryZone.alarmHigh.severity == 2)

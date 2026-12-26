@@ -261,10 +261,6 @@ struct NodesTabView: View {
 
     // MARK: - Controls and actions
 
-    private var hasAdvancedFilter: Bool {
-        settings.nodeListFilter.isActive
-    }
-
     private var nodeFilterBar: some View {
         HStack(spacing: 8) {
             Menu {
@@ -282,7 +278,7 @@ struct NodesTabView: View {
             } label: {
                 Label(
                     "Filter",
-                    systemImage: hasAdvancedFilter
+                    systemImage: settings.nodeListFilter.isActive
                         ? "line.3.horizontal.decrease.circle.fill"
                         : "line.3.horizontal.decrease.circle"
                 )
@@ -320,7 +316,7 @@ struct NodesTabView: View {
 
             Spacer()
 
-            if hasAdvancedFilter {
+            if settings.nodeListFilter.isActive {
                 Button("Clear Filters", systemImage: "xmark.circle") {
                     settings.nodeListFilter = NodeListFilter()
                 }

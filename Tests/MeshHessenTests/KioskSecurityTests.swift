@@ -28,8 +28,7 @@ struct KioskSecurityTests {
         let state = KioskState(
             settings: settings,
             credentialStore: store,
-            passwordDeriver: deriver,
-            saltGenerator: FixedKioskSaltGenerator()
+            passwordDeriver: deriver
         )
 
         try await state.setPassword("very-secret")
@@ -51,7 +50,6 @@ struct KioskSecurityTests {
         let configuration = KioskState(
             settings: settings,
             credentialStore: store,
-            saltGenerator: FixedKioskSaltGenerator(),
             iterationCount: 2
         )
         try await configuration.setPassword("correct horse")
@@ -61,7 +59,6 @@ struct KioskSecurityTests {
         let restored = KioskState(
             settings: settings,
             credentialStore: store,
-            saltGenerator: FixedKioskSaltGenerator(),
             iterationCount: 2
         )
         #expect(restored.isLocked)
@@ -116,7 +113,6 @@ struct KioskSecurityTests {
         let state = KioskState(
             settings: settings,
             credentialStore: InMemoryKioskCredentialStore(),
-            saltGenerator: FixedKioskSaltGenerator(),
             iterationCount: 2,
             now: { time }
         )
@@ -154,12 +150,6 @@ private final class InMemoryKioskCredentialStore: KioskCredentialStoring, @unche
 
     func deleteCredential() throws {
         lock.withLock { credential = nil }
-    }
-}
-
-private struct FixedKioskSaltGenerator: KioskSaltGenerating {
-    func salt(byteCount: Int) throws -> Data {
-        Data(repeating: 0xA5, count: byteCount)
     }
 }
 

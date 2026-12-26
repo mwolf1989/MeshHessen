@@ -4,7 +4,6 @@ import Testing
 
 @testable import MeshHessen
 
-/// Windows reference: MeshhessenClient.Tests/FirmwareUpdateTests.cs (retriever part).
 @Suite("Firmware retriever")
 struct FirmwareRetrieverTests {
     private static let release = FirmwareRelease(

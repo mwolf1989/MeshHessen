@@ -127,10 +127,6 @@ struct NodeListView: View {
         }
     }
 
-    private var hasAdvancedFilter: Bool {
-        settings.nodeListFilter.isActive
-    }
-
     private var nodeFilterBar: some View {
         HStack(spacing: 6) {
             Menu {
@@ -146,7 +142,7 @@ struct NodeListView: View {
                 Toggle("Hide MQTT nodes", isOn: $settings.nodeListFilter.hideMqtt)
                 Toggle("Show ignored", isOn: $settings.nodeListFilter.showIgnored)
             } label: {
-                Label("Filter", systemImage: hasAdvancedFilter ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                Label("Filter", systemImage: settings.nodeListFilter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                     .labelStyle(.iconOnly)
             }
             .help("Advanced node filter")
@@ -172,7 +168,7 @@ struct NodeListView: View {
 
             Spacer()
 
-            if hasAdvancedFilter {
+            if settings.nodeListFilter.isActive {
                 Button("Clear Filters", systemImage: "xmark.circle") {
                     settings.nodeListFilter = NodeListFilter()
                 }
@@ -193,16 +189,9 @@ private struct NodeRowView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            // Colored indicator dot
-            if let hex = node.colorHex.isEmpty ? nil : node.colorHex {
-                Circle()
-                    .fill(Color(hex: hex) ?? .gray)
-                    .frame(width: 10, height: 10)
-            } else {
-                Circle()
-                    .fill(Color.gray)
-                    .frame(width: 10, height: 10)
-            }
+            Circle()
+                .fill(Color(hex: node.colorHex) ?? .gray)
+                .frame(width: 10, height: 10)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {

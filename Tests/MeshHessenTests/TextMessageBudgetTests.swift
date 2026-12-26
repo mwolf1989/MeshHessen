@@ -34,7 +34,7 @@ struct TextMessageBudgetTests {
         #expect(TextMessageBudget.fits(text: String(repeating: "a", count: 215), replyId: replyId, authTag: true))
         #expect(!TextMessageBudget.fits(text: String(repeating: "a", count: 216), replyId: replyId, authTag: true))
         let cut = TextMessageBudget.truncating(String(repeating: "a", count: 300), authTag: true)
-        #expect(TextMessageBudget.bytes(of: cut) == 220)
+        #expect(cut.utf8.count == 220)
     }
 
     @MainActor
@@ -55,8 +55,6 @@ struct TextMessageBudgetTests {
 
     @Test("Characters are not bytes")
     func charactersAreNotBytes() {
-        #expect(TextMessageBudget.bytes(of: "ä") == 2)
-        #expect(TextMessageBudget.bytes(of: "😀") == 4)
         #expect(TextMessageBudget.fits(text: String(repeating: "ש", count: 114)))
         #expect(!TextMessageBudget.fits(text: String(repeating: "ש", count: 115)))
     }
@@ -64,25 +62,16 @@ struct TextMessageBudgetTests {
     @Test("Empty text is fine")
     func emptyText() {
         #expect(TextMessageBudget.fits(text: ""))
-        #expect(TextMessageBudget.bytes(of: "") == 0)
     }
 
     @Test("Generated text is cut at a character boundary to the budget")
     func truncatingGeneratedText() {
         let text = String(repeating: "ä", count: 120)
         let cut = TextMessageBudget.truncating(text)
-        #expect(TextMessageBudget.bytes(of: cut) == 228)
+        #expect(cut.utf8.count == 228)
         #expect(TextMessageBudget.fits(text: cut))
         let replyCut = TextMessageBudget.truncating(text, replyId: 1)
-        #expect(TextMessageBudget.bytes(of: replyCut) == 222)
+        #expect(replyCut.utf8.count == 222)
         #expect(TextMessageBudget.truncating("short") == "short")
-    }
-
-    @Test("The protocol builder is the budget's builder")
-    func builderMatches() {
-        let data = MeshtasticProtocolService.makeTextMessageData(text: "Hallo", replyToPacketId: 7)
-        #expect(data == TextMessageBudget.textMessageData(text: "Hallo", replyToPacketId: 7))
-        #expect(data.replyID == 7)
-        #expect(data.emoji == 0)
     }
 }

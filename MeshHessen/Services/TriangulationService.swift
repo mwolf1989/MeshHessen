@@ -63,52 +63,6 @@ enum TriangulationService {
         var anchorHeightM: [Double]
         var targetHeightM: Double = TriangulationService.defaultAntennaHeightM
         var exponent: Double = 2.5
-        var freqMhz: Double = 868
-    }
-
-    // Knife edge / Fresnel: one implementation, in `LinkProfile` (plan 028). These
-    // forwarders keep the C#-shaped signatures the solver and its ported tests use.
-
-    /// Knife-edge diffraction loss in dB for Fresnel parameter v (ITU-R P.526 approximation).
-    static func knifeEdgeLossDb(_ v: Double) -> Double {
-        LinkProfile.knifeEdgeLossDb(v)
-    }
-
-    /// Worst Fresnel parameter v along the path (terrain plus 4/3-earth bulge against the
-    /// line of sight). Samples without data are skipped; −10 = clear or no data.
-    static func pathFresnelV(
-        _ elevation: (Double, Double) -> Double?,
-        lat1: Double, lon1: Double, h1AglM: Double,
-        lat2: Double, lon2: Double, h2AglM: Double,
-        freqMhz: Double = 868, samples: Int = 24
-    ) -> Double {
-        withoutActuallyEscaping(elevation) { sampler in
-            LinkProfile.pathFresnelV(
-                elevation: sampler,
-                from: LinkProfilePoint(latitude: lat1, longitude: lon1), antennaHeight: h1AglM,
-                to: LinkProfilePoint(latitude: lat2, longitude: lon2), antennaHeight: h2AglM,
-                frequencyMHz: freqMhz, samples: samples
-            )
-        }
-    }
-
-    /// Excess diffraction loss (dB) of the real terrain over a straight ground line between
-    /// the endpoints. The empirical model already contains a flat path's near-ground drag,
-    /// so only terrain genuinely in the way counts. 0 = clear or no data.
-    static func pathExcessLossDb(
-        _ elevation: (Double, Double) -> Double?,
-        lat1: Double, lon1: Double, h1AglM: Double,
-        lat2: Double, lon2: Double, h2AglM: Double,
-        freqMhz: Double = 868, samples: Int = 24
-    ) -> Double {
-        withoutActuallyEscaping(elevation) { sampler in
-            LinkProfile.pathExcessLossDb(
-                elevation: sampler,
-                from: LinkProfilePoint(latitude: lat1, longitude: lon1), antennaHeight: h1AglM,
-                to: LinkProfilePoint(latitude: lat2, longitude: lon2), antennaHeight: h2AglM,
-                frequencyMHz: freqMhz, samples: samples
-            )
-        }
     }
 
     /// Haversine distance in km.
@@ -262,11 +216,12 @@ enum TriangulationService {
             for (index, point) in points.enumerated() {
                 var r = sqrt((px - point.x) * (px - point.x) + (py - point.y) * (py - point.y))
                 if let terrain, point.d >= 0.05 {
-                    let loss = min(pathExcessLossDb(
-                        terrain.elevationAt,
-                        lat1: cellLat, lon1: cellLon, h1AglM: terrain.targetHeightM,
-                        lat2: anchors[index].lat, lon2: anchors[index].lon, h2AglM: terrain.anchorHeightM[index],
-                        freqMhz: terrain.freqMhz
+                    let loss = min(LinkProfile.pathExcessLossDb(
+                        elevation: terrain.elevationAt,
+                        from: LinkProfilePoint(latitude: cellLat, longitude: cellLon),
+                        antennaHeight: terrain.targetHeightM,
+                        to: LinkProfilePoint(latitude: anchors[index].lat, longitude: anchors[index].lon),
+                        antennaHeight: terrain.anchorHeightM[index]
                     ), maxDiffractionDb)
                     if loss > 0 { r *= pow(10, loss / (10 * terrain.exponent)) }
                 }

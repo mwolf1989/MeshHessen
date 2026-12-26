@@ -10,7 +10,6 @@ func localizedHopCount(_ count: Int) -> String {
 
 // MARK: - Result Models
 
-/// Represents the result of a traceroute operation.
 struct TracerouteResult: Identifiable, Codable, Equatable, Sendable {
     let id: UUID
     let requestId: UInt32?
@@ -87,7 +86,6 @@ struct TracerouteResult: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
-/// A single hop in a traceroute.
 struct TracerouteHop: Identifiable, Codable, Equatable, Sendable {
     /// Firmware sentinel used when the hop count is known but the relaying node is not.
     static let unknownNodeId = UInt32.max
@@ -403,12 +401,6 @@ final class TracerouteStore: @unchecked Sendable {
             self.storageDirectory = appSupport
                 .appendingPathComponent("MeshHessen", isDirectory: true)
                 .appendingPathComponent("traceroutes", isDirectory: true)
-        }
-
-        do {
-            try ensureStorageDirectory()
-        } catch {
-            AppLogger.shared.log("[TracerouteStore] \(error.localizedDescription)")
         }
     }
 
@@ -729,11 +721,6 @@ private struct TracerouteExportEnvelope: Codable {
         case format
         case version
         case results
-    }
-
-    init(version: Int, results: [TracerouteResult]) {
-        self.version = version
-        self.results = results
     }
 }
 

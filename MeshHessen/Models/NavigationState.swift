@@ -27,22 +27,15 @@ struct NavigationState: Hashable {
 
     var messages: MessagesNavigationState?
     var nodeListSelectedNodeNum: UInt32?
-    var map: MapNavigationState?
+    var mapSelectedNodeNum: UInt32?
     var settings: SettingsNavigationState?
 }
 
 // MARK: - Messages Navigation
 
 enum MessagesNavigationState: Hashable {
-    case channels(channelId: Int? = nil, messageId: UInt32? = nil)
-    case directMessages(userNum: UInt32? = nil, messageId: UInt32? = nil)
-}
-
-// MARK: - Map Navigation
-
-enum MapNavigationState: Hashable {
-    case selectedNode(UInt32)
-    case waypoint(UInt32)
+    case channels(channelId: Int? = nil)
+    case directMessages(userNum: UInt32? = nil)
 }
 
 // MARK: - Settings Navigation

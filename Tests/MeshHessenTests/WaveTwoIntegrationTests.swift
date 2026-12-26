@@ -3,8 +3,8 @@ import Testing
 
 @testable import MeshHessen
 
-/// Seams between plans 037, 038 and 040 that only exist once all three are merged.
-@Suite("Wave 2 integration")
+/// Renumbering, ignoring and removing nodes together with the node list filter.
+@Suite("Node identity and list integration")
 @MainActor
 struct WaveTwoIntegrationTests {
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -13,7 +13,7 @@ struct WaveTwoIntegrationTests {
         NodeInfo(id: id, nodeId: String(format: "!%08x", id), shortName: "", longName: name)
     }
 
-    @Test("Ignored nodes (038) are hidden by the shared list filter (040) unless shown; the own node never is")
+    @Test("Ignored nodes are hidden by the shared list filter unless shown; the own node never is")
     func ignoredFilterInListModel() {
         let ignored = node(1, "Ignored")
         ignored.isIgnored = true
@@ -34,7 +34,7 @@ struct WaveTwoIntegrationTests {
         #expect(Set(shown.map(\.id)) == [1, 2, 3])
     }
 
-    @Test("A renumbered node (037) keeps the link memory (040) but not the device's ignore/verify flags (038)")
+    @Test("A renumbered node keeps the link memory but not the device's ignore/verify flags")
     func renumberCarriesLinkMemory() {
         let state = AppState()
         let old: UInt32 = 0x1000_0001, new: UInt32 = 0x2000_0002
@@ -88,7 +88,7 @@ struct WaveTwoIntegrationTests {
         #expect(merged?.heardUsSnr == 2)
     }
 
-    @Test("Deleting a node identity (038 remove) forgets its stored names (037)")
+    @Test("Deleting a node identity forgets its stored names")
     func deleteNodeIdentity() {
         let harness = IdentityTestHarness()
         defer { harness.cleanup() }

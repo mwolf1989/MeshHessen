@@ -1,6 +1,5 @@
 import Foundation
 
-/// Represents a Meshtastic channel slot
 struct ChannelInfo: Identifiable, Equatable {
     let id: Int             // channel index (0–7)
     var name: String

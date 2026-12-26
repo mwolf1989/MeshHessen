@@ -3,18 +3,16 @@ import Foundation
 actor WaypointPersistenceService {
     static let shared = WaypointPersistenceService()
 
-    private let fileManager: FileManager
     private let fileURL: URL
 
-    init(fileURL: URL? = nil, fileManager: FileManager = .default) {
-        self.fileManager = fileManager
+    init(fileURL: URL? = nil) {
         if let fileURL {
             self.fileURL = fileURL
         } else {
-            let applicationSupport = fileManager.urls(
+            let applicationSupport = FileManager.default.urls(
                 for: .applicationSupportDirectory,
                 in: .userDomainMask
-            ).first ?? fileManager.temporaryDirectory
+            ).first ?? FileManager.default.temporaryDirectory
             self.fileURL = applicationSupport
                 .appendingPathComponent("MeshHessen", isDirectory: true)
                 .appendingPathComponent("waypoints.json")
@@ -22,7 +20,7 @@ actor WaypointPersistenceService {
     }
 
     func loadAll(excludingExpired: Bool = true, now: Date = Date()) throws -> [UInt32: MeshWaypoint] {
-        guard fileManager.fileExists(atPath: fileURL.path) else { return [:] }
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return [:] }
         let data = try Data(contentsOf: fileURL)
         let waypoints: [MeshWaypoint]
         do {
@@ -30,8 +28,8 @@ actor WaypointPersistenceService {
         } catch {
             // Keep the unreadable file for a manual rescue; otherwise nothing could be saved again.
             let backupURL = fileURL.appendingPathExtension("corrupt")
-            try? fileManager.removeItem(at: backupURL)
-            try fileManager.moveItem(at: fileURL, to: backupURL)
+            try? FileManager.default.removeItem(at: backupURL)
+            try FileManager.default.moveItem(at: fileURL, to: backupURL)
             AppLogger.shared.log("[Waypoint] Unreadable waypoint file moved to \(backupURL.lastPathComponent): \(error)")
             return [:]
         }
@@ -42,7 +40,7 @@ actor WaypointPersistenceService {
     }
 
     func replace(with waypoints: [UInt32: MeshWaypoint]) throws {
-        try fileManager.createDirectory(
+        try FileManager.default.createDirectory(
             at: fileURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )

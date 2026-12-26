@@ -45,7 +45,7 @@ struct EmojiReactionProtocolTests {
 struct TextReplyProtocolTests {
     @Test("Ordinary replies preserve their target without becoming reactions")
     func outgoingReplyPayload() {
-        let data = MeshtasticProtocolService.makeTextMessageData(
+        let data = TextMessageBudget.textMessageData(
             text: "Das ist die Antwort",
             replyToPacketId: 0x12345678
         )
@@ -58,7 +58,7 @@ struct TextReplyProtocolTests {
 
     @Test("Plain text messages do not contain reply metadata")
     func ordinaryTextPayload() {
-        let data = MeshtasticProtocolService.makeTextMessageData(text: "Ohne Antwortbezug")
+        let data = TextMessageBudget.textMessageData(text: "Ohne Antwortbezug")
 
         #expect(data.replyID == 0)
         #expect(data.emoji == 0)
@@ -66,7 +66,7 @@ struct TextReplyProtocolTests {
 
     @Test("Zero is not emitted as a reply target")
     func zeroReplyTarget() {
-        let data = MeshtasticProtocolService.makeTextMessageData(
+        let data = TextMessageBudget.textMessageData(
             text: "Ohne Antwortbezug",
             replyToPacketId: 0
         )

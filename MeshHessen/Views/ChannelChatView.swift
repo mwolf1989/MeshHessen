@@ -207,14 +207,7 @@ struct ChannelChatView: View {
             appState.clearChannelUnread(channelIndex)
             appState.selectedChannelIndex = channelIndex
         }
-        .onChange(of: channelIndex) { _, new in
-            replyingTo = nil
-            hasMoreHistory = true
-            searchText = ""
-            searchResults = []
-            appState.clearChannelUnread(new)
-        }
-        .task(id: MessageSearchTaskKey(query: normalizedSearchText, channelIndex: channelIndex)) {
+        .task(id: normalizedSearchText) {
             await runSearch()
         }
         .alert("Nachrichten löschen?", isPresented: $showDeleteConfirmation) {
@@ -404,9 +397,4 @@ struct ChannelChatView: View {
             }
         }
     }
-}
-
-private struct MessageSearchTaskKey: Hashable {
-    let query: String
-    let channelIndex: Int
 }

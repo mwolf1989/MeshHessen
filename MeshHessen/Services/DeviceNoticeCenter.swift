@@ -38,25 +38,18 @@ struct DeviceNoticeDeduplicator {
 }
 
 /// The one notice surface of the main window: the firmware's own notices (`ClientNotification`), refused
-/// requests (plan 033) and later node renumbering (plan 037). Shows one banner at a time that clears itself.
+/// requests and node renumbering. Shows one banner at a time that clears itself.
 @MainActor
 @Observable
 final class DeviceNoticeCenter {
     private(set) var current: DeviceNoticePresentation?
 
-    /// Returns true to swallow a notice before it is deduplicated or shown (plan 038: the key-verification
+    /// Returns true to swallow a notice before it is deduplicated or shown (the key-verification
     /// dialog owns the `keyVerification*` types while it runs).
     @ObservationIgnored var interceptor: ((Meshtastic_ClientNotification) -> Bool)?
 
     @ObservationIgnored private var deduplicator = DeviceNoticeDeduplicator()
     @ObservationIgnored private var hideTask: Task<Void, Never>?
-    @ObservationIgnored private let infoDuration: Duration
-    @ObservationIgnored private let otherDuration: Duration
-
-    init(infoDuration: Duration = .seconds(8), otherDuration: Duration = .seconds(15)) {
-        self.infoDuration = infoDuration
-        self.otherDuration = otherDuration
-    }
 
     // MARK: - Device notices
 
@@ -109,7 +102,7 @@ final class DeviceNoticeCenter {
         let presentation = DeviceNoticePresentation(severity: severity, title: title, text: text, detail: detail)
         current = presentation
         hideTask?.cancel()
-        let delay = duration ?? (severity == .info ? infoDuration : otherDuration)
+        let delay = duration ?? .seconds(severity == .info ? 8 : 15)
         let id = presentation.id
         hideTask = Task { [weak self] in
             try? await Task.sleep(for: delay)

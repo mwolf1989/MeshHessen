@@ -8,7 +8,6 @@ struct TelemetryChartWindowRequest: Codable, Hashable {
     let days: Int
 }
 
-/// Time-series chart view for node telemetry data using Swift Charts.
 struct TelemetryChartView: View {
     let nodeId: UInt32
     let nodeName: String
@@ -26,7 +25,6 @@ struct TelemetryChartView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            // Header
             HStack {
                 Text("Charts — \(nodeName)")
                     .font(.headline)
@@ -35,7 +33,6 @@ struct TelemetryChartView: View {
             }
             .padding(.horizontal)
 
-            // Metric selector
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(TelemetryMetric.allCases) { metric in

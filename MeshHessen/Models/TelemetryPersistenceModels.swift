@@ -411,25 +411,11 @@ enum RadiationUnit {
 }
 
 struct TelemetrySeriesPoint: Identifiable, Hashable, Sendable {
-    let id: UUID
+    var id = UUID()
     let nodeId: UInt32
     let timestamp: Date
     let value: Double
     let isDay: Bool
-
-    init(
-        id: UUID = UUID(),
-        nodeId: UInt32,
-        timestamp: Date,
-        value: Double,
-        isDay: Bool
-    ) {
-        self.id = id
-        self.nodeId = nodeId
-        self.timestamp = timestamp
-        self.value = value
-        self.isDay = isDay
-    }
 }
 
 struct EnvironmentTelemetrySample: Sendable {
@@ -457,58 +443,6 @@ struct EnvironmentTelemetrySample: Sendable {
     var soilTemperature: Double?
     var lightningStrikeCount1Hour: Double?
     var lightningDistance: Double?
-
-    init(
-        temperature: Double? = nil,
-        relativeHumidity: Double? = nil,
-        barometricPressure: Double? = nil,
-        gasResistance: Double? = nil,
-        voltage: Double? = nil,
-        current: Double? = nil,
-        iaq: Double? = nil,
-        distance: Double? = nil,
-        lux: Double? = nil,
-        whiteLux: Double? = nil,
-        irLux: Double? = nil,
-        uvLux: Double? = nil,
-        windDirection: Double? = nil,
-        windSpeed: Double? = nil,
-        weight: Double? = nil,
-        windGust: Double? = nil,
-        windLull: Double? = nil,
-        radiation: Double? = nil,
-        rainfall1Hour: Double? = nil,
-        rainfall24Hours: Double? = nil,
-        soilMoisture: Double? = nil,
-        soilTemperature: Double? = nil,
-        lightningStrikeCount1Hour: Double? = nil,
-        lightningDistance: Double? = nil
-    ) {
-        self.temperature = temperature
-        self.relativeHumidity = relativeHumidity
-        self.barometricPressure = barometricPressure
-        self.gasResistance = gasResistance
-        self.voltage = voltage
-        self.current = current
-        self.iaq = iaq
-        self.distance = distance
-        self.lux = lux
-        self.whiteLux = whiteLux
-        self.irLux = irLux
-        self.uvLux = uvLux
-        self.windDirection = windDirection
-        self.windSpeed = windSpeed
-        self.weight = weight
-        self.windGust = windGust
-        self.windLull = windLull
-        self.radiation = radiation
-        self.rainfall1Hour = rainfall1Hour
-        self.rainfall24Hours = rainfall24Hours
-        self.soilMoisture = soilMoisture
-        self.soilTemperature = soilTemperature
-        self.lightningStrikeCount1Hour = lightningStrikeCount1Hour
-        self.lightningDistance = lightningDistance
-    }
 }
 
 /// Soil probe and water-quality sonde readings (Telemetry variant `soil_water_metrics`).
@@ -521,24 +455,10 @@ struct SoilWaterTelemetrySample: Sendable {
     ]
 
     var values: [TelemetrySeriesMetric: Double]
-
-    init(values: [TelemetrySeriesMetric: Double] = [:]) {
-        let allowed = Set(Self.metrics)
-        self.values = values.filter { allowed.contains($0.key) }
-    }
 }
 
 struct AirQualityTelemetrySample: Sendable {
     var values: [TelemetrySeriesMetric: Double]
-
-    init(values: [TelemetrySeriesMetric: Double] = [:]) {
-        let allowed = Set(TelemetrySeriesMetric.allCases.filter { $0.rawValue.hasPrefix("pm")
-            || $0.rawValue.hasPrefix("particles")
-            || $0.rawValue.hasPrefix("co2")
-            || $0.rawValue.hasPrefix("formaldehyde")
-        })
-        self.values = values.filter { allowed.contains($0.key) }
-    }
 }
 
 struct PowerChannelTelemetrySample: Hashable, Sendable {
@@ -569,40 +489,6 @@ struct LocalTelemetrySample: Sendable {
     var heapFreeBytes: Double?
     var txDropped: Double?
     var noiseFloor: Double?
-
-    init(
-        uptimeSeconds: Double? = nil,
-        channelUtilization: Double? = nil,
-        airUtilTx: Double? = nil,
-        packetsTx: Double? = nil,
-        packetsRx: Double? = nil,
-        packetsRxBad: Double? = nil,
-        onlineNodes: Double? = nil,
-        totalNodes: Double? = nil,
-        rxDuplicates: Double? = nil,
-        txRelays: Double? = nil,
-        canceledRelays: Double? = nil,
-        heapTotalBytes: Double? = nil,
-        heapFreeBytes: Double? = nil,
-        txDropped: Double? = nil,
-        noiseFloor: Double? = nil
-    ) {
-        self.uptimeSeconds = uptimeSeconds
-        self.channelUtilization = channelUtilization
-        self.airUtilTx = airUtilTx
-        self.packetsTx = packetsTx
-        self.packetsRx = packetsRx
-        self.packetsRxBad = packetsRxBad
-        self.onlineNodes = onlineNodes
-        self.totalNodes = totalNodes
-        self.rxDuplicates = rxDuplicates
-        self.txRelays = txRelays
-        self.canceledRelays = canceledRelays
-        self.heapTotalBytes = heapTotalBytes
-        self.heapFreeBytes = heapFreeBytes
-        self.txDropped = txDropped
-        self.noiseFloor = noiseFloor
-    }
 }
 
 struct HostTelemetrySample: Sendable {
@@ -615,40 +501,12 @@ struct HostTelemetrySample: Sendable {
     var load5: Double?
     var load15: Double?
     var userString: String?
-
-    init(
-        uptimeSeconds: Double? = nil,
-        freeMemoryBytes: Double? = nil,
-        disk1FreeBytes: Double? = nil,
-        disk2FreeBytes: Double? = nil,
-        disk3FreeBytes: Double? = nil,
-        load1: Double? = nil,
-        load5: Double? = nil,
-        load15: Double? = nil,
-        userString: String? = nil
-    ) {
-        self.uptimeSeconds = uptimeSeconds
-        self.freeMemoryBytes = freeMemoryBytes
-        self.disk1FreeBytes = disk1FreeBytes
-        self.disk2FreeBytes = disk2FreeBytes
-        self.disk3FreeBytes = disk3FreeBytes
-        self.load1 = load1
-        self.load5 = load5
-        self.load15 = load15
-        self.userString = userString
-    }
 }
 
 struct HealthTelemetrySample: Sendable {
     var heartRate: Double?
     var spO2: Double?
     var temperature: Double?
-
-    init(heartRate: Double? = nil, spO2: Double? = nil, temperature: Double? = nil) {
-        self.heartRate = heartRate
-        self.spO2 = spO2
-        self.temperature = temperature
-    }
 }
 
 struct TrafficTelemetrySample: Sendable {
@@ -659,40 +517,12 @@ struct TrafficTelemetrySample: Sendable {
     var unknownPacketDrops: Double?
     var hopExhaustedPackets: Double?
     var routerHopsPreserved: Double?
-
-    init(
-        packetsInspected: Double? = nil,
-        positionDedupDrops: Double? = nil,
-        nodeInfoCacheHits: Double? = nil,
-        rateLimitDrops: Double? = nil,
-        unknownPacketDrops: Double? = nil,
-        hopExhaustedPackets: Double? = nil,
-        routerHopsPreserved: Double? = nil
-    ) {
-        self.packetsInspected = packetsInspected
-        self.positionDedupDrops = positionDedupDrops
-        self.nodeInfoCacheHits = nodeInfoCacheHits
-        self.rateLimitDrops = rateLimitDrops
-        self.unknownPacketDrops = unknownPacketDrops
-        self.hopExhaustedPackets = hopExhaustedPackets
-        self.routerHopsPreserved = routerHopsPreserved
-    }
 }
 
 struct PaxTelemetrySample: Sendable {
     var wifiCount: Double?
     var bleCount: Double?
     var uptimeSeconds: Double?
-
-    init(
-        wifiCount: Double? = nil,
-        bleCount: Double? = nil,
-        uptimeSeconds: Double? = nil
-    ) {
-        self.wifiCount = wifiCount
-        self.bleCount = bleCount
-        self.uptimeSeconds = uptimeSeconds
-    }
 }
 
 enum TelemetryHealthState: Int, Codable, Comparable, Sendable {

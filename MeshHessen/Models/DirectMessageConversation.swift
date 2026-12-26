@@ -1,6 +1,5 @@
 import Foundation
 
-/// Represents a DM conversation thread with one remote node
 @Observable
 final class DirectMessageConversation: Identifiable {
     let id: UInt32          // remote node's numeric ID

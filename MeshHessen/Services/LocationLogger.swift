@@ -44,13 +44,11 @@ final class LocationLogger {
 
         let fileURL = logFileURL(for: nodeId)
 
-        // Create file with header if it doesn't exist
         if !fileManager.fileExists(atPath: fileURL.path) {
             let header = "Timestamp;NodeId;Name;Latitude;Longitude;Altitude\n"
             fileManager.createFile(atPath: fileURL.path, contents: header.data(using: .utf8))
         }
 
-        // Append the line
         guard let data = line.data(using: .utf8),
               let handle = try? FileHandle(forWritingTo: fileURL) else { return }
         handle.seekToEndOfFile()
@@ -110,17 +108,14 @@ final class LocationLogger {
         }
     }
 
-    /// Returns the CSV file URL for a given node.
     func logFileURL(for nodeId: UInt32) -> URL {
         logDirectory.appendingPathComponent("NODE_\(String(format: "%08x", nodeId)).csv")
     }
 
-    /// Check if a node has any logged positions.
     func hasPositionLog(for nodeId: UInt32) -> Bool {
         fileManager.fileExists(atPath: logFileURL(for: nodeId).path)
     }
 
-    /// Returns all node IDs that have log files.
     func allLoggedNodeIds() -> [UInt32] {
         guard let files = try? fileManager.contentsOfDirectory(atPath: logDirectory.path) else { return [] }
         return files.compactMap { filename -> UInt32? in

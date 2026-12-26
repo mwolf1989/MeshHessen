@@ -280,7 +280,6 @@ final class AppState {
         return uniqueOlder
     }
 
-    /// Mark all messages in `index` as read.
     func clearChannelUnread(_ index: Int) {
         channelUnreadCounts[index] = 0
     }
@@ -382,20 +381,16 @@ final class AppState {
     func updateDeliveryState(
         requestId: UInt32,
         state: MessageDeliveryState,
-        context: MessageStorageContext? = nil,
-        ackProof: AckProof = .absent
+        context: MessageStorageContext? = nil
     ) {
         if let allIdx = allMessages.firstIndex(where: {
             $0.packetId == requestId && (context == nil || context == .channel($0.channelIndex))
         }) {
             let mergedState = allMessages[allIdx].deliveryState.merging(state)
             allMessages[allIdx].deliveryState = mergedState
-            let mergedProof = Self.mergedAckProof(allMessages[allIdx].ackProof, incoming: ackProof, state: state)
-            allMessages[allIdx].ackProof = mergedProof
             let channelIndex = allMessages[allIdx].channelIndex
             if let channelMessageIndex = channelMessages[channelIndex]?.firstIndex(where: { $0.packetId == requestId }) {
                 channelMessages[channelIndex]?[channelMessageIndex].deliveryState = mergedState
-                channelMessages[channelIndex]?[channelMessageIndex].ackProof = mergedProof
             }
         }
 
@@ -405,12 +400,6 @@ final class AppState {
             }
             let currentState = dmConversations[key]?.messages[msgIndex].deliveryState ?? .none
             dmConversations[key]?.messages[msgIndex].deliveryState = currentState.merging(state)
-            let currentProof = dmConversations[key]?.messages[msgIndex].ackProof ?? .absent
-            dmConversations[key]?.messages[msgIndex].ackProof = Self.mergedAckProof(
-                currentProof,
-                incoming: ackProof,
-                state: state
-            )
         }
     }
 
@@ -619,7 +608,6 @@ final class AppState {
             nodes[info.id] = info
             onNodeInserted?(info)
         }
-        // Recalculate distance if we have own position and node GPS
         recalculateDistance(for: info.id)
     }
 

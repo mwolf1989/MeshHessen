@@ -3,9 +3,6 @@ import Testing
 
 @testable import MeshHessen
 
-/// The firmware closes its client API 15 min after the last ToRadio it received;
-/// the client heartbeats every 5 min and treats missing heartbeat replies as a
-/// dead link. Ported from the Windows client's `LinkWatchdogTests.cs`.
 /// `#expect` cannot call mutating members on a captured struct, so the tests
 /// drive the watchdog through this reference wrapper.
 private final class WatchdogProbe {
@@ -16,6 +13,9 @@ private final class WatchdogProbe {
     }
 }
 
+/// The firmware closes its client API 15 min after the last ToRadio it received;
+/// the client heartbeats every 5 min and treats missing heartbeat replies as a
+/// dead link. Ported from the Windows client's `LinkWatchdogTests.cs`.
 @Suite("Link Watchdog")
 struct LinkWatchdogTests {
     private static let t0 = Date(timeIntervalSince1970: 1_794_243_600) // 2026-11-09 17:00 UTC

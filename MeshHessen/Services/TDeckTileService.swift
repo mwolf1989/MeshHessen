@@ -91,10 +91,6 @@ actor TDeckTileService {
         return formatter.string(fromByteCount: bytes)
     }
 
-    nonisolated static func isPublicTileServer(_ template: String) -> Bool {
-        MapTilePolicy.isPublicTileServer(template)
-    }
-
     nonisolated static func tileURL(template: String, tile: TDeckTileCoordinate) -> URL? {
         URL(string: template
             .replacingOccurrences(of: "{z}", with: String(tile.zoom))
@@ -177,7 +173,7 @@ actor TDeckTileService {
 
         let template = urlTemplate ?? source.urlTemplate()
         try MapTilePolicy.validateTemplate(template)
-        guard !Self.isPublicTileServer(template) else {
+        guard !MapTilePolicy.isPublicTileServer(template) else {
             throw ServiceError.publicTileServerDisallowsBulkDownload
         }
 

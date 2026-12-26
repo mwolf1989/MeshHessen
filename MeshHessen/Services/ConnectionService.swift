@@ -1,10 +1,10 @@
 import Foundation
 
-/// Transport-agnostic connection interface
 enum ConnectionType: String, CaseIterable, Identifiable {
-    case serial = "Serial / USB"
+    // The raw values are stored in the settings.
+    case serial = "Serial"
     case bluetooth = "Bluetooth"
-    case tcp = "TCP / WiFi"
+    case tcp = "Tcp"
 
     var id: String { rawValue }
 
@@ -17,7 +17,6 @@ enum ConnectionType: String, CaseIterable, Identifiable {
     }
 }
 
-/// Connection parameters union
 enum ConnectionParameters {
     case serial(portName: String, baudRate: Int = 115200)
     /// deviceAddress: der UUID-String des CBPeripheral (.identifier.uuidString)
@@ -25,14 +24,12 @@ enum ConnectionParameters {
     case tcp(hostname: String, port: Int = 4403)
 }
 
-/// A Bluetooth LE device discovered during a scan
 struct DiscoveredBLEDevice: Identifiable, Sendable {
     let id: UUID
     let name: String
     var rssi: Int
 }
 
-/// Connection lifecycle state
 enum ConnectionState: Equatable {
     case disconnected
     case connecting
@@ -59,7 +56,6 @@ enum ConnectionState: Equatable {
     }
 }
 
-/// Transport-agnostic connection service protocol
 protocol ConnectionService: AnyObject {
     var type: ConnectionType { get }
     var isConnected: Bool { get }

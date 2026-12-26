@@ -1,6 +1,5 @@
 import Foundation
 
-/// Aggregated signal statistics for a node over a time period.
 struct SignalStats {
     var daySnrMedian: Double = 0
     var nightSnrMedian: Double = 0
@@ -14,7 +13,6 @@ struct SignalStats {
     var packetCount: Int = 0
 }
 
-/// Aggregated power statistics for a node.
 struct PowerStats {
     var dayBatteryAvg: Double = 0
     var nightBatteryAvg: Double = 0
@@ -26,7 +24,6 @@ struct PowerStats {
     var lastUptime: Int = 0
 }
 
-/// Aggregated airtime/channel utilization statistics.
 struct AirtimeStats {
     var dayChannelUtilAvg: Double = 0
     var nightChannelUtilAvg: Double = 0
@@ -36,7 +33,6 @@ struct AirtimeStats {
     var airTxUtilMax: Double = 0
 }
 
-/// Aggregated routing statistics.
 struct RoutingStats {
     var avgHops: Double = 0
     var minHops: Int = 0
@@ -56,7 +52,6 @@ struct TimeSeriesPoint: Identifiable {
     let isDay: Bool
 }
 
-/// Available telemetry metrics for charting.
 enum TelemetryMetric: String, CaseIterable, Identifiable {
     case snr = "SNR (dB)"
     case rssi = "RSSI (dBm)"

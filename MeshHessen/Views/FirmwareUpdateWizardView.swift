@@ -296,11 +296,8 @@ private struct DeviceStep: View {
         }
     }
 
-    @ViewBuilder
     private var bootloaderGuideLink: some View {
-        if let url = URL(string: FirmwareWizardLogic.bootloaderGuideURL) {
-            Link("Open the bootloader update guide", destination: url)
-        }
+        Link("Open the bootloader update guide", destination: FirmwareWizardLogic.bootloaderGuideURL)
     }
 
     private var deviceName: String {
@@ -391,9 +388,7 @@ private struct MethodStep: View {
             if FirmwareWizardLogic.showsWebFlasherHint(facts: session.facts, hardware: session.hardware) {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("ESP32 over USB is not supported here. Configure Wi-Fi on the device, or use the Meshtastic web flasher in Chrome or Edge.", systemImage: "info.circle")
-                    if let url = URL(string: FirmwareCatalogService.webFlasherURL) {
-                        Link("Open flasher.meshtastic.org", destination: url)
-                    }
+                    Link("Open flasher.meshtastic.org", destination: FirmwareCatalogService.webFlasherURL)
                 }
                 .font(.callout)
             }
