@@ -162,6 +162,8 @@ actor VectorOfflinePackageDownloaderService {
             )
         }
 
+        // A cancel during the last batch only shows up as failed files.
+        try Task.checkCancellation()
         guard successful > 0 else {
             throw OfflineMapError.network(String(localized: "No vector-map resource could be downloaded."))
         }

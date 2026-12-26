@@ -162,6 +162,15 @@ struct EnvironmentZonesTests {
         #expect(abs(averages[0] - 12) < 1e-3)
         #expect(abs(averages[3] - 22) < 1e-3)
     }
+
+    @Test("Absurd sensor values land in the outer bands", arguments: [1e30, -1e30])
+    func absurdValue(value: Double) {
+        let grid = EnvironmentField.Grid(
+            lon0: 8, lat0: 50, dLon: 0.1, dLat: 0.1, nx: 2, ny: 1,
+            values: [12, value], alpha: [1, 1]
+        )
+        #expect(EnvironmentZones.zoneAverages(grid, min: -10, step: 5, bandCount: 10) == [12, value])
+    }
 }
 
 @Suite("Environment Field")

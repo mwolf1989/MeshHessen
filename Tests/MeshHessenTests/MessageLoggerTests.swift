@@ -77,6 +77,20 @@ struct MessageLoggerTests {
         #expect(loaded.map(\.message) == ["First line\nSecond: line\npath C:\\new", "Hello"])
     }
 
+    @Test("Nothing is written while the message history is off")
+    func disabledHistory() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MeshHessen-MessageLoggerTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let logger = MessageLogger(logsDir: directory, isEnabled: { false })
+
+        logger.logChannelMessage(message(channelIndex: 1, channelName: "Test"))
+        logger.logDirectMessage(message(channelIndex: 0, channelName: ""), partnerName: "Peer", partnerNodeId: 0x42)
+        _ = logger.deleteChannelMessages(channelIndex: 99) // waits for the pending writes
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+    }
+
     @Test("Backslashes of older logs stay as they are")
     func olderBackslashes() {
         #expect(MessageLogger.unescapeLineBreaks("a\\b c\\") == "a\\b c\\")

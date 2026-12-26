@@ -53,7 +53,7 @@ struct LocalEchoTests {
             writtenAtEcho = harness.connection.written.count
         }
 
-        await harness.service.sendTextMessage("hallo", channelIndex: 1)
+        #expect(await harness.service.sendTextMessage("hallo", channelIndex: 1))
 
         let written = harness.connection.writtenPackets
         #expect(harness.connection.written.count == baseline + 1)   // the echo never reaches the radio
@@ -118,10 +118,28 @@ struct LocalEchoTests {
         var echoes: [Meshtastic_MeshPacket] = []
         harness.service.onLocalPacketSent = { echoes.append($0) }
 
-        await harness.service.sendTextMessage("niemand hört")
+        #expect(await harness.service.sendTextMessage("niemand hört") == false)
+        #expect(await harness.service.sendSOSAlert() == false)
         await harness.service.sendEmojiReaction("👍", toPacketId: 5)
 
         #expect(echoes.isEmpty)
+    }
+
+    @Test("An MQTT message too large for the radio is refused instead of framed")
+    func oversizedMqttMessageIsRefused() async throws {
+        let harness = try PacketTestHarness.make()
+        defer { harness.cleanUp() }
+        let baseline = harness.connection.written.count
+        var message = Meshtastic_MqttClientProxyMessage()
+        message.topic = "msh/EU_868/2/e/LongFast/!00000042"
+        message.data = Data(repeating: 1, count: 70_000)
+
+        #expect(await harness.service.sendMqttProxyMessage(message) == false)
+        #expect(harness.connection.written.count == baseline)
+
+        message.data = Data(repeating: 1, count: 200)
+        #expect(await harness.service.sendMqttProxyMessage(message))
+        #expect(harness.connection.written.count == baseline + 1)
     }
 
     // MARK: - Virtual Node

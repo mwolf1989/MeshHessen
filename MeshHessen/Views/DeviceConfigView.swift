@@ -2522,7 +2522,7 @@ private struct IPv4ConfigurationField: View {
         }
         .task { synchronizeFromValue() }
         .onChange(of: text) { _, newValue in
-            guard let parsed = parseIPv4(newValue) else {
+            guard let parsed = DeviceIPv4.parse(newValue) else {
                 isValid = false
                 return
             }
@@ -2533,8 +2533,8 @@ private struct IPv4ConfigurationField: View {
     }
 
     private func synchronizeFromValue() {
-        guard parseIPv4(text) != value else { return }
-        text = ipv4String(value)
+        guard DeviceIPv4.parse(text) != value else { return }
+        text = DeviceIPv4.string(value)
         isValid = true
     }
 }
@@ -2582,23 +2582,6 @@ private struct NodeIDListField: View {
         text = values.map { String(format: "!%08x", $0) }.joined(separator: ", ")
         isValid = true
     }
-}
-
-private func parseIPv4(_ text: String) -> UInt32? {
-    let parts = text.split(separator: ".", omittingEmptySubsequences: false)
-    guard parts.count == 4 else { return nil }
-    var result: UInt32 = 0
-    for part in parts {
-        guard let octet = UInt8(part) else { return nil }
-        result = (result << 8) | UInt32(octet)
-    }
-    return result
-}
-
-private func ipv4String(_ value: UInt32) -> String {
-    [24, 16, 8, 0]
-        .map { String((value >> UInt32($0)) & 0xff) }
-        .joined(separator: ".")
 }
 
 private func parseNodeIDs(_ text: String) -> [UInt32]? {

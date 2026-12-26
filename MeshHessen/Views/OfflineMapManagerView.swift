@@ -221,6 +221,14 @@ struct OfflineMapManagerView: View {
                 } else {
                     Button("Download Offline Map", systemImage: "arrow.down.circle", action: beginDownload)
                         .disabled(!canDownload)
+                    if manager.vectorDownloadErrors > 0 {
+                        Label(
+                            "\(manager.vectorDownloadErrors) map files could not be downloaded, so the offline map has gaps. Start the download again to fetch the missing files.",
+                            systemImage: "exclamationmark.triangle.fill"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                    }
                 }
             }
 
@@ -344,6 +352,11 @@ private struct OfflinePackageRow: View {
             Text("\(package.tileCount.formatted()) tiles · \(package.displaySize)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let missing = package.missingTileCount, missing > 0 {
+                Label("Incomplete: \(missing) tiles missing", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .contain)

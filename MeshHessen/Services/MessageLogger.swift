@@ -5,11 +5,13 @@ import Foundation
 ///
 /// Log format:  `[YYYY-MM-DD HH:mm:ss] sender: message`
 ///
-/// Also provides `load*` methods to restore previous messages on launch.
+/// The `load*` methods serve the one-time import into Core Data.
 final class MessageLogger {
-    static let shared = MessageLogger()
+    static let shared = MessageLogger(isEnabled: { SettingsService.shared.messageHistoryEnabled })
 
     let logsDir: URL
+    /// Nothing is written while the message history is turned off.
+    private let isEnabled: () -> Bool
     private let queue = DispatchQueue(label: "msg-logger", qos: .background)
 
     /// Maximum lines kept per log file (older lines are trimmed on rotation).
@@ -26,7 +28,8 @@ final class MessageLogger {
         return f
     }()
 
-    init(logsDir: URL? = nil) {
+    init(logsDir: URL? = nil, isEnabled: @escaping () -> Bool = { true }) {
+        self.isEnabled = isEnabled
         if let logsDir {
             self.logsDir = logsDir
         } else {
@@ -39,11 +42,13 @@ final class MessageLogger {
     // MARK: - Write
 
     func logChannelMessage(_ msg: MessageItem) {
+        guard isEnabled() else { return }
         let fileName = channelFileName(index: msg.channelIndex, name: msg.channelName)
         append(line: formatLine(msg), to: fileName)
     }
 
     func logDirectMessage(_ msg: MessageItem, partnerName: String, partnerNodeId: UInt32) {
+        guard isEnabled() else { return }
         let fileName = dmFileName(partnerNodeId: partnerNodeId, partnerName: partnerName)
         append(line: formatLine(msg), to: fileName)
     }
@@ -79,8 +84,7 @@ final class MessageLogger {
     }
 
     /// A DM partner moved to a new number (plan 037): its legacy logs are renamed
-    /// `DM_<old>_* → DM_<new>_*` so the log fallback cannot bring back a conversation
-    /// under the old number. A log the new number already has with the same name gets
+    /// `DM_<old>_* → DM_<new>_*`, so deleting the conversation finds them. A log the new number already has with the same name gets
     /// the old lines appended. Runs on the logger queue after earlier appends.
     @discardableResult
     func remapDirectMessageLogs(from old: UInt32, to new: UInt32) -> Int {

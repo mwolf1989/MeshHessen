@@ -634,7 +634,8 @@ final class AppCoordinator {
 
     // MARK: - Send messages
 
-    func sendMessage(_ text: String, toChannelIndex: Int = 0, replyToPacketId: UInt32? = nil) async {
+    @discardableResult
+    func sendMessage(_ text: String, toChannelIndex: Int = 0, replyToPacketId: UInt32? = nil) async -> Bool {
         await protocol_.sendTextMessage(
             text,
             channelIndex: toChannelIndex,
@@ -642,7 +643,8 @@ final class AppCoordinator {
         )
     }
 
-    func sendDirectMessage(_ text: String, toNodeId: UInt32, replyToPacketId: UInt32? = nil) async {
+    @discardableResult
+    func sendDirectMessage(_ text: String, toNodeId: UInt32, replyToPacketId: UInt32? = nil) async -> Bool {
         await protocol_.sendTextMessage(
             text,
             toNodeId: toNodeId,
@@ -651,7 +653,7 @@ final class AppCoordinator {
         )
     }
 
-    func sendSOSAlert(customText: String? = nil) async {
+    func sendSOSAlert(customText: String? = nil) async -> Bool {
         await protocol_.sendSOSAlert(customText)
     }
 
@@ -981,11 +983,7 @@ final class AppCoordinator {
         downlinkEnabled: Bool
     ) async throws -> Bool {
         let validatedPSK = try ChannelPSKValidator.validate(pskBase64)
-        guard let idx = ChannelSlotAllocator.firstFreeSecondarySlot(
-            usedIndices: appState.channels.map(\.id)
-        ) else {
-            throw ChannelManagementError.noFreeSecondarySlot
-        }
+        let idx = try protocol_.freeSecondaryChannelSlot()
         AppLogger.shared.log("[Coordinator] Adding channel '\(name)' (index: \(idx))", debug: true)
         expectSettingsWriteDisconnect()
         let sent = await protocol_.setChannel(
@@ -1217,7 +1215,6 @@ final class AppCoordinator {
     }
 
     /// Loads previous messages from CoreData into app state.
-    /// Falls back to legacy log files only when CoreData is empty.
     /// Called after protocol initialization completes so channel info is available.
     func loadMessageHistory() {
         let logger = MessageLogger.shared
@@ -1233,39 +1230,6 @@ final class AppCoordinator {
         let totalHydrated = hydration.nodes + hydration.channels + hydration.channelMessages + hydration.directMessages
         if totalHydrated > 0 {
             AppLogger.shared.log("[History] CoreData hydration: nodes=\(hydration.nodes), channels=\(hydration.channels), channelMessages=\(hydration.channelMessages), dms=\(hydration.directMessages), unread=\(hydration.conversationsWithUnread)", debug: true)
-        }
-
-        // Fallback: load from log files only for channels that still have no messages
-        for channel in appState.channels {
-            let existing = appState.channelMessages[channel.id]?.count ?? 0
-            if existing > 0 { continue }
-            let history = logger.loadChannelMessages(channelIndex: channel.id, channelName: channel.name)
-            if !history.isEmpty {
-                for msg in history {
-                    appState.appendMessage(msg)
-                }
-                AppLogger.shared.log("[History] Fallback: loaded \(history.count) log messages for channel \(channel.name)", debug: true)
-            }
-        }
-
-        // Fallback: load DM history from log files for conversations without messages
-        for dmLog in logger.discoverDMLogFiles() {
-            let existing = appState.dmConversations[dmLog.nodeId]?.messages.count ?? 0
-            if existing > 0 { continue }
-            let history = logger.loadDirectMessages(partnerNodeId: dmLog.nodeId, partnerName: dmLog.name)
-            if !history.isEmpty {
-                let nodeName = appState.nodes[dmLog.nodeId]?.name ?? dmLog.name
-                let colorHex = appState.nodes[dmLog.nodeId]?.colorHex ?? ""
-                if appState.dmConversations[dmLog.nodeId] == nil {
-                    appState.dmConversations[dmLog.nodeId] = DirectMessageConversation(
-                        nodeId: dmLog.nodeId, nodeName: nodeName, colorHex: colorHex
-                    )
-                }
-                for msg in history {
-                    appState.dmConversations[dmLog.nodeId]?.messages.append(msg)
-                }
-                AppLogger.shared.log("[History] Fallback: loaded \(history.count) log DMs for \(nodeName)", debug: true)
-            }
         }
 
         // Persist stale-node cleanup with own node ID now known

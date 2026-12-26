@@ -223,6 +223,16 @@
         }
       }
     },
+    "%lld map files could not be downloaded, so the offline map has gaps. Start the download again to fetch the missing files." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Kartendateien konnten nicht geladen werden, die Offline-Karte hat deshalb Lücken. Starte den Download erneut, um die fehlenden Dateien nachzuladen."
+          }
+        }
+      }
+    },
     "+%@ more" : {
       "localizations" : {
         "de" : {
@@ -649,6 +659,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Im ganzen Mesh trägt der Node %@ der Verbindungen, gerechnet mit einem Hop-Limit von %@."
+          }
+        }
+      }
+    },
+    "Incomplete: %lld tiles missing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unvollständig: %lld Kacheln fehlen"
           }
         }
       }
@@ -1375,6 +1395,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Signiert seine Pakete"
+          }
+        }
+      }
+    },
+    "The channels of the radio are not fully loaded yet. Try again in a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Kanäle des Funkgeräts sind noch nicht vollständig geladen. Versuche es gleich noch einmal."
+          }
+        }
+      }
+    },
+    "The message could not be sent to the radio." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Nachricht konnte nicht an das Funkgerät gesendet werden."
           }
         }
       }

@@ -185,6 +185,8 @@ final class MeshtasticProtocolService {
     // `set_channel` / `set_owner` replace the whole object on the device, so
     // writes must start from the device's own protos (local node only).
     private var rawChannels: [Int: Meshtastic_Channel] = [:]
+    /// Slots the local node has reported on this connection, disabled ones included.
+    private var reportedChannelSlots: Set<Int> = []
     private var rawOwner: Meshtastic_User?
 
     // Positions can arrive before the sender's NodeInfo. They are buffered and
@@ -396,6 +398,7 @@ final class MeshtasticProtocolService {
         tempChannels.begin(targetNodeID: 0, requestedIndices: Set(0..<8))
         isCollectingChannelSnapshot = true
         rawChannels.removeAll()
+        reportedChannelSlots.removeAll()
         rawOwner = nil
         clearDeviceInfoCache()
         lastGoodChannel.removeAll()
@@ -2264,6 +2267,7 @@ final class MeshtasticProtocolService {
 
     private func handleChannel(_ channel: Meshtastic_Channel, sourceNodeID: UInt32) {
         if sourceNodeID == myNodeId {
+            reportedChannelSlots.insert(Int(channel.index))
             if channel.role == .disabled {
                 rawChannels.removeValue(forKey: Int(channel.index))
             } else {
@@ -5071,15 +5075,17 @@ final class MeshtasticProtocolService {
         return data
     }
 
+    /// Returns whether the message reached the radio.
+    @discardableResult
     func sendTextMessage(
         _ text: String,
         toNodeId: UInt32 = 0xFFFFFFFF,
         channelIndex: Int = 0,
         replyToPacketId: UInt32? = nil
-    ) async {
+    ) async -> Bool {
         guard myNodeId != 0 else {
             AppLogger.shared.log("[Protocol] sendTextMessage skipped: protocol not ready (myNodeId=0)", debug: true)
-            return
+            return false
         }
         let packetId = UInt32.random(in: UInt32(UInt8.max)..<UInt32.max)
         let replyTargetId = replyToPacketId.flatMap { $0 == 0 ? nil : $0 }
@@ -5145,6 +5151,7 @@ final class MeshtasticProtocolService {
                 storageContext: storageContext
             )
         }
+        return sent
     }
 
     // MARK: - Local echo
@@ -5296,13 +5303,14 @@ final class MeshtasticProtocolService {
         }
     }
 
-    func sendSOSAlert(_ customText: String? = nil, channelIndex: Int = 0) async {
+    @discardableResult
+    func sendSOSAlert(_ customText: String? = nil, channelIndex: Int = 0) async -> Bool {
         let extra = customText.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? ""
         let msg = TextMessageBudget.truncating(
             AlertBell.text(extra),
             authTag: appState?.channelUsesAead(channelIndex) ?? false
         )
-        await sendTextMessage(msg, channelIndex: channelIndex)
+        return await sendTextMessage(msg, channelIndex: channelIndex)
     }
 
     @discardableResult
@@ -5676,6 +5684,19 @@ final class MeshtasticProtocolService {
         coreDataStore?.removeChannelsNotIn(indices: Set(remaining.map { Int($0.index) }))
     }
 
+    /// The first secondary slot the radio reported as disabled. A slot it has not reported yet
+    /// may hold a channel, and writing to it would replace that channel.
+    func freeSecondaryChannelSlot() throws -> Int {
+        let unreported = Set(0..<8).subtracting(reportedChannelSlots)
+        let used = Set(rawChannels.keys).union(appState?.channels.map(\.id) ?? [])
+        if let slot = ChannelSlotAllocator.firstFreeSecondarySlot(usedIndices: used.union(unreported)) {
+            return slot
+        }
+        throw unreported.isEmpty
+            ? ChannelManagementError.noFreeSecondarySlot
+            : ChannelManagementError.channelsNotLoaded
+    }
+
     @discardableResult
     func addMeshHessenChannel() async -> Bool {
         // Don't add if a channel with this name already exists
@@ -5687,9 +5708,7 @@ final class MeshtasticProtocolService {
         }
 
         guard let psk = Data(base64Encoded: MeshtasticProtocolService.meshHessenPSK),
-              let freeIndex = ChannelSlotAllocator.firstFreeSecondarySlot(
-                  usedIndices: appState?.channels.map(\.id) ?? []
-              )
+              let freeIndex = try? freeSecondaryChannelSlot()
         else { return false }
         return await setChannel(
             index: freeIndex,
@@ -5867,6 +5886,7 @@ final class MeshtasticProtocolService {
         isDisconnecting = true
         pendingRequestEchoes.removeAll()
         rawChannels.removeAll()
+        reportedChannelSlots.removeAll()
         rawOwner = nil
         ownSecurityPublicKey = nil
         pendingPositions.removeAll()
@@ -6214,15 +6234,13 @@ final class MeshtasticProtocolService {
     /// length + protobuf on serial/TCP.
     private func encodeToRadio(_ toRadio: Meshtastic_ToRadio, for type: ConnectionType) -> (data: Data, payloadCount: Int)? {
         guard let payload = try? toRadio.serializedData() else { return nil }
-        if type == .bluetooth {
-            return (payload, payload.count)
+        // The radio drops anything longer, on every transport. MQTT proxy payloads come from
+        // the broker and can be of any size.
+        guard let framed = try? MeshtasticStreamFrameCodec.frame(payload) else {
+            AppLogger.shared.log("[Protocol] ToRadio of \(payload.count) bytes not sent: size not accepted by the radio")
+            return nil
         }
-        var framed = Data([packetStart1, packetStart2])
-        let len = UInt16(payload.count)
-        framed.append(UInt8(len >> 8))
-        framed.append(UInt8(len & 0xFF))
-        framed.append(payload)
-        return (framed, payload.count)
+        return (type == .bluetooth ? payload : framed, payload.count)
     }
 
     @discardableResult
