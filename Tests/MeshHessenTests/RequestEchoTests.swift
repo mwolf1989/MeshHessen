@@ -543,7 +543,6 @@ struct RequestEchoSettingsTests {
     func kioskBit() {
         #expect(KioskFeatureMask.funkEcho.rawValue == 1 << 11)
         #expect(KioskFeatureMask.allCases.contains(.funkEcho))
-        #expect(KioskFeatureMask.all.contains(.funkEcho))
         #expect(KioskFeatureMask.funkEcho.localizedName == "Funk-Echo")
     }
 

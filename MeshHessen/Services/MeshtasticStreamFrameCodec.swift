@@ -76,7 +76,7 @@ struct MeshtasticStreamFrameCodec: Sendable {
 /// Stateful decoder that tolerates split frames and ignores bytes preceding the
 /// next valid Meshtastic Stream API header.
 struct MeshtasticStreamFrameDecoder: Sendable {
-    private(set) var bufferedByteCount = 0
+    var bufferedByteCount: Int { buffer.count }
     private var buffer: [UInt8] = []
 
     mutating func append(_ data: Data) -> [Data] {
@@ -108,7 +108,6 @@ struct MeshtasticStreamFrameDecoder: Sendable {
             buffer.removeFirst(frameLength)
         }
 
-        bufferedByteCount = buffer.count
         return payloads
     }
 
@@ -142,8 +141,6 @@ struct BoundedDropOldestQueue<Element: Sendable>: Sendable {
         precondition(capacity > 0)
         self.capacity = capacity
     }
-
-    var count: Int { elements.count }
 
     @discardableResult
     mutating func enqueue(_ element: Element) -> Element? {

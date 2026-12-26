@@ -181,8 +181,6 @@ struct KioskFeatureMask: OptionSet, Codable, Hashable, Identifiable, Sendable {
         .funkEcho,
     ]
 
-    static let all = Self(rawValue: allCases.reduce(0) { $0 | $1.rawValue })
-
     var localizedName: String {
         switch self {
         case .nodes: return String(localized: "Nodes tab")

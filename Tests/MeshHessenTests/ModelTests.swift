@@ -146,19 +146,6 @@ struct ModelTests {
         #expect(node.name == "Meshtastic 1234")
     }
 
-    @Test("NodeInfo color returns nil when colorHex is empty")
-    func nodeInfoColorNil() {
-        let node = NodeInfo(id: 1, nodeId: "!00000001", shortName: "A", longName: "B")
-        #expect(node.color == nil)
-    }
-
-    @Test("NodeInfo color returns hex when set")
-    func nodeInfoColorSet() {
-        let node = NodeInfo(id: 1, nodeId: "!00000001", shortName: "A", longName: "B")
-        node.colorHex = "#FF0000"
-        #expect(node.color == "#FF0000")
-    }
-
     @Test("NodeInfo defaults have expected values")
     func nodeInfoDefaults() {
         let node = NodeInfo(id: 42, nodeId: "!0000002a", shortName: "T", longName: "Test")

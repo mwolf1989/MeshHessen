@@ -227,7 +227,7 @@ actor OfflineMapService {
             if values.isDirectory == true {
                 try copyContents(of: sourceURL, to: staging)
             } else {
-                _ = try MapZIPArchive.extract(from: sourceURL, to: staging)
+                try MapZIPArchive.extract(from: sourceURL, to: staging)
             }
 
             var package = try importedMetadata(in: staging, fallbackName: sourceURL.deletingPathExtension().lastPathComponent)

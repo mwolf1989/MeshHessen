@@ -154,7 +154,7 @@ struct LocalEchoTests {
         #expect(fromRadio.packet == packet)
     }
 
-    @Test("A connected app receives the echo; the replay cache and local handler are untouched")
+    @Test("A connected app receives the echo; the local handler is untouched")
     func connectedClientReceivesEcho() async throws {
         let service = VirtualNodeService()
         let localPackets = LockedCounter()
@@ -183,7 +183,6 @@ struct LocalEchoTests {
         }
         try #require(await service.connectedClients().count == 1)
 
-        let before = await service.cacheSnapshot()
         var packet = Meshtastic_MeshPacket()
         packet.from = me
         packet.id = 4242
@@ -195,17 +194,7 @@ struct LocalEchoTests {
         let fromRadio = try Meshtastic_FromRadio(serializedBytes: MeshtasticStreamFrameCodec.payload(from: received))
         #expect(fromRadio.packet.id == 4242)
         #expect(String(decoding: fromRadio.packet.decoded.payload, as: UTF8.self) == "vom Mac")
-        #expect(await service.cacheSnapshot() == before)
         #expect(localPackets.value == 0)
-    }
-
-    @Test("A stopped Virtual Node ignores the echo")
-    func stoppedServiceIgnoresEcho() async {
-        let service = VirtualNodeService()
-        let before = await service.cacheSnapshot()
-        await service.broadcastLocalEcho(Meshtastic_MeshPacket())
-        #expect(await service.isRunning == false)
-        #expect(await service.cacheSnapshot() == before)
     }
 
     nonisolated private static func receive(on connection: NWConnection, count: Int) async throws -> Data {

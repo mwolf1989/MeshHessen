@@ -74,7 +74,6 @@ struct MQTT311CodecTests {
             try decoder.append(encoded.dropFirst(2))
                 == [.publish(topic: "msh/test", payload: Data([0x00, 0xFF, 0x42]), retained: true)]
         )
-        #expect(decoder.bufferedByteCount == 0)
     }
 
     @Test("CONNACK, SUBACK and PINGRESP decode from one receive chunk")

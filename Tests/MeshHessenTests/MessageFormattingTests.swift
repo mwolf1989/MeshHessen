@@ -111,7 +111,7 @@ struct MessageFormattingTests {
     }
 
     @Test func plainTextStripsMarkers() {
-        #expect(MessageFormatting.plainText("**Hi** *there* [map](https://x.org)") == "Hi there map")
+        #expect(MessageFormatting.plainText("**Hi** *there* [map](https://x.org)", mentionName: { _ in nil }) == "Hi there map")
     }
 
     // MARK: - Editing

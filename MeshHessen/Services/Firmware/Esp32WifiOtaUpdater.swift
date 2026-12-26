@@ -161,16 +161,14 @@ enum Esp32WifiOtaUpdater {
     static func run(
         stream: any OtaByteStream,
         image: Data,
-        sha256: Data? = nil,
-        chunkDelay: Duration = interChunkDelay,
+        sha256: Data,
         sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         progress: (FirmwareTransferPhase) async -> Void
     ) async throws {
         guard !image.isEmpty else { throw WifiOtaError.emptyImage }
-        let hash = sha256 ?? Data(SHA256.hash(data: image))
 
         await progress(.startingOta)
-        let command = UnifiedOta.startCommand(size: image.count, sha256: hash)
+        let command = UnifiedOta.startCommand(size: image.count, sha256: sha256)
         AppLogger.shared.log("[OTA/WiFi] > \(command.trimmingCharacters(in: .newlines))")
         try await stream.send(Data(command.utf8))
 
@@ -198,7 +196,7 @@ enum Esp32WifiOtaUpdater {
             try await stream.send(image.subdata(in: offset..<end))
             offset = end
             await progress(.uploading(Double(offset) / Double(image.count)))
-            if offset < image.count { try await sleep(chunkDelay) }
+            if offset < image.count { try await sleep(interChunkDelay) }
         }
         AppLogger.shared.log("[OTA/WiFi] Streamed \(offset) bytes, waiting for verification")
 

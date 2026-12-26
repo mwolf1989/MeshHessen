@@ -19,20 +19,14 @@ struct UnifiedOtaTests {
 
     @Test("Loader responses parse into their kinds")
     func parseResponses() {
-        #expect(UnifiedOta.parse(line: "OK\n") == .ok(details: nil))
-        #expect(UnifiedOta.parse(line: "OK 1 2.3.4 45 v2.3.4-abc123") == .ok(details: "1 2.3.4 45 v2.3.4-abc123"))
+        #expect(UnifiedOta.parse(line: "OK\n") == .ok)
+        #expect(UnifiedOta.parse(line: "OK 1 2.3.4 45 v2.3.4-abc123") == .ok)
         #expect(UnifiedOta.parse(line: "ERASING\r\n") == .erasing)
         #expect(UnifiedOta.parse(line: "ACK") == .ack)
         #expect(UnifiedOta.parse(line: "ERR Hash Rejected") == .error("Hash Rejected"))
         #expect(UnifiedOta.parse(line: "ERR") == .error(""))
         #expect(UnifiedOta.parse(line: "WAT") == .unknown("WAT"))
         #expect(UnifiedOta.parse(line: "OKAY") == .unknown("OKAY"))
-
-        let info = UnifiedOta.LoaderInfo(details: "1 2.3.4 45 v2.3.4-abc123")
-        #expect(info?.firmwareVersion == "2.3.4")
-        #expect(info?.rebootCount == 45)
-        #expect(info?.gitHash == "v2.3.4-abc123")
-        #expect(UnifiedOta.LoaderInfo(details: "1 2") == nil)
     }
 
     @Test("ota_request admin message carries mode, hash and session passkey")

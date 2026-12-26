@@ -96,17 +96,8 @@ struct FirmwareInspection: Sendable {
     let items: [Item]
     /// Version embedded in the image (ESP32) or, failing that, taken from the file name.
     let detectedVersion: String?
-    /// Chip the image is built for ("ESP32-S3", "nRF52840", …), when the format declares it.
-    let detectedChip: String?
 
     var hasErrors: Bool { items.contains { $0.level == .error } }
-    var errors: [String] { messages(for: .error) }
-    var warnings: [String] { messages(for: .warning) }
-    var notes: [String] { messages(for: .info) }
-
-    private func messages(for level: Level) -> [String] {
-        items.filter { $0.level == level }.map(\.message)
-    }
 }
 
 /// Pure plausibility checks on firmware files before anything is sent to a device: file name ↔ target,
@@ -178,10 +169,6 @@ enum FirmwareFileInspector {
         return bytes.uint32LE(at: 28)
     }
 
-    static func uf2FirstTargetAddress(_ bytes: Data) -> UInt32? {
-        isUF2(bytes) ? bytes.uint32LE(at: 12) : nil
-    }
-
     // MARK: - ESP32 application image
 
     static let espImageMagic: UInt8 = 0xE9
@@ -229,7 +216,7 @@ enum FirmwareFileInspector {
 
         guard fileExtension == kind.fileExtension else {
             items.append(.wrongExtension(expected: kind.fileExtension))
-            return FirmwareInspection(items: items, detectedVersion: versionFromName, detectedChip: nil)
+            return FirmwareInspection(items: items, detectedVersion: versionFromName)
         }
         if expected != .unknown, !expected.supportedArtifactKinds.contains(kind) {
             items.append(.kindNotSupported(kind: kind, architecture: expected))
@@ -258,18 +245,16 @@ enum FirmwareFileInspector {
             head = try handle.read(upToCount: 4096) ?? Data()
         } catch {
             items.append(.unreadable(error.localizedDescription))
-            return FirmwareInspection(items: items, detectedVersion: versionFromName, detectedChip: nil)
+            return FirmwareInspection(items: items, detectedVersion: versionFromName)
         }
 
         var detectedVersion = versionFromName
-        var detectedChip: String?
         switch kind {
         case .espOtaBin:
             guard let chip = espImageChipId(head) else {
                 items.append(.notEspImage)
                 break
             }
-            detectedChip = EspChip.name(chip)
             if !hasEspAppDescriptor(head) {
                 items.append(.notAppImage)
             }
@@ -295,7 +280,6 @@ enum FirmwareFileInspector {
                 items.append(.uf2NoFamily)
                 break
             }
-            detectedChip = UF2Family.name(family)
             let allowed = expected.uf2FamilyIds
             if allowed.isEmpty {
                 if expected == .unknown {
@@ -318,13 +302,9 @@ enum FirmwareFileInspector {
             }
         }
 
-        let inspection = FirmwareInspection(items: items, detectedVersion: detectedVersion, detectedChip: detectedChip)
+        let inspection = FirmwareInspection(items: items, detectedVersion: detectedVersion)
         if nameMismatch, !inspection.hasErrors {
-            return FirmwareInspection(
-                items: items + [.customBuildHint],
-                detectedVersion: detectedVersion,
-                detectedChip: detectedChip
-            )
+            return FirmwareInspection(items: items + [.customBuildHint], detectedVersion: detectedVersion)
         }
         return inspection
     }

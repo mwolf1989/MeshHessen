@@ -338,21 +338,6 @@ final class MeshCoreDataStore {
         return deleted
     }
 
-    /// Nuclear option: clears the entire database.
-    func clearAllData() {
-        let context = persistenceController.newBackgroundContext()
-        context.perform {
-            for entity in ["MHMessageEntity", "MHConversationEntity", "MHChannelEntity", "MHNodeEntity"] {
-                let request = NSFetchRequest<NSManagedObject>(entityName: entity)
-                if let objects = try? context.fetch(request) {
-                    for obj in objects { context.delete(obj) }
-                }
-            }
-            self.save(context: context, label: "clear-all")
-            AppLogger.shared.log("[Persistence] Database cleared")
-        }
-    }
-
     /// Hides every persisted node from NodeDB hydration without deleting local
     /// customizations. Nodes received from the radio become visible again when
     /// `upsertNode(_:)` stores fresh NodeDB data for them.
@@ -653,46 +638,6 @@ final class MeshCoreDataStore {
             NSPredicate(format: "isDirect == YES"),
             NSPredicate(format: "partnerNodeId == %lld", Int64(partnerNodeId)),
         ])
-    }
-
-    /// Fetches channel messages with paging support.
-    func fetchChannelMessages(channelIndex: Int, limit: Int = 200, offset: Int = 0) -> [MessageItem] {
-        preparePersistedMessagesForRead()
-        let context = persistenceController.container.viewContext
-        let request = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
-        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
-            NSPredicate(format: "isDirect == NO"),
-            NSPredicate(format: "channelIndex == %d", Int32(channelIndex))
-        ])
-        request.sortDescriptors = [
-            NSSortDescriptor(key: "createdAt", ascending: false),
-            NSSortDescriptor(key: "persistenceKey", ascending: false),
-        ]
-        request.fetchLimit = limit
-        request.fetchOffset = offset
-
-        guard let results = try? context.fetch(request) else { return [] }
-        return results.reversed().compactMap(Self.makeMessage(from:))
-    }
-
-    /// Fetches DM messages for a conversation with paging support.
-    func fetchDirectMessages(partnerNodeId: UInt32, limit: Int = 200, offset: Int = 0) -> [MessageItem] {
-        preparePersistedMessagesForRead()
-        let context = persistenceController.container.viewContext
-        let request = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
-        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
-            NSPredicate(format: "isDirect == YES"),
-            NSPredicate(format: "partnerNodeId == %lld", Int64(partnerNodeId))
-        ])
-        request.sortDescriptors = [
-            NSSortDescriptor(key: "createdAt", ascending: false),
-            NSSortDescriptor(key: "persistenceKey", ascending: false),
-        ]
-        request.fetchLimit = limit
-        request.fetchOffset = offset
-
-        guard let results = try? context.fetch(request) else { return [] }
-        return results.reversed().compactMap(Self.makeMessage(from:))
     }
 
     /// Searches every retained channel message without hydrating older history
@@ -1785,18 +1730,8 @@ final class MeshCoreDataStore {
 
     // MARK: - Robust PacketId Deduplication
 
-    /// Checks whether a message with the given packetId already exists.
-    func messageExists(packetId: UInt32) -> Bool {
-        guard packetId != 0 else { return false }
-        let context = persistenceController.container.viewContext
-        let request = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
-        request.fetchLimit = 1
-        request.predicate = NSPredicate(format: "packetId == %lld", Int64(packetId))
-        return (try? context.count(for: request)) ?? 0 > 0
-    }
-
-    /// Context-aware existence check for callers that have the complete mesh
-    /// identity. Prefer this overload to the legacy packet-only query.
+    /// Whether this message is already stored. Two senders can use the same packet ID, so the
+    /// sender and the conversation are part of the check.
     func messageExists(
         packetId: UInt32,
         senderId: UInt32,

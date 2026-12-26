@@ -146,7 +146,6 @@ struct EnvironmentSurface: Sendable {
     let border: [EnvironmentSegment]
     let labels: [EnvironmentLineLabel]
     let legend: EnvironmentLegend
-    let sensorCount: Int
 }
 
 /// Everything both map renderers need to draw the environment overlay.
@@ -350,8 +349,7 @@ enum EnvironmentOverlayBuilder {
                 title: metric.displayName,
                 unit: metric.displayUnit(radiationInSievert: sievert),
                 bands: EnvironmentMetricInfo.bands(for: scale)
-            ),
-            sensorCount: sensors.count
+            )
         )
     }
 }

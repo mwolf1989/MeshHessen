@@ -123,9 +123,6 @@ struct VirtualNodeReplayCacheTests {
         var physicalCompletion = Meshtastic_FromRadio()
         physicalCompletion.configCompleteID = 7
         #expect(try !ingest(physicalCompletion, into: &cache))
-        #expect(cache.snapshot.isReady)
-        #expect(cache.snapshot.channelCount == 2)
-        #expect(cache.snapshot.nodeCount == 2)
 
         let replay = try cache.replayFrames(wantConfigID: 0xAABBCCDD)
         let envelopes = try replay.map {
@@ -170,7 +167,6 @@ struct VirtualNodeReplayCacheTests {
             #expect(try ingest(envelope, into: &cache))
         }
 
-        #expect(cache.snapshot.nodeCount == 1)
         let replay = try cache.replayFrames(wantConfigID: 3)
         let nodeEnvelope = try Meshtastic_FromRadio(
             serializedBytes: MeshtasticStreamFrameCodec.payload(from: replay[0])
@@ -414,7 +410,7 @@ struct BoundedDropOldestQueueTests {
         }
 
         #expect(dropped == [0, 1, 2, 3, 4])
-        #expect(queue.count == 100)
+        #expect(queue.elements.count == 100)
         #expect(queue.dequeue() == 5)
         #expect(queue.elements.last == 104)
     }

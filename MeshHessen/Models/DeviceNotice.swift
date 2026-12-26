@@ -65,14 +65,6 @@ struct DeviceNotice: Equatable, Sendable {
         return .warning
     }
 
-    /// True when the type can have a localized text (everything but UNSET and values newer firmware added).
-    var isTyped: Bool {
-        switch type {
-        case .unset, .UNRECOGNIZED: return false
-        default: return true
-        }
-    }
-
     /// Same notice again (a tracker reports "sleeping" on every interval, a save can raise the same channel
     /// warning for each channel write) — used to keep the banner from flapping.
     var dedupeKey: String { "\(type.rawValue)|\(message)" }

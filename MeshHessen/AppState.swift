@@ -83,8 +83,6 @@ final class AppState {
     @ObservationIgnored
     var isAllChannelsFeedVisible = false
 
-    var totalChannelUnread: Int { channelUnreadCounts.values.reduce(0, +) }
-
     // MARK: - Direct Messages
     var dmConversations: [UInt32: DirectMessageConversation] = [:]
     var dmUnreadCount: Int {

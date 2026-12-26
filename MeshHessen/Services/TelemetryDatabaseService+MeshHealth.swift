@@ -121,26 +121,6 @@ extension TelemetryDatabaseService {
         }
     }
 
-    func getReceptionRate(days: Int, now: Date? = nil) -> MeshReceptionRate {
-        let now = (now ?? clock()).timeIntervalSince1970
-        return readSync(default: MeshReceptionRate()) { receptionRate(since: analysisStart(days, now), now: now, on: $0) }
-    }
-
-    func getRadioHealth(days: Int, now: Date? = nil) -> MeshRadioHealth {
-        let now = (now ?? clock()).timeIntervalSince1970
-        return readSync(default: MeshRadioHealth()) { radioHealth(since: analysisStart(days, now), now: now, on: $0) }
-    }
-
-    func getHopCost(days: Int, now: Date? = nil) -> MeshHopCost {
-        let now = (now ?? clock()).timeIntervalSince1970
-        return readSync(default: MeshHopCost()) { hopCost(since: analysisStart(days, now), on: $0) }
-    }
-
-    func getRouteChanges(days: Int, now: Date? = nil) -> (changes: Int, comparisons: Int) {
-        let now = (now ?? clock()).timeIntervalSince1970
-        return readSync(default: (0, 0)) { routeChanges(since: analysisStart(days, now), on: $0) }
-    }
-
     /// Reserve above the decoding limit per node, for the nodes our radio heard directly.
     func getNodeReserves(nodeIds: [UInt32], days: Int, now: Date? = nil) -> [UInt32: MeshNodeReserve] {
         let now = (now ?? clock()).timeIntervalSince1970
@@ -251,7 +231,6 @@ extension TelemetryDatabaseService {
             samples: all.count,
             medianSnr: median,
             marginDb: median - limit,
-            p10MarginDb: all[(all.count - 1) / 10] - limit,
             weakestLink: weakest.map {
                 MeshHopCost.WeakestLink(
                     observer: $0.link.observer, neighbor: $0.link.neighbor, marginDb: $0.median - limit
@@ -568,29 +547,23 @@ extension TelemetryDatabaseService {
     private func channelNodes(
         relevant: Set<UInt32>, now: Double, on db: OpaquePointer
     ) -> [MeshChannelUtilization] {
-        var readings: [UInt32: (values: [Double], last: Double)] = [:]
+        var readings: [UInt32: [Double]] = [:]
         rows(
             """
-            SELECT node_id, timestamp, channel_utilization FROM device_telemetry
+            SELECT node_id, channel_utilization FROM device_telemetry
             WHERE channel_utilization IS NOT NULL AND timestamp >= ? AND timestamp <= ?
-            ORDER BY timestamp
             """,
             [.double(now - MeshHealthThresholds.channelUtilizationMaxAge), .double(now)],
             on: db
         ) { row in
             let nodeId = Self.nodeId(row, 0)
             guard relevant.contains(nodeId) else { return }
-            let value = min(100, max(0, sqlite3_column_double(row, 2)))
-            readings[nodeId, default: ([], 0)].values.append(value)
-            readings[nodeId]?.last = sqlite3_column_double(row, 1)
+            readings[nodeId, default: []].append(min(100, max(0, sqlite3_column_double(row, 1))))
         }
-        return readings.map { nodeId, reading in
+        return readings.map { nodeId, values in
             MeshChannelUtilization(
                 nodeId: nodeId,
-                median: Self.median(reading.values),
-                peak: reading.values.max() ?? 0,
-                count: reading.values.count,
-                ageMinutes: Int((now - reading.last) / 60)
+                median: Self.median(values)
             )
         }
         .sorted { ($0.median, $1.nodeId) > ($1.median, $0.nodeId) }

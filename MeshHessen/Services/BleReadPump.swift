@@ -9,9 +9,6 @@ struct BleReadResult: Equatable, Sendable {
     static let empty = BleReadResult(outcome: .empty, data: nil, detail: nil)
     static func of(_ data: Data) -> BleReadResult { BleReadResult(outcome: .data, data: data, detail: nil) }
     static func failed(_ detail: String) -> BleReadResult { BleReadResult(outcome: .failed, data: nil, detail: detail) }
-    static func unreachable(_ detail: String) -> BleReadResult {
-        BleReadResult(outcome: .unreachable, data: nil, detail: detail)
-    }
 }
 
 /// The one and only FROMRADIO reader of a Bluetooth link.
@@ -79,8 +76,6 @@ final class BleReadPump: @unchecked Sendable {
         get { lock.withLock { currentPollInterval } }
         set { lock.withLock { currentPollInterval = newValue } }
     }
-
-    var consecutiveFailureCount: Int { lock.withLock { consecutiveFailures } }
 
     // MARK: - Signal
 
@@ -168,7 +163,7 @@ final class BleReadPump: @unchecked Sendable {
                     return true
                 }
 
-            case .failed, .unreachable:
+            case .failed:
                 stats.countRead(result.outcome, bytes: 0)
                 let limit = maxConsecutiveFailures
                 let (failures, raise): (Int, Bool) = lock.withLock {

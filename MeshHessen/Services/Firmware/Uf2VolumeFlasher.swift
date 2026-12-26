@@ -6,7 +6,6 @@ import Foundation
 /// What a UF2 bootloader says about itself in `INFO_UF2.TXT`.
 struct Uf2BootloaderInfo: Equatable, Sendable {
     var bootloaderVersion: String?
-    var model: String?
     var boardId: String?
     var softDevice: String?
 
@@ -58,8 +57,6 @@ enum Uf2VolumeFlasher {
                 info.boardId = value
             } else if let value = value(of: "SoftDevice:", in: line) {
                 info.softDevice = value
-            } else if let value = value(of: "Model:", in: line) {
-                info.model = value
             } else if line.range(of: "UF2 Bootloader", options: [.caseInsensitive, .anchored]) != nil,
                       let match = line.firstMatch(of: #/(?i)UF2 Bootloader\s+v?(\S+)/#) {
                 info.bootloaderVersion = String(match.1)

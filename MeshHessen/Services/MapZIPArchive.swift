@@ -15,11 +15,6 @@ enum MapZIPArchive {
     private static let maximumEntryCount = 10_000_000
     private static let maximumEntrySize = 128 * 1024 * 1024
 
-    struct ExtractionResult: Sendable {
-        let paths: [String]
-        let totalBytes: Int64
-    }
-
     static func create(from directory: URL, at archiveURL: URL) throws {
         let fileManager = FileManager.default
         let files = try regularFiles(in: directory, fileManager: fileManager)
@@ -150,7 +145,7 @@ enum MapZIPArchive {
         try handle.synchronize()
     }
 
-    static func extract(from archiveURL: URL, to destination: URL) throws -> ExtractionResult {
+    static func extract(from archiveURL: URL, to destination: URL) throws {
         let archive = try Data(contentsOf: archiveURL, options: .mappedIfSafe)
         let (entryCount, centralOffset) = try centralDirectory(in: archive)
 
@@ -158,8 +153,6 @@ enum MapZIPArchive {
         try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
         let canonicalDestination = destination.standardizedFileURL
         var cursor = centralOffset
-        var paths: [String] = []
-        var totalBytes: Int64 = 0
 
         for _ in 0..<entryCount {
             let entry = try readEntry(in: archive, at: &cursor)
@@ -178,11 +171,7 @@ enum MapZIPArchive {
                 withIntermediateDirectories: true
             )
             try payload.write(to: output, options: .atomic)
-            paths.append(entry.path)
-            totalBytes += Int64(payload.count)
         }
-
-        return ExtractionResult(paths: paths, totalBytes: totalBytes)
     }
 
     /// Reads file entries into memory without touching the disk. Entries larger than

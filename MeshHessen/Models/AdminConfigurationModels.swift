@@ -708,15 +708,6 @@ enum AdminNodeAction: Equatable, Sendable {
     case synchronizeTime(Date)
     case removeFixedPosition
 
-    var requiresDestructiveConfirmation: Bool {
-        switch self {
-        case .resetNodeDatabase, .resetConfiguration, .factoryResetDevice, .shutdown:
-            return true
-        case .reboot, .synchronizeTime, .removeFixedPosition:
-            return false
-        }
-    }
-
     var resetsNodeDatabase: Bool {
         if case .resetNodeDatabase = self { return true }
         return false

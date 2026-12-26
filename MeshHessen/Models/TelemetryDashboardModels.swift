@@ -350,10 +350,6 @@ struct TelemetryDashboardWidget: Identifiable, Codable, Hashable, Sendable {
         displayRange
     }
 
-    var effectiveDisplayRange: ClosedRange<Double>? {
-        displayRange ?? metric.suggestedRange
-    }
-
     var hasZones: Bool {
         warnMinimum != nil || warnMaximum != nil || alarmMinimum != nil || alarmMaximum != nil
     }
@@ -529,34 +525,5 @@ struct TelemetryDashboard: Identifiable, Codable, Hashable, Sendable {
             normalized.normalize()
             return normalized
         }
-    }
-}
-
-enum TelemetryDashboardLayoutEngine {
-    /// Packs widgets into deterministic rows while respecting their configured width.
-    static func rows(
-        widgets: [TelemetryDashboardWidget],
-        availableWidth: Double,
-        spacing: Double = 12
-    ) -> [[UUID]] {
-        guard !widgets.isEmpty else { return [] }
-        let usableWidth = max(TelemetryDashboardWidget.minimumWidth, availableWidth)
-        var result: [[UUID]] = []
-        var row: [UUID] = []
-        var used = 0.0
-
-        for widget in widgets {
-            let width = min(usableWidth, max(TelemetryDashboardWidget.minimumWidth, widget.width))
-            let required = row.isEmpty ? width : width + spacing
-            if !row.isEmpty, used + required > usableWidth {
-                result.append(row)
-                row = []
-                used = 0
-            }
-            row.append(widget.id)
-            used += row.count == 1 ? width : width + spacing
-        }
-        if !row.isEmpty { result.append(row) }
-        return result
     }
 }

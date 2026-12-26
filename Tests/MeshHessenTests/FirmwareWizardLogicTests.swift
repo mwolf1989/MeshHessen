@@ -42,7 +42,7 @@ private func availability(
 }
 
 private func inspection(_ items: [FirmwareInspection.Item]) -> FirmwareInspection {
-    FirmwareInspection(items: items, detectedVersion: nil, detectedChip: nil)
+    FirmwareInspection(items: items, detectedVersion: nil)
 }
 
 private let sampleArtifact = FirmwareArtifact(

@@ -14,7 +14,8 @@ struct TerrainGridTests {
     private static let tileSize = 256
 
     private static func pixelToCoordinate(_ x: Double, _ y: Double) -> (latitude: Double, longitude: Double) {
-        TerrainTileMath.coordinate(globalPixelX: x, y: y, zoom: zoom, tileSize: tileSize)
+        let world = Double(tileSize) * pow(2, Double(zoom))
+        return (atan(sinh(.pi * (1 - 2 * y / world))) * 180 / .pi, x / world * 360 - 180)
     }
 
     private static func origin() -> (x: Double, y: Double) {
@@ -72,7 +73,7 @@ struct TerrainGridTests {
     @Test("Tile math round-trips and finds the containing tile")
     func tileMath() {
         let pixel = TerrainTileMath.globalPixel(latitude: 50.1, longitude: 8.7, zoom: 10)
-        let back = TerrainTileMath.coordinate(globalPixelX: pixel.x, y: pixel.y, zoom: 10)
+        let back = Self.pixelToCoordinate(pixel.x, pixel.y)
         #expect(abs(back.latitude - 50.1) < 1e-9)
         #expect(abs(back.longitude - 8.7) < 1e-9)
 

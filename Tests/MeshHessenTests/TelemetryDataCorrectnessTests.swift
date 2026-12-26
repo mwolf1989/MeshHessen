@@ -121,7 +121,6 @@ struct TelemetryDataCorrectnessTests {
     func explicitDisplayRange() {
         let automatic = TelemetryDashboardWidget(metric: .rssi)
         #expect(automatic.explicitDisplayRange == nil)
-        #expect(automatic.effectiveDisplayRange == TelemetrySeriesMetric.rssi.suggestedRange)
 
         let configured = TelemetryDashboardWidget(metric: .rssi, displayMinimum: -120, displayMaximum: -40)
         #expect(configured.explicitDisplayRange == -120...(-40))

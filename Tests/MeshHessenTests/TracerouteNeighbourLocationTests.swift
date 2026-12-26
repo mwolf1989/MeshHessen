@@ -8,15 +8,6 @@ import Testing
 /// bearing in the node info and the connected node's position as "here".
 @Suite("Traceroute return leg")
 struct TraceroutePathTests {
-    private func forward(
-        _ source: UInt32,
-        _ destination: UInt32,
-        route: [UInt32] = [],
-        snrTowards: [Int32] = []
-    ) -> [TracerouteLink] {
-        TraceroutePath.forward(source: source, destination: destination, route: route, snrTowards: snrTowards)
-    }
-
     private func back(
         _ source: UInt32,
         _ destination: UInt32,
@@ -32,29 +23,22 @@ struct TraceroutePathTests {
 
     @Test("A direct trace has one link each way")
     func directTrace() {
-        #expect(forward(1, 2, snrTowards: [41]) == [link(1, nil), link(2, 41)])
         #expect(back(1, 2, snrBack: [-12]) == [link(2, nil), link(1, -12)])
     }
 
     @Test("Relays get the SNR they heard the previous hop with")
     func relays() {
-        #expect(
-            forward(1, 2, route: [3, 4], snrTowards: [10, 20, 30])
-                == [link(1, nil), link(3, 10), link(4, 20), link(2, 30)]
-        )
         #expect(back(1, 2, routeBack: [4], snrBack: [5, 6]) == [link(2, nil), link(4, 5), link(1, 6)])
     }
 
     @Test("Missing SNRs stay nil instead of shifting")
     func missingSnrs() {
-        #expect(forward(1, 2, route: [3]) == [link(1, nil), link(3, nil), link(2, nil)])
         #expect(back(1, 2, routeBack: [4]) == [link(2, nil), link(4, nil), link(1, nil)])
     }
 
     @Test("No return leg at all gives an empty back list")
     func noReturnLeg() {
         #expect(back(1, 2).isEmpty)
-        #expect(forward(1, 2, snrTowards: [41]).count == 2)
     }
 
     @Test("Only our own reading on a direct reply is the back leg")

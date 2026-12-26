@@ -186,16 +186,6 @@ struct TracerouteLink: Equatable, Sendable {
 /// entry: the destination) and `snrBack[i]` to `routeBack[i]` (last entry: us). Windows
 /// `TraceroutePath`.
 enum TraceroutePath {
-    /// Us → relays → destination.
-    nonisolated static func forward(
-        source: UInt32,
-        destination: UInt32,
-        route: [UInt32],
-        snrTowards: [Int32]
-    ) -> [TracerouteLink] {
-        leg(from: source, to: destination, relays: route, snrs: snrTowards)
-    }
-
     /// Destination → relays → us. Empty when the reply carries no return leg at all (very old
     /// firmware); with return relays but no SNRs (pre-2.3 firmware) the hops carry no values.
     nonisolated static func back(

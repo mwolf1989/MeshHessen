@@ -121,7 +121,9 @@ struct KioskSecurityTests {
             iterationCount: 2,
             now: { time }
         )
-        try await state.enable(with: "right")
+        try await state.setPassword("right")
+        settings.kioskModeEnabled = true
+        state.lock()
 
         for _ in 0..<5 { #expect(await state.unlock(with: "wrong") == false) }
         #expect(await state.unlock(with: "right") == false)

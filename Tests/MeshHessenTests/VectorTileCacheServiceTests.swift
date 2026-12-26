@@ -6,21 +6,18 @@ import WebKit
 
 @Suite("Vector tile cache")
 struct VectorTileCacheServiceTests {
-    @Test("Resource URLs round-trip with query strings and MapLibre type")
-    func resourceURLRoundTrip() throws {
+    @Test("Resource URLs keep the query string and the MapLibre type")
+    func resourceURLDecoding() throws {
         let remote = try #require(URL(
             string: "https://vectortile.meshhessenclient.de/fonts/Noto%20Sans/0-255.pbf?v=2&lang=de"
         ))
-        let encoded = try VectorResourceURLCodec.encode(remote, resourceType: .glyphs)
+        // As `proxyUrl` in map.html builds it.
+        let encoded = try #require(URL(string: "meshhessen-resource://fetch/aHR0cHM6Ly92ZWN0b3J0aWxlLm1lc2hoZXNzZW5jbGllbnQuZGUvZm9udHMvTm90byUyMFNhbnMvMC0yNTUucGJmP3Y9MiZsYW5nPWRl?type=Glyphs"))
         let decoded = try #require(VectorResourceURLCodec.decode(encoded))
 
-        #expect(encoded.scheme == VectorResourceSchemeHandler.scheme)
         #expect(decoded.remoteURL == remote)
         #expect(decoded.resourceType == .glyphs)
         #expect(VectorResourceURLCodec.decode(URL(string: "https://example.test")!) == nil)
-        #expect(throws: VectorTileCacheError.unsupportedRemoteURL) {
-            try VectorResourceURLCodec.encode(URL(fileURLWithPath: "/tmp/style.json"))
-        }
     }
 
     @Test("Cache paths distinguish queries while preserving useful extensions")
@@ -75,7 +72,7 @@ struct VectorTileCacheServiceTests {
         let second = try await service.response(for: url, resourceType: .tile)
 
         #expect(first == second)
-        #expect(first.mimeType == "application/vnd.mapbox-vector-tile")
+        #expect(first.headers["Content-Type"] == "application/vnd.mapbox-vector-tile")
         #expect(await client.requestCount == 1)
         let request = try #require(await client.requests.first)
         #expect(request.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("MeshhessenClient/") == true)
@@ -153,7 +150,7 @@ struct VectorTileCacheServiceTests {
         let missing = try await service.response(for: missingURL, resourceType: .spriteImage)
 
         #expect(cached.statusCode == 200)
-        #expect(cached.mimeType == "image/png")
+        #expect(cached.headers["Content-Type"] == "image/png")
         #expect(missing.statusCode == 404)
         #expect(missing.headers["Access-Control-Allow-Origin"] == "*")
         #expect(await client.requestCount == 1)
@@ -260,8 +257,7 @@ struct VectorResourceSchemeHandlerTests {
         let client = DelayedVectorHTTPClient()
         let cache = VectorTileCacheService(cacheBaseDirectory: directory, httpClient: client)
         let handler = VectorResourceSchemeHandler(cache: cache)
-        let remote = try #require(URL(string: "https://example.test/basemap/10/1/1"))
-        let local = try VectorResourceURLCodec.encode(remote, resourceType: .tile)
+        let local = try #require(URL(string: "meshhessen-resource://fetch/aHR0cHM6Ly9leGFtcGxlLnRlc3QvYmFzZW1hcC8xMC8xLzE?type=Tile"))
         let task = RecordingSchemeTask(request: URLRequest(url: local))
         let webView = WKWebView(frame: .zero)
 

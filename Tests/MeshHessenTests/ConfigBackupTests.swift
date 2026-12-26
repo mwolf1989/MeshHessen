@@ -109,7 +109,6 @@ struct ConfigBackupTests {
         let file = ConfigBackupFile(snapshot: Self.snapshot(), nodeId: 0x00ab_cdef, firmwareVersion: "2.7.15", now: Self.now)
         let root = try #require(try JSONSerialization.jsonObject(with: file.jsonData()) as? [String: Any])
 
-        #expect(Set(root.keys) == ConfigBackupFile.topLevelKeys)
         #expect(Set(root.keys) == [
             "exportedAt", "nodeId", "firmwareVersion", "myInfo", "metadata",
             "owner", "config", "moduleConfig", "channels",
@@ -121,7 +120,7 @@ struct ConfigBackupTests {
 
     @Test("Default file name is node-<hex>-<timestamp>")
     func defaultFileName() {
-        let file = ConfigBackupFile(exportedAt: Self.now, nodeId: 0x00ab_cdef, firmwareVersion: "")
+        let file = ConfigBackupFile(snapshot: Self.snapshot(), nodeId: 0x00ab_cdef, firmwareVersion: "", now: Self.now)
         let name = file.defaultFileBaseName(timeZone: TimeZone(identifier: "UTC")!)
         #expect(name == "node-00abcdef-20270115-080000")
     }

@@ -4,8 +4,8 @@ import Foundation
 /// The arithmetic of the firmware's KeyVerificationModule, mirrored so a headless initiating node
 /// can be verified from the client: the device then only announces "final confirmation", without
 /// the code. hash1 = SHA256(securityNumber, nonce, initiatorNum, responderNum, initiatorKey,
-/// responderKey), every integer little-endian as the firmware hashes it from memory;
-/// hash2 = SHA256(nonce, hash1). Port of Windows `KeyVerificationCode`.
+/// responderKey), every integer little-endian as the firmware hashes it from memory.
+/// Port of Windows `KeyVerificationCode`.
 enum KeyVerificationCode {
     static let maxSecurityNumber: UInt32 = 999_999
 
@@ -24,13 +24,6 @@ enum KeyVerificationCode {
         sha.update(data: littleEndianBytes(responderNum))
         sha.update(data: initiatorKey)
         sha.update(data: responderKey)
-        return Data(sha.finalize())
-    }
-
-    static func hash2(nonce: UInt64, hash1: Data) -> Data {
-        var sha = SHA256()
-        sha.update(data: littleEndianBytes(nonce))
-        sha.update(data: hash1)
         return Data(sha.finalize())
     }
 

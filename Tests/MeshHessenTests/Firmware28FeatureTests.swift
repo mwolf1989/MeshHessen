@@ -84,18 +84,6 @@ struct Firmware28FeatureTests {
         }
     }
 
-    @Test("Every deprecated modem preset is labelled as deprecated")
-    func deprecatedPresetsAreLabelled() {
-        let deprecated = Meshtastic_Config.LoRaConfig.ModemPreset.allCases.filter(\.isDeprecated)
-        #expect(!deprecated.isEmpty)
-        for preset in deprecated {
-            #expect(preset.displayLabel.contains("deprecated"), "\(preset) is not marked")
-        }
-        for preset in Meshtastic_Config.LoRaConfig.ModemPreset.allCases where !preset.isDeprecated {
-            #expect(!preset.displayLabel.contains("deprecated"), "\(preset) is marked")
-        }
-    }
-
     @Test("The deprecated presets match the deprecated = true values in config.proto")
     func deprecatedPresetsMatchProto() throws {
         let protoURL = URL(fileURLWithPath: #filePath)
@@ -108,7 +96,9 @@ struct Firmware28FeatureTests {
         #expect(!numbers.isEmpty)
         let fromProto = Set(numbers.compactMap { Meshtastic_Config.LoRaConfig.ModemPreset(rawValue: $0) })
         #expect(fromProto.count == numbers.count, "config.proto has a deprecated preset the Swift enum lacks")
-        let fromSwift = Set(Meshtastic_Config.LoRaConfig.ModemPreset.allCases.filter(\.isDeprecated))
+        let fromSwift = Set(Meshtastic_Config.LoRaConfig.ModemPreset.allCases.filter {
+            $0.displayLabel.contains("deprecated")
+        })
         #expect(fromProto == fromSwift)
     }
 

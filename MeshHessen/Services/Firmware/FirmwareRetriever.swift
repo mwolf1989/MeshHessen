@@ -146,11 +146,6 @@ final class FirmwareRetriever: Sendable {
         return nil
     }
 
-    /// The `mcu` field of a `.mt.json` (e.g. "esp32s3"), used to cross-check the image header.
-    static func manifestMcu(_ data: Data) -> String? {
-        ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["mcu"] as? String
-    }
-
     /// Boards a release was built for, lower-cased. Newer releases publish `zip_url` as a JSON target
     /// manifest (`{"targets":[{"board":…}]}`); anything else yields nil ("unknown", not "unsupported").
     static func parseReleaseTargets(_ data: Data) -> Set<String>? {

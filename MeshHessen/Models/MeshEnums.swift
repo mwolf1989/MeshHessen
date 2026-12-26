@@ -217,11 +217,6 @@ enum AlertBell {
 // MARK: - Firmware 2.8 picker labels
 
 extension Meshtastic_Config.LoRaConfig.ModemPreset {
-    /// Presets the protobufs mark `deprecated = true` (pinned to `config.proto` by a test).
-    var isDeprecated: Bool {
-        [.longSlow, .veryLongSlow].contains(self)
-    }
-
     /// Readable label for the modem-preset picker; unknown future cases fall back to the enum name.
     var displayLabel: String {
         switch self {

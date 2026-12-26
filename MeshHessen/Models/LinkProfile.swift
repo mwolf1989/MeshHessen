@@ -54,15 +54,10 @@ struct LinkProfileResult: Equatable, Sendable {
     let distance: Double
     /// Samples with elevation data, ordered by distance (both endpoints included when known).
     let samples: [LinkProfileSample]
-    /// Ground heights (m a.s.l.) at both ends; nil when unknown.
-    let startElevation: Double?
-    let endElevation: Double?
     /// Smallest clearance below the 60 % Fresnel zone over the inner samples (m).
     let worstMargin: Double?
     /// Where the smallest clearance occurs (m from the start).
     let worstMarginDistance: Double?
-    /// Worst Fresnel–Kirchhoff parameter v along the path (−10 = clear/no data).
-    let fresnelV: Double
     /// Estimated knife-edge diffraction loss in dB (0 = clear).
     let knifeEdgeLoss: Double
     let verdict: LinkProfileVerdict
@@ -71,11 +66,8 @@ struct LinkProfileResult: Equatable, Sendable {
         LinkProfileResult(
             distance: distance,
             samples: [],
-            startElevation: nil,
-            endElevation: nil,
             worstMargin: nil,
             worstMarginDistance: nil,
-            fresnelV: -10,
             knifeEdgeLoss: 0,
             verdict: .unknown
         )
@@ -252,11 +244,8 @@ enum LinkProfile {
         return LinkProfileResult(
             distance: distance,
             samples: points,
-            startElevation: startGround,
-            endElevation: endGround,
             worstMargin: worstMargin,
             worstMarginDistance: worstMarginDistance,
-            fresnelV: v,
             knifeEdgeLoss: loss,
             verdict: verdict
         )

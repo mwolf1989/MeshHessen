@@ -23,11 +23,6 @@ enum EnvironmentField {
         var values: [Double]
         /// Coverage 0…1, indexed like `values`.
         var alpha: [Double]
-
-        /// Centre of cell (i, j).
-        func cellCenter(i: Int, j: Int) -> (longitude: Double, latitude: Double) {
-            (lon0 + (Double(i) + 0.5) * dLon, lat0 + (Double(j) + 0.5) * dLat)
-        }
     }
 
     static let kmPerDegree = 111.0

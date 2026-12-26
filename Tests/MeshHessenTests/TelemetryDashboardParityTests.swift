@@ -467,7 +467,6 @@ struct TelemetryDashboardModelTests {
             alarmMinimum: 0
         )
         #expect(configured.displayRange == -10...35)
-        #expect(configured.effectiveDisplayRange == -10...35)
         #expect(configured.alarmMinimum == 0)
         #expect(configured.alarmMaximum == nil)
 
@@ -481,7 +480,6 @@ struct TelemetryDashboardModelTests {
         invalid.normalize()
         #expect(invalid.displayMinimum == nil)
         #expect(invalid.displayMaximum == nil)
-        #expect(invalid.effectiveDisplayRange == TelemetrySeriesMetric.temperature.suggestedRange)
         #expect(invalid.alarmMinimum == nil)
         #expect(invalid.alarmMaximum == nil)
     }
@@ -644,21 +642,6 @@ struct TelemetryDashboardModelTests {
         #expect(clipped.alarmBands.isEmpty)
 
         #expect(TelemetryZoneLayout(widget: TelemetryDashboardWidget(), values: [1]) == nil)
-    }
-
-    @Test("Layout engine packs cards into stable width-aware rows")
-    func layoutRows() {
-        let first = TelemetryDashboardWidget(width: 300)
-        let second = TelemetryDashboardWidget(width: 300)
-        let third = TelemetryDashboardWidget(width: 300)
-
-        let rows = TelemetryDashboardLayoutEngine.rows(
-            widgets: [first, second, third],
-            availableWidth: 620,
-            spacing: 12
-        )
-
-        #expect(rows == [[first.id, second.id], [third.id]])
     }
 
     @Test("Moving average keeps node series separate")

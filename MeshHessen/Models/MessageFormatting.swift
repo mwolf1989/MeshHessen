@@ -60,13 +60,8 @@ enum MessageFormatting {
         return result
     }
 
-    /// The text as it reads once the formatting markers are removed
-    /// (for notification bodies and other plain-text surfaces).
-    static func plainText(_ text: String) -> String {
-        String(attributed(text).characters)
-    }
-
-    /// `plainText(_:)` with @mention tokens shown as "@Name" where `mentionName` knows one.
+    /// The text as it reads once the formatting markers are removed, for notification bodies.
+    /// @mention tokens are shown as "@Name" where `mentionName` knows one.
     static func plainText(_ text: String, mentionName: (UInt32) -> String?) -> String {
         var result = attributed(text)
         replaceMentions(in: &result, mentionName: mentionName) { _, _ in }

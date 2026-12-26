@@ -31,12 +31,7 @@ enum BatteryWarning: Equatable, Sendable {
 
 /// Battery wording of the connection header (Windows `BatteryDisplay`).
 enum BatteryDisplay {
-    /// "🔌", "🔋 87 %", or "🔋 3.98 V" when only the voltage is known; empty when nothing was reported.
-    static func headerText(level: UInt32, voltage: Float) -> String {
-        guard let reading = BatteryReading(level: level, voltage: voltage) else { return "" }
-        return headerText(reading)
-    }
-
+    /// "🔌", "🔋 87 %", or "🔋 3.98 V" when only the voltage is known.
     static func headerText(_ reading: BatteryReading) -> String {
         if reading.isExternallyPowered { return "🔌" }
         if reading.level > 0 { return "🔋 \(reading.level) %" }

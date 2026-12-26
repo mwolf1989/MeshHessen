@@ -19,7 +19,7 @@ struct KeyVerificationTests {
 
     // MARK: - Code arithmetic
 
-    @Test("hash1 / hash2 follow the firmware's little-endian byte order")
+    @Test("hash1 follows the firmware's little-endian byte order")
     func hashesFollowFirmwareByteOrder() throws {
         let number: UInt32 = 123_456
         let nonce: UInt64 = 0x1122_3344_5566_7788
@@ -39,9 +39,6 @@ struct KeyVerificationTests {
             initiatorKey: keyA, responderKey: keyB
         )
         #expect(hash1 == expected1)
-        var image2 = Data([0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11])
-        image2.append(expected1)
-        #expect(KeyVerificationCode.hash2(nonce: nonce, hash1: hash1) == Data(SHA256.hash(data: image2)))
 
         // Either side derives the same code; swapped keys or a wrong number give another one.
         let code = try #require(KeyVerificationCode.forInitiator(

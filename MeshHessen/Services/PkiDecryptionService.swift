@@ -74,28 +74,6 @@ final class PkiDecryptionService: @unchecked Sendable {
         return plaintext
     }
 
-    /// Produces a PKC blob (ciphertext ‖ 8-byte tag ‖ extraNonce LE) for `plaintext`
-    /// addressed to `recipientPublicKey`, using the currently loaded private key.
-    /// Mirrors the firmware's `encryptCurve25519`; used by round-trip tests only.
-    func encryptForTesting(
-        plaintext: Data,
-        recipientPublicKey: Data,
-        fromNode: UInt32,
-        packetId: UInt32,
-        extraNonce: UInt32
-    ) -> Data? {
-        guard let aesKey = deriveKey(otherPublicKey: recipientPublicKey) else { return nil }
-        var extraNonceBytes = Data(count: 4)
-        extraNonceBytes.withUnsafeMutableBytes { ptr in
-            ptr.storeBytes(of: extraNonce.littleEndian, as: UInt32.self)
-        }
-        let nonce = buildNonce(packetId: packetId, fromNode: fromNode, extraNonce: extraNonceBytes)
-        guard let sealed = AESCCM.seal(key: aesKey, nonce: nonce, plaintext: plaintext, tagLength: 8) else {
-            return nil
-        }
-        return sealed + extraNonceBytes
-    }
-
     // MARK: - Private
 
     /// AES key = SHA256(X25519(ourPrivateKey, otherPublicKey)).

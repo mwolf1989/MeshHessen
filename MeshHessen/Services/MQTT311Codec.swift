@@ -187,7 +187,6 @@ struct MQTT311Codec: Sendable {
 /// Incremental MQTT packet decoder for arbitrary NWConnection receive chunks.
 struct MQTT311StreamDecoder: Sendable {
     let maximumPacketSize: Int
-    private(set) var bufferedByteCount = 0
     private var buffer: [UInt8] = []
 
     init(maximumPacketSize: Int = 1_048_576) {
@@ -235,12 +234,6 @@ struct MQTT311StreamDecoder: Sendable {
             buffer.removeFirst(packetLength)
         }
 
-        bufferedByteCount = buffer.count
         return packets
-    }
-
-    mutating func reset() {
-        buffer.removeAll(keepingCapacity: true)
-        bufferedByteCount = 0
     }
 }

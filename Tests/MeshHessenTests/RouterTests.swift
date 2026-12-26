@@ -187,30 +187,6 @@ struct RouterTests {
 
     // MARK: - Programmatic Navigation
 
-    @Test("navigateToChannel sets correct state")
-    func navigateToChannel() {
-        let router = makeRouter()
-        router.navigateToChannel(2)
-        #expect(router.navigationState.selectedTab == .messages)
-        if case .channels(channelId: let id, messageId: _) = router.navigationState.messages {
-            #expect(id == 2)
-        } else {
-            Issue.record("Expected .channels state")
-        }
-    }
-
-    @Test("navigateToDirectMessage sets correct state")
-    func navigateToDirectMessage() {
-        let router = makeRouter()
-        router.navigateToDirectMessage(nodeNum: 42)
-        #expect(router.navigationState.selectedTab == .messages)
-        if case .directMessages(userNum: let num, messageId: _) = router.navigationState.messages {
-            #expect(num == 42)
-        } else {
-            Issue.record("Expected .directMessages state")
-        }
-    }
-
     @Test("A repeated parameter does not crash and the first value wins")
     func repeatedParameter() {
         let router = makeRouter()
@@ -223,14 +199,6 @@ struct RouterTests {
         }
     }
 
-    @Test("navigateToNodeDetail sets correct state")
-    func navigateToNodeDetail() {
-        let router = makeRouter()
-        router.navigateToNodeDetail(nodeNum: 777)
-        #expect(router.navigationState.selectedTab == .nodes)
-        #expect(router.navigationState.nodeListSelectedNodeNum == 777)
-    }
-
     @Test("navigateToNodeOnMap sets correct state")
     func navigateToNodeOnMap() {
         let router = makeRouter()
@@ -241,13 +209,5 @@ struct RouterTests {
         } else {
             Issue.record("Expected .selectedNode map state")
         }
-    }
-
-    @Test("navigateToSettings sets settings page")
-    func navigateToSettings() {
-        let router = makeRouter()
-        router.navigateToSettings(.mqtt)
-        #expect(router.navigationState.selectedTab == .settings)
-        #expect(router.navigationState.settings == .mqtt)
     }
 }

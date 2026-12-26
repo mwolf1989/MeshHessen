@@ -254,11 +254,6 @@ final class NodeInfo: Identifiable {
             || trimmed == "Node \(id)"
     }
 
-    /// NSColor / Color from colorHex, or nil if not set
-    var color: String? {
-        colorHex.isEmpty ? nil : colorHex
-    }
-
     var hasPublicKey: Bool { !publicKey.isEmpty }
 
     /// Help text of the "ignored" marker in the node lists.

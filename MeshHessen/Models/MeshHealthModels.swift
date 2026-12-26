@@ -64,8 +64,6 @@ struct MeshHopCost: Equatable, Sendable {
     var medianSnr = 0.0
     /// The median above the decoding limit, dB.
     var marginDb = 0.0
-    /// The weakest tenth of the readings above the decoding limit, dB.
-    var p10MarginDb: Double?
     var weakestLink: WeakestLink?
 
     struct WeakestLink: Equatable, Sendable {
@@ -135,9 +133,6 @@ struct MeshRadioHealth: Equatable, Sendable {
 struct MeshChannelUtilization: Equatable, Sendable {
     var nodeId: UInt32
     var median: Double
-    var peak: Double
-    var count: Int
-    var ageMinutes: Int
 }
 
 /// Mesh health score (0…100, higher = better) with everything it rests on. It describes the radio
