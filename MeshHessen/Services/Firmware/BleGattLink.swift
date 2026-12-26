@@ -529,7 +529,6 @@ extension BleGattLink {
 // MARK: - Factories
 
 extension BleGattLink {
-    /// A fresh link connected to `id`.
     static func open(id: UUID) async throws -> BleGattLink {
         let link = BleGattLink()
         try await link.connect(to: id)

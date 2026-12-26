@@ -265,7 +265,7 @@ enum FirmwareWizardLogic {
         hardware?.requiresBootloaderUpgradeForOta == true && (bootloader?.mayPredateFirstNumbered ?? true)
     }
 
-    static let bootloaderGuideURL = "https://meshtastic.org/docs/getting-started/flashing-firmware/nrf52/"
+    static let bootloaderGuideURL = URL(string: "https://meshtastic.org/docs/getting-started/flashing-firmware/nrf52/")!
 
     /// The first available method in display order (Windows default selection).
     static func defaultMethod(_ options: [FirmwareMethodOption]) -> FirmwareUpdateMethod? {
@@ -930,7 +930,6 @@ final class FirmwareUpdateSession {
         // Restore supervision. With the link still up (refused / cancelled before release) the update mode
         // ends now; after a release it ends with the reconnect or when the assistant closes.
         if !linkReleased { endUpdateModeIfNeeded() }
-        host.firmwareClientNotificationHandler = nil
         isWaitingForDrive = false
         isRunning = false
         phase = nil

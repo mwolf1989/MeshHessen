@@ -5,7 +5,7 @@ import Foundation
 // Port of the Windows client's `LinkProfileWindow.xaml.cs` and the terrain helpers in
 // `TriangulationService.cs` (`KnifeEdgeLossDb`, `PathFresnelV`, `PathExcessLossDb`).
 // Pure math: elevation comes in as a sampler `(latitude, longitude) -> metres?`
-// (e.g. `TerrainGrid.sampler`), so plan 029 can reuse the helpers directly.
+// (e.g. `TerrainGrid.sampler`); the triangulation uses the same helpers.
 
 /// Elevation sampler: metres above sea level, nil = no data.
 typealias ElevationSampler = (_ latitude: Double, _ longitude: Double) -> Double?

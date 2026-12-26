@@ -103,8 +103,6 @@ extension SerialConnectionService: ORSSerialPortDelegate {
     }
 
     func serialPortWasRemovedFromSystem(_ serialPort: ORSSerialPort) {
-        connectContinuation?.resume(throwing: ConnectionError.cancelled)
-        connectContinuation = nil
         disconnect()
     }
 

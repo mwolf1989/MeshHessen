@@ -1,4 +1,3 @@
-import CoreData
 import Foundation
 import SwiftProtobuf
 import Testing
@@ -6,7 +5,7 @@ import Testing
 @testable import MeshHessen
 
 /// Protocol service on a temporary telemetry.db, key store and in-memory Core Data,
-/// fed through `onVirtualFromRadioPayload` (plan 037 tests).
+/// fed through `onVirtualFromRadioPayload`.
 @MainActor
 struct IdentityTestHarness {
     let service: MeshtasticProtocolService

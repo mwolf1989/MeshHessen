@@ -1,7 +1,5 @@
 import SwiftUI
-import AppKit
 
-// MARK: - Color hex initializer (shared across all views)
 extension Color {
     /// Creates a Color from a CSS hex string like "#RRGGBB" or "RRGGBB".
     init?(hex: String) {

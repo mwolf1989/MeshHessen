@@ -197,7 +197,6 @@ final class MeshCoreDataStore {
     }
 
     private func trimMessages(in context: NSManagedObjectContext, predicate: NSPredicate, groupKey: String) -> Int {
-        // Get distinct group values using NSDictionaryResultType
         let distinctRequest = NSFetchRequest<NSDictionary>(entityName: "MHMessageEntity")
         distinctRequest.predicate = predicate
         distinctRequest.propertiesToFetch = [groupKey]
@@ -227,7 +226,6 @@ final class MeshCoreDataStore {
             let count = (try? context.count(for: countRequest)) ?? 0
             guard count > maxMessagesPerBucket else { continue }
 
-            // Find oldest messages to delete
             let toDelete = count - maxMessagesPerBucket
             let deleteRequest = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
             deleteRequest.predicate = countRequest.predicate

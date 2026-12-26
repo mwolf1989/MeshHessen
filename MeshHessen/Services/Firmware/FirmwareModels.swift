@@ -68,17 +68,6 @@ enum FirmwareArchitecture: String, CaseIterable, Sendable {
         }
     }
 
-    var isEsp32: Bool {
-        switch self {
-        case .esp32, .esp32s2, .esp32s3, .esp32c2, .esp32c3, .esp32c6, .esp32h2: true
-        default: false
-        }
-    }
-
-    var isNrf52: Bool { self == .nrf52840 }
-
-    var isRp2: Bool { self == .rp2040 || self == .rp2350 }
-
     /// `esp_chip_id_t` the image header must carry, or nil for non-ESP architectures.
     var espChipId: UInt16? {
         switch self {
@@ -114,10 +103,12 @@ enum FirmwareArchitecture: String, CaseIterable, Sendable {
 
     /// Update methods the architecture supports in principle (the device's radios still decide).
     var supportedArtifactKinds: Set<FirmwareArtifactKind> {
-        if isEsp32 { return [.espOtaBin] }
-        if isNrf52 { return [.nrfOtaZip, .uf2] }
-        if isRp2 { return [.uf2] }
-        return []
+        switch self {
+        case .esp32, .esp32s2, .esp32s3, .esp32c2, .esp32c3, .esp32c6, .esp32h2: [.espOtaBin]
+        case .nrf52840: [.nrfOtaZip, .uf2]
+        case .rp2040, .rp2350: [.uf2]
+        default: []
+        }
     }
 }
 

@@ -264,8 +264,6 @@ final class MessageLogger {
 
     /// Parses log lines from a file and returns `MessageItem` instances.
     /// Format: `[YYYY-MM-DD HH:mm:ss] sender: message`
-    ///
-    /// Falls back to legacy format `[HH:mm:ss] sender: message` for older log files.
     private func loadMessages(from fileName: String, channelIndex: Int, channelName: String, limit: Int) -> [MessageItem] {
         let url = logsDir.appendingPathComponent(fileName)
         guard let content = try? String(contentsOf: url, encoding: .utf8) else { return [] }
@@ -282,10 +280,6 @@ final class MessageLogger {
     }
 
     /// Parses a single log line into a `MessageItem`.
-    ///
-    /// Supported formats:
-    /// - `[2026-02-22 14:30:05] UserName: Hello world`
-    /// - `[14:30:05] UserName: Hello world`  (legacy, no date)
     private func parseLine(_ line: String, channelIndex: Int, channelName: String) -> MessageItem? {
         // Must start with '['
         guard line.hasPrefix("[") else { return nil }
@@ -304,18 +298,8 @@ final class MessageLogger {
             String(rest[messageStart...]).trimmingCharacters(in: .whitespaces)
         )
 
-        // Extract display time: use just the time portion for display
-        let displayTime: String
-        if timestampStr.count > 10 {
-            // "YYYY-MM-DD HH:mm:ss" → extract "HH:mm:ss"
-            displayTime = String(timestampStr.suffix(8))
-        } else {
-            // Legacy "HH:mm:ss"
-            displayTime = timestampStr
-        }
-
         return MessageItem(
-            time: displayTime,
+            time: String(timestampStr.suffix(8)),  // "HH:mm:ss", also from old lines without a date
             from: sender,
             fromId: 0,      // not recoverable from log
             toId: 0,         // not recoverable from log

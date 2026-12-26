@@ -30,27 +30,15 @@ struct MentionTests {
         #expect(Mention.mentions(text, nodeId: nodeId) == expected)
     }
 
-    private func tokenAtCaret(_ text: String, _ caret: Int) -> (Int, String)? {
-        let caretIndex = text.index(text.startIndex, offsetBy: caret)
-        guard let token = Mention.tokenAtCaret(text, caret: caretIndex) else { return nil }
-        return (text.distance(from: text.startIndex, to: token.start), String(token.query))
-    }
-
-    @Test("The token at the caret is the mention being typed")
-    func tokenAtCaret() {
-        #expect(tokenAtCaret("@ra", 3).map { $0 == (0, "ra") } == true)
-        #expect(tokenAtCaret("Hallo @Ge", 9).map { $0 == (6, "Ge") } == true)
-        #expect(tokenAtCaret("Hallo @", 7).map { $0 == (6, "") } == true)
-        #expect(tokenAtCaret("mail@host", 9) == nil)       // '@' inside a word is not a mention
-        #expect(tokenAtCaret("Hallo @Ge x", 11) == nil)    // caret past the token (whitespace)
-        #expect(tokenAtCaret("", 0) == nil)
-    }
-
     @Test("The token at the end of the composer text")
     func tokenAtEnd() {
-        #expect(Mention.tokenAtEnd("Hallo @Ge").map { String($0.query) } == "Ge")
-        #expect(Mention.tokenAtEnd("Hallo @Ge ") == nil)
-        #expect(Mention.tokenAtEnd("mail@host") == nil)
+        func token(_ text: String) -> String? { Mention.tokenAtEnd(text).map { String($0.query) } }
+        #expect(token("@ra") == "ra")
+        #expect(token("Hallo @Ge") == "Ge")
+        #expect(token("Hallo @") == "")
+        #expect(token("mail@host") == nil)       // '@' inside a word is not a mention
+        #expect(token("Hallo @Ge ") == nil)
+        #expect(token("") == nil)
         #expect(Mention.completing("Hallo @Ge", with: 0xaabbccdd) == "Hallo @!aabbccdd ")
         #expect(Mention.completing("@", with: 0x11) == "@!00000011 ")
         #expect(Mention.completing("Hallo", with: 0x11) == nil)

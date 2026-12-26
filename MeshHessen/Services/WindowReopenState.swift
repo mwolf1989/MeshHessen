@@ -1,7 +1,6 @@
 import Foundation
 
-/// Which auxiliary windows reopen at the next launch (port of the Windows `MapWindowOpen` /
-/// `EchoWindowOpen` settings).
+/// Which auxiliary windows reopen at the next launch.
 ///
 /// A window sets its persisted reopen flag when it appears. Closing it by hand clears the
 /// flag; a window that closes because the app quits keeps it. The app delegate marks the

@@ -3,7 +3,6 @@ import Testing
 
 @testable import MeshHessen
 
-/// Windows reference: MeshhessenClient.Tests/FirmwareUpdateTests.cs (file inspector + DFU package part).
 @Suite("Firmware file inspector")
 struct FirmwareFileInspectorTests {
     // MARK: - Fixtures

@@ -4,7 +4,7 @@ import Testing
 
 @testable import MeshHessen
 
-/// Plan 040: one filter/sort model for the node table, tiles and sidebar.
+/// One filter/sort model for the node table, tiles and sidebar.
 @Suite("Node List Model")
 struct NodeListModelTests {
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -12,8 +12,6 @@ struct NodeListModelTests {
     private func node(_ id: UInt32, _ name: String, short: String = "") -> NodeInfo {
         NodeInfo(id: id, nodeId: String(format: "!%08x", id), shortName: short, longName: name)
     }
-
-    // MARK: - Step 1
 
     @Test("Filter options combine; the default filter is inactive")
     func filterOptionsCombine() {
@@ -35,8 +33,6 @@ struct NodeListModelTests {
         let applied = NodeListModel.apply([favorite, staleFavorite, other], filter: filter, defaultOrder: .name, now: Self.now)
         #expect(applied.map(\.id) == [1])
     }
-
-    // MARK: - Step 4
 
     @Test("Direct filter follows our own link memory, not the last packet")
     func directFilterFollowsMemory() {
@@ -84,7 +80,7 @@ struct NodeListModelTests {
         #expect(contacts.first?.snr == 4.5)
     }
 
-    // MARK: - Step 6 (port of Windows NodeSortKeysTests)
+    // MARK: - Sort keys (port of Windows NodeSortKeysTests)
 
     private func direct(_ id: UInt32, snr: Float, rssi: Int32 = 0, hops: Int? = 0, short: String = "") -> NodeInfo {
         let n = node(id, "N\(id)", short: short)
@@ -227,8 +223,6 @@ struct NodeListModelTests {
         comparator.order = .forward
         #expect(comparator.listSort == NodeListSort(column: .snr, ascending: true))
     }
-
-    // MARK: - Step 7
 
     @Test("The node-list filter persists across SettingsService instances")
     func filterRoundTrip() throws {

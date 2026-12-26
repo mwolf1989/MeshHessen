@@ -48,11 +48,7 @@ struct RouterTests {
         let handled = router.route(url: url("meshhessen:///messages?channelId=3"))
         #expect(handled)
         #expect(router.navigationState.selectedTab == .messages)
-        if case .channels(channelId: let id, messageId: _) = router.navigationState.messages {
-            #expect(id == 3)
-        } else {
-            Issue.record("Expected .channels navigation state")
-        }
+        #expect(router.navigationState.messages == .channels(channelId: 3))
     }
 
     @Test("Route to messages with userNum for DM")
@@ -61,11 +57,7 @@ struct RouterTests {
         let handled = router.route(url: url("meshhessen:///messages?userNum=12345"))
         #expect(handled)
         #expect(router.navigationState.selectedTab == .messages)
-        if case .directMessages(userNum: let num, messageId: _) = router.navigationState.messages {
-            #expect(num == 12345)
-        } else {
-            Issue.record("Expected .directMessages navigation state")
-        }
+        #expect(router.navigationState.messages == .directMessages(userNum: 12345))
     }
 
     @Test("Route to nodes with nodenum parameter")
@@ -83,11 +75,7 @@ struct RouterTests {
         let handled = router.route(url: url("meshhessen:///map?nodenum=55443322"))
         #expect(handled)
         #expect(router.navigationState.selectedTab == .map)
-        if case .selectedNode(let num) = router.navigationState.map {
-            #expect(num == 55443322)
-        } else {
-            Issue.record("Expected .selectedNode map state")
-        }
+        #expect(router.navigationState.mapSelectedNodeNum == 55443322)
     }
 
     @Test("Hexadecimal Meshtastic node IDs are accepted")
@@ -96,11 +84,7 @@ struct RouterTests {
         let handled = router.route(url: url("meshhessen://map?nodenum=!aabbccdd"))
 
         #expect(handled)
-        if case .selectedNode(let num) = router.navigationState.map {
-            #expect(num == 0xAABBCCDD)
-        } else {
-            Issue.record("Expected .selectedNode map state")
-        }
+        #expect(router.navigationState.mapSelectedNodeNum == 0xAABBCCDD)
     }
 
     // MARK: - Settings Sub-Paths
@@ -145,11 +129,7 @@ struct RouterTests {
         let router = makeRouter()
         let handled = router.route(url: url("meshhessen:///messages?channelId=1&channelId=2"))
         #expect(handled)
-        if case .channels(let channelId, _) = router.navigationState.messages {
-            #expect(channelId == 1)
-        } else {
-            Issue.record("Expected .channels messages state")
-        }
+        #expect(router.navigationState.messages == .channels(channelId: 1))
     }
 
     @Test("navigateToNodeOnMap sets correct state")
@@ -157,10 +137,6 @@ struct RouterTests {
         let router = makeRouter()
         router.navigateToNodeOnMap(nodeNum: 888)
         #expect(router.navigationState.selectedTab == .map)
-        if case .selectedNode(let num) = router.navigationState.map {
-            #expect(num == 888)
-        } else {
-            Issue.record("Expected .selectedNode map state")
-        }
+        #expect(router.navigationState.mapSelectedNodeNum == 888)
     }
 }

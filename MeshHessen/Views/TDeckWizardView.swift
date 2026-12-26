@@ -293,7 +293,7 @@ struct TDeckWizardView: View {
 
             estimateCard
 
-            if TDeckTileService.isPublicTileServer(mapSource.urlTemplate()) {
+            if MapTilePolicy.isPublicTileServer(mapSource.urlTemplate()) {
                 Label(
                     "Bulk downloads from public OSM/OpenTopoMap servers are prohibited. Configure a community or self-hosted tile server in Settings.",
                     systemImage: "hand.raised.fill"
@@ -548,7 +548,7 @@ struct TDeckWizardView: View {
     private var canStartTransfer: Bool {
         guard destinationURL != nil,
               selectedBounds != nil,
-              !TDeckTileService.isPublicTileServer(mapSource.urlTemplate())
+              !MapTilePolicy.isPublicTileServer(mapSource.urlTemplate())
         else { return false }
         return volumeInfo?.isReadOnly != true
     }
@@ -560,9 +560,7 @@ struct TDeckWizardView: View {
         case 4:
             return selectedBounds != nil
         case 5:
-            return !TDeckTileService.isPublicTileServer(mapSource.urlTemplate())
-        case 6:
-            return !isTransferring && !isExporting
+            return !MapTilePolicy.isPublicTileServer(mapSource.urlTemplate())
         default:
             return true
         }

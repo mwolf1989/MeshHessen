@@ -13,8 +13,6 @@ actor MqttProxyService {
         let password: String?
         let rootTopic: String
         let clientID: String
-        let keepAliveSeconds: UInt16
-        let reconnectDelaySeconds: Int
         /// Topics the broker should deliver, like the firmware's own MQTT client: only
         /// channels with downlink, plus direct messages when there is at least one.
         let subscriptionTopics: [String]
@@ -27,8 +25,6 @@ actor MqttProxyService {
             password: String? = nil,
             rootTopic: String = "msh",
             clientID: String,
-            keepAliveSeconds: UInt16 = 60,
-            reconnectDelaySeconds: Int = 5,
             downlinkChannels: [String] = [],
             jsonEnabled: Bool = false
         ) throws {
@@ -43,8 +39,6 @@ actor MqttProxyService {
             self.password = password
             self.rootTopic = Self.normalizedRootTopic(rootTopic)
             self.clientID = clientID
-            self.keepAliveSeconds = max(1, keepAliveSeconds)
-            self.reconnectDelaySeconds = max(1, reconnectDelaySeconds)
             self.subscriptionTopics = Self.subscriptionTopics(
                 rootTopic: self.rootTopic,
                 downlinkChannels: downlinkChannels,
@@ -146,6 +140,8 @@ actor MqttProxyService {
 
     private(set) var state: State = .stopped
 
+    private static let keepAliveSeconds: UInt16 = 60
+
     func setRadioMessageHandler(_ handler: RadioMessageHandler?) {
         radioMessageHandler = handler
     }
@@ -159,20 +155,17 @@ actor MqttProxyService {
     func start(
         mqttConfig: Meshtastic_ModuleConfig.MQTTConfig,
         myNodeID: UInt32,
-        downlinkChannels: [String],
-        appVersion: String? = nil
+        downlinkChannels: [String]
     ) async throws {
         guard mqttConfig.enabled, mqttConfig.proxyToClientEnabled else {
             await stop()
             return
         }
-        let resolvedVersion = appVersion
-            ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-            ?? "0.0.0"
+        let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
         let configuration = try Configuration(
             mqttConfig: mqttConfig,
             myNodeID: myNodeID,
-            appVersion: resolvedVersion,
+            appVersion: appVersion,
             downlinkChannels: downlinkChannels
         )
         await start(configuration: configuration)
@@ -255,7 +248,7 @@ actor MqttProxyService {
 
                 await updateState(.waitingToReconnect(reason: error.localizedDescription))
                 do {
-                    try await Task.sleep(for: .seconds(configuration.reconnectDelaySeconds))
+                    try await Task.sleep(for: .seconds(5))
                 } catch {
                     break
                 }
@@ -276,7 +269,7 @@ actor MqttProxyService {
             clientID: configuration.clientID,
             username: configuration.username,
             password: configuration.password,
-            keepAliveSeconds: configuration.keepAliveSeconds
+            keepAliveSeconds: Self.keepAliveSeconds
         )
         try await transport.send(connectPacket)
 
@@ -373,7 +366,7 @@ actor MqttProxyService {
     ) {
         pingTask?.cancel()
         pingTask = Task { [weak self] in
-            let interval = max(1, Int(configuration.keepAliveSeconds) / 2)
+            let interval = Int(Self.keepAliveSeconds) / 2
             while !Task.isCancelled {
                 do {
                     try await Task.sleep(for: .seconds(interval))

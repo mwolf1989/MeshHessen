@@ -5,7 +5,7 @@ import Testing
 
 @testable import MeshHessen
 
-/// Plan 031: unknown hop counts are not direct contacts, names are never blanked,
+/// Unknown hop counts are not direct contacts, names are never blanked,
 /// battery has one source of truth and storage is stamped with the packet's rx_time.
 @Suite("Node Data Correctness")
 @MainActor
@@ -82,7 +82,7 @@ struct NodeDataCorrectnessTests {
         return data
     }
 
-    // MARK: - Step 1: unknown hop count
+    // MARK: - Unknown hop count
 
     @Test("Signal samples are not recorded for an unknown hop count")
     func signalSamplesUnknownHops() {
@@ -143,7 +143,7 @@ struct NodeDataCorrectnessTests {
         #expect(state.node(forId: 9)?.hopsAway == 1)
     }
 
-    // MARK: - Step 2: names only from a real user
+    // MARK: - Names only from a real user
 
     private func makeStore() -> (MeshCoreDataStore, PersistenceController) {
         let controller = PersistenceController(managedObjectModel: TestModelFactory.makeModel(), inMemory: true)
@@ -273,7 +273,7 @@ struct NodeDataCorrectnessTests {
         #expect(service.storedNames(for: 0x42)?.longName == "Alice B")
     }
 
-    // MARK: - Step 3: battery
+    // MARK: - Battery
 
     @Test("Battery text and icon derive from the level", arguments: [
         (UInt32(0), "-", "battery.0"),
@@ -314,7 +314,7 @@ struct NodeDataCorrectnessTests {
         #expect(object.value(forKey: "batteryLevel") as? Int64 == 87)
     }
 
-    // MARK: - Step 4: rx_time stamping
+    // MARK: - rx_time stamping
 
     @Test("heardAt trusts a plausible rx_time and falls back to now otherwise")
     func heardAtPlausibility() {
@@ -327,7 +327,6 @@ struct NodeDataCorrectnessTests {
         #expect(PacketTime.heardAt(rxTime: inTenMinutes, now: now) == now)
         let inFourMinutes = UInt32(now.timeIntervalSince1970 + 240)
         #expect(PacketTime.heardAt(rxTime: inFourMinutes, now: now) == Date(timeIntervalSince1970: TimeInterval(inFourMinutes)))
-        #expect(MessageNotificationService.messageDate(rxTime: inTenMinutes, now: now) == now)
     }
 
     @Test("An older RF-link observation keeps last_seen and the SNR of the newer one")

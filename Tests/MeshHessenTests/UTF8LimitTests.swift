@@ -5,12 +5,6 @@ import Testing
 
 @Suite("UTF8 Limits")
 struct UTF8LimitTests {
-    @Test("Umlauts count as two bytes")
-    func umlautByteCount() {
-        #expect(UTF8Limits.fits("Hütte", maxBytes: 6))
-        #expect(!UTF8Limits.fits("Hütte", maxBytes: 5))
-    }
-
     @Test("Clamping stops at the last whole character within the byte limit")
     func clampUmlauts() {
         let clamped = UTF8Limits.clamp("ÄÖÜÄÖÜ", maxBytes: 11)

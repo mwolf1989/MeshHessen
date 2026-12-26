@@ -195,20 +195,7 @@ actor VirtualNodeService {
     struct Configuration: Equatable, Sendable {
         var port: UInt16 = 4404
         var blockAdminCommands = false
-        var queueCapacity = 100
         var pacingMilliseconds = 10
-
-        init(
-            port: UInt16 = 4404,
-            blockAdminCommands: Bool = false,
-            queueCapacity: Int = 100,
-            pacingMilliseconds: Int = 10
-        ) {
-            self.port = port
-            self.blockAdminCommands = blockAdminCommands
-            self.queueCapacity = max(1, queueCapacity)
-            self.pacingMilliseconds = max(0, pacingMilliseconds)
-        }
     }
 
     struct ClientInfo: Identifiable, Equatable, Sendable {
@@ -314,7 +301,7 @@ actor VirtualNodeService {
         }
 
         self.configuration = configuration
-        physicalQueue = BoundedDropOldestQueue(capacity: configuration.queueCapacity)
+        physicalQueue.removeAll()
         physicalQueueIsFinished = false
 
         let listener = try NWListener(using: .tcp, on: port)

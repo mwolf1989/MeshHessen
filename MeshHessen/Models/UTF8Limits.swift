@@ -40,7 +40,7 @@ enum UTF8Limits {
     /// Truncates at a Character boundary so a composed grapheme or emoji is
     /// never split into invalid UTF-8.
     static func clamp(_ text: String, maxBytes: Int) -> String {
-        guard !fits(text, maxBytes: maxBytes) else { return text }
+        guard text.utf8.count > maxBytes else { return text }
 
         var result = ""
         var byteCount = 0
@@ -51,9 +51,5 @@ enum UTF8Limits {
             byteCount += characterBytes
         }
         return result
-    }
-
-    static func fits(_ text: String, maxBytes: Int) -> Bool {
-        text.utf8.count <= maxBytes
     }
 }

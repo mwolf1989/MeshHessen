@@ -6434,38 +6434,6 @@
     "Core configuration" : {
 
     },
-    "Correct the invalid channel PSK before reviewing changes." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Korrigiere den ungültigen Kanal-PSK, bevor du die Änderungen prüfst."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Correct the invalid channel PSK before reviewing changes."
-          }
-        }
-      }
-    },
-    "Correct the invalid channel PSK before saving." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Korrigiere den ungültigen Kanal-PSK, bevor du speicherst."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Correct the invalid channel PSK before saving."
-          }
-        }
-      }
-    },
     "Could not connect to the OTA loader after %lld attempts: %@" : {
       "localizations" : {
         "de" : {
@@ -13773,16 +13741,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine Abfragen geplant"
-          }
-        }
-      }
-    },
-    "No Position" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine Position"
           }
         }
       }

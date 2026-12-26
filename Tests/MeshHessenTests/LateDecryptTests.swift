@@ -123,20 +123,18 @@ struct LateDecryptThrottleTests {
     @Test("Encrypted unicasts to other nodes never become chat items")
     func routingDecision() {
         let me: UInt32 = 0x1000
-        #expect(EncryptedPacketRoute.route(from: 0x2000, to: 0x3000, myNodeId: me, hasRecentInfoRequest: false)
+        #expect(EncryptedPacketRoute.route(to: 0x3000, myNodeId: me, hasRecentInfoRequest: false)
             == .ignoreForeignUnicast)
-        #expect(EncryptedPacketRoute.route(from: 0x2000, to: 0x3000, myNodeId: 0, hasRecentInfoRequest: false)
+        #expect(EncryptedPacketRoute.route(to: 0x3000, myNodeId: 0, hasRecentInfoRequest: false)
             == .ignoreForeignUnicast)
-        #expect(EncryptedPacketRoute.route(from: 0x2000, to: 0xFFFF_FFFF, myNodeId: me, hasRecentInfoRequest: false)
+        #expect(EncryptedPacketRoute.route(to: 0xFFFF_FFFF, myNodeId: me, hasRecentInfoRequest: false)
             == .channelFeed)
-        #expect(EncryptedPacketRoute.route(from: 0x2000, to: 0, myNodeId: me, hasRecentInfoRequest: false)
+        #expect(EncryptedPacketRoute.route(to: 0, myNodeId: me, hasRecentInfoRequest: false)
             == .channelFeed)
-        #expect(EncryptedPacketRoute.route(from: 0x2000, to: me, myNodeId: me, hasRecentInfoRequest: false)
+        #expect(EncryptedPacketRoute.route(to: me, myNodeId: me, hasRecentInfoRequest: false)
             == .directMessageToUs(showPlaceholder: true))
-        #expect(EncryptedPacketRoute.route(from: 0x2000, to: me, myNodeId: me, hasRecentInfoRequest: true)
+        #expect(EncryptedPacketRoute.route(to: me, myNodeId: me, hasRecentInfoRequest: true)
             == .directMessageToUs(showPlaceholder: false))
-        #expect(EncryptedPacketRoute.route(from: me, to: 0x2000, myNodeId: me, hasRecentInfoRequest: false)
-            == .directMessageFromUs)
     }
 
     @Test("NodeInfo requests use a valid channel index")

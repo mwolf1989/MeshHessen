@@ -49,12 +49,13 @@ struct Firmware28FeatureTests {
             deliveryState: .pending
         ))
 
-        state.updateDeliveryState(requestId: 77, state: .acknowledged, context: .channel(0), ackProof: .invalid)
+        let ack = DeliveryEvent(fromId: 2, error: .none)
+        state.applyDelivery(requestId: 77, event: ack, myNodeId: 1, context: .channel(0), ackProof: .invalid)
         #expect(state.channelMessages[0]?.first?.deliveryState == .acknowledged)
         #expect(state.channelMessages[0]?.first?.ackProof == .invalid)
 
         // A duplicate ACK without a verdict keeps the recorded one.
-        state.updateDeliveryState(requestId: 77, state: .acknowledged, context: .channel(0))
+        state.applyDelivery(requestId: 77, event: ack, myNodeId: 1, context: .channel(0))
         #expect(state.channelMessages[0]?.first?.ackProof == .invalid)
     }
 

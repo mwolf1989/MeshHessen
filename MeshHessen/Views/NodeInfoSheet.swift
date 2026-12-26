@@ -80,7 +80,6 @@ struct NodeInfoSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-            // Header
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(node.name)
@@ -171,7 +170,6 @@ struct NodeInfoSheet: View {
 
             Divider()
 
-            // Details grid
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                 GridRow {
                     Text("Short Name").foregroundStyle(.secondary)
@@ -360,7 +358,6 @@ struct NodeInfoSheet: View {
                 Divider()
             }
 
-            // Color + note editing
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Color Tag")
@@ -381,7 +378,6 @@ struct NodeInfoSheet: View {
                             .foregroundStyle(.secondary)
                             .font(.caption)
                     }
-                    // Preset color swatches
                     HStack(spacing: 6) {
                         ForEach(nodeColorPresets, id: \.hex) { preset in
                             Button {
@@ -523,7 +519,6 @@ struct NodeInfoSheet: View {
     private func saveAndDismiss() {
         node.colorHex = colorHex
         node.note = note
-        // Persist via UserDefaults (legacy) + CoreData (primary)
         SettingsService.shared.setColorHex(colorHex, for: node.id)
         SettingsService.shared.setNote(note, for: node.id)
         coordinator.coreDataStore.updateNodeCustomization(nodeId: node.id, colorHex: colorHex, note: note)

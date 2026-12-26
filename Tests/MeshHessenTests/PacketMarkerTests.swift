@@ -84,8 +84,7 @@ struct PacketTestHarness {
         try inject(Self.textPacket(text, id: id, from: from, to: to, signed: signed, bitfield: bitfield))
     }
 
-    /// A NodeDB row as the radio sends it during or after the handshake, without a
-    /// public key (a keyed row would write the shared key store).
+    /// A NodeDB row without a public key (a keyed row would write the shared key store).
     func injectNodeRow(_ nodeId: UInt32, signs: Bool) throws {
         var info = Meshtastic_NodeInfo()
         info.num = nodeId
@@ -168,8 +167,8 @@ struct PacketMarkerTests {
 
     @Test("Our own text payload never claims automation")
     func ownTextNeverSetsAutomationBit() {
-        let plain = MeshtasticProtocolService.makeTextMessageData(text: "hallo")
-        let reply = MeshtasticProtocolService.makeTextMessageData(text: "re", replyToPacketId: 42)
+        let plain = TextMessageBudget.textMessageData(text: "hallo")
+        let reply = TextMessageBudget.textMessageData(text: "re", replyToPacketId: 42)
         for data in [plain, reply] {
             #expect(data.bitfield & MeshtasticProtocolService.dataBitfieldAutomation == 0)
         }

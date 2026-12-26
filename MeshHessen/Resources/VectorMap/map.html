@@ -124,13 +124,8 @@ const EM_I18N = {
 
 function post(type, data) {
   const message = Object.assign({ type: type }, data || {});
-  try {
-    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.meshMap) {
-      window.webkit.messageHandlers.meshMap.postMessage(message);
-      return;
-    }
-  } catch (e) { }
-  try { window.chrome.webview.postMessage(message); } catch (e) { }
+  const handler = window.webkit?.messageHandlers?.meshMap;
+  if (handler) handler.postMessage(message);
 }
 
 function proxyUrl(url, resourceType) {
@@ -144,7 +139,6 @@ function proxyUrl(url, resourceType) {
 
 function initMap(styleUrl, lon, lat, zoom, attribution, lang) {
   if (lang) uiLang = (lang === 'en') ? 'en' : 'de';
-  if (map) { try { map.remove(); } catch (e) { } map = null; }
   map = new maplibregl.Map({
     container: 'map',
     style: styleUrl,
@@ -154,8 +148,7 @@ function initMap(styleUrl, lon, lat, zoom, attribution, lang) {
     attributionControl: false,
     transformRequest: function (url, resourceType) { return { url: proxyUrl(url, resourceType) }; }
   });
-  // Attribution rendered inside the map: WPF overlays cannot be drawn on top of
-  // the WebView2 HWND (airspace), so the OpenMapTiles notice must live here.
+  // The OpenMapTiles notice is part of the map itself.
   map.addControl(new maplibregl.AttributionControl({
     compact: false,
     customAttribution: attribution || ''

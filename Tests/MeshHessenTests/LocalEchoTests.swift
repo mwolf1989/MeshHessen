@@ -2,8 +2,6 @@ import Foundation
 import Network
 import Testing
 
-import SwiftProtobuf
-
 @testable import MeshHessen
 
 /// Port of Windows `LocalEchoTests` (#100): a phone on the Virtual Node never saw what was

@@ -341,10 +341,9 @@ struct MapView: View {
 
     /// Everything that requires an immediate recompute. While the overlay is off only the
     /// switch itself is read, so no environment work happens on map updates.
-    private var environmentRefreshKey: EnvironmentRefreshKey {
-        guard settings.showEnvironmentData else { return .off }
+    private var environmentRefreshKey: EnvironmentRefreshKey? {
+        guard settings.showEnvironmentData else { return nil }
         return EnvironmentRefreshKey(
-            enabled: true,
             metricKey: settings.environmentMetricKey,
             boxMode: settings.environmentBoxMode,
             showHeatmap: settings.environmentShowHeatmap,
@@ -708,7 +707,6 @@ struct MapRuntimeConfiguration: Equatable {
         return requestedRenderMode
     }
 
-    var usesRasterOverlay: Bool { effectiveRenderMode == .raster }
     var offlineOnly: Bool { mode == .offline }
 
     var attribution: String {
@@ -809,7 +807,6 @@ func resolvedTracerouteSourceCoordinate(
 }
 
 private struct EnvironmentRefreshKey: Equatable {
-    var enabled: Bool
     var metricKey: String
     var boxMode: EnvironmentBoxMode
     var showHeatmap: Bool
@@ -817,17 +814,6 @@ private struct EnvironmentRefreshKey: Equatable {
     var radiationInSievert: Bool
     var positionedNodeIds: Set<UInt32>
     var trigger: Int
-
-    static let off = EnvironmentRefreshKey(
-        enabled: false,
-        metricKey: "",
-        boxMode: .off,
-        showHeatmap: false,
-        excludedNodeIds: [],
-        radiationInSievert: false,
-        positionedNodeIds: [],
-        trigger: 0
-    )
 }
 
 private struct WaypointCoordinateDraft: Identifiable {
@@ -1248,7 +1234,6 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
             currentPackages = parent.packageDirectories
             currentCacheDirectory = parent.liveCacheDirectory
 
-            guard parent.configuration.usesRasterOverlay else { return }
             let cache = parent.liveCacheDirectory ?? FileManager.default.temporaryDirectory
                 .appendingPathComponent("MeshHessen-TileCache", isDirectory: true)
             let overlay = CachingTileOverlay(

@@ -39,7 +39,6 @@ enum EnvironmentHeatmapBuilder {
 
 // MARK: - Stored data
 
-/// One stored reading of a metric.
 struct EnvironmentSample: Equatable, Sendable {
     let timestamp: Date
     let value: Double
@@ -51,21 +50,9 @@ struct EnvironmentNodeSamples: Equatable, Sendable {
     /// Newest environment (non-virtual) reading of any metric.
     var latestTimestamp: Date?
     /// Metric key → newest stored value (virtual metrics included).
-    var latestValues: [String: Double]
+    var latestValues: [String: Double] = [:]
     /// Samples of the requested metric, oldest first.
-    var samples: [EnvironmentSample]
-
-    init(
-        nodeId: UInt32,
-        latestTimestamp: Date? = nil,
-        latestValues: [String: Double] = [:],
-        samples: [EnvironmentSample] = []
-    ) {
-        self.nodeId = nodeId
-        self.latestTimestamp = latestTimestamp
-        self.latestValues = latestValues
-        self.samples = samples
-    }
+    var samples: [EnvironmentSample] = []
 
     var hasEnvironmentValues: Bool {
         latestValues.keys.contains { EnvironmentMetricInfo.metric(forKey: $0)?.isVirtual == false }
@@ -178,7 +165,6 @@ enum EnvironmentOverlayBuilder {
         var excludedNodeIds: Set<UInt32>
         var radiationInSievert: Bool
         var now: Date
-        var timeZone: TimeZone = .current
     }
 
     static func build(
@@ -260,7 +246,6 @@ enum EnvironmentOverlayBuilder {
         }
         let formatter = DateFormatter()
         formatter.dateFormat = "dd.MM. HH:mm"
-        formatter.timeZone = options.timeZone
         return EnvironmentValueBox.Section(
             title: title,
             lines: lines,

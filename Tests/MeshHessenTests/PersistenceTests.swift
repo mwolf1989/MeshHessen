@@ -89,7 +89,6 @@ struct PersistenceTests {
         store.upsertNode(node)
         try await Task.sleep(for: .milliseconds(200))
 
-        // Update values
         node.longName = "Updated Name"
         node.note = "Updated note"
         store.upsertNode(node)
@@ -132,7 +131,6 @@ struct PersistenceTests {
         let msg = sampleMessage()
 
         store.upsertMessage(msg, isDirect: false, partnerNodeId: nil)
-        try await Task.sleep(for: .milliseconds(200))
 
         let context = pc.container.viewContext
         let request = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
@@ -151,12 +149,10 @@ struct PersistenceTests {
         message.replyToPacketId = 42
 
         store.upsertMessage(message, isDirect: false, partnerNodeId: nil)
-        try await Task.sleep(for: .milliseconds(200))
 
         // A duplicate transport echo can omit reply metadata. It must not clear
         // the original relation before the next app launch.
         store.upsertMessage(sampleMessage(packetId: 43), isDirect: false, partnerNodeId: nil)
-        try await Task.sleep(for: .milliseconds(200))
 
         let restartedState = AppState()
         _ = store.hydrate(appState: restartedState)
@@ -253,7 +249,6 @@ struct PersistenceTests {
             isDirect: true, partnerNodeId: partner, partnerName: "Peer"
         )
         store.upsertMessage(sampleMessage(packetId: 904), isDirect: false, partnerNodeId: nil)
-        try await Task.sleep(for: .milliseconds(200))
 
         let state = AppState()
         _ = store.hydrate(appState: state)
@@ -276,7 +271,6 @@ struct PersistenceTests {
         store.upsertMessage(sampleMessage(packetId: 1002), isDirect: false, partnerNodeId: nil)
         // A later unsigned copy of the signed message keeps the marker.
         store.upsertMessage(sampleMessage(packetId: 1001), isDirect: false, partnerNodeId: nil)
-        try await Task.sleep(for: .milliseconds(200))
 
         let state = AppState()
         _ = store.hydrate(appState: state)
@@ -441,7 +435,6 @@ struct PersistenceTests {
         let (store, pc) = makeStore()
         let msg = sampleMessage(packetId: 501)
         store.upsertMessage(msg, isDirect: false, partnerNodeId: nil)
-        try await Task.sleep(for: .milliseconds(200))
 
         store.updateDeliveryState(requestId: 501, state: .failed("Timeout"))
         try await Task.sleep(for: .milliseconds(200))
@@ -459,7 +452,6 @@ struct PersistenceTests {
     func acknowledgedDeliveryStaysAcknowledged() async throws {
         let (store, pc) = makeStore()
         store.upsertMessage(sampleMessage(packetId: 502), isDirect: false, partnerNodeId: nil)
-        try await Task.sleep(for: .milliseconds(200))
 
         store.updateDeliveryState(requestId: 502, state: .acknowledged)
         try await Task.sleep(for: .milliseconds(200))
@@ -549,7 +541,6 @@ struct PersistenceTests {
         )
 
         store.upsertMessage(msg, isDirect: true, partnerNodeId: 42, partnerName: "Node42")
-        try await Task.sleep(for: .milliseconds(200))
 
         let context = pc.container.viewContext
         let convRequest = NSFetchRequest<NSManagedObject>(entityName: "MHConversationEntity")
@@ -641,24 +632,19 @@ struct PersistenceTests {
     func deleteChannelMessages() async throws {
         let (store, pc) = makeStore()
 
-        // Create messages on different channels
         store.upsertMessage(sampleMessage(packetId: 1, channelIndex: 0), isDirect: false, partnerNodeId: nil)
         store.upsertMessage(sampleMessage(packetId: 2, channelIndex: 0), isDirect: false, partnerNodeId: nil)
         store.upsertMessage(sampleMessage(packetId: 3, channelIndex: 1), isDirect: false, partnerNodeId: nil)
-        try await Task.sleep(for: .milliseconds(300))
 
         store.deleteChannelMessages(channelIndex: 0)
-        try await Task.sleep(for: .milliseconds(300))
 
         let context = pc.container.viewContext
 
-        // Channel 0 should be empty
         let req0 = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
         req0.predicate = NSPredicate(format: "channelIndex == 0 AND isDirect == NO")
         let count0 = try context.count(for: req0)
         #expect(count0 == 0)
 
-        // Channel 1 should still have its message
         let req1 = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
         req1.predicate = NSPredicate(format: "channelIndex == 1 AND isDirect == NO")
         let count1 = try context.count(for: req1)

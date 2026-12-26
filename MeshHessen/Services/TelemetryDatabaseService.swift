@@ -673,8 +673,8 @@ final class TelemetryDatabaseService: @unchecked Sendable {
     /// same rule as `NodeLinkClass.direct`. MQTT packets are excluded even when
     /// their hop count is reported as zero.
     func getDirectNeighborContacts(since cutoff: Date? = nil) -> [DirectNeighborContact] {
-        queue.sync { [weak self] in
-            guard let self, let db = self.db else { return [] }
+        queue.sync {
+            guard let db else { return [] }
             let sql = """
                 SELECT p.node_id, p.timestamp, p.rx_snr, p.rx_rssi
                 FROM packet_rx p
@@ -690,32 +690,14 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                   AND p.rx_rssi IS NOT NULL AND p.rx_rssi != 0
                 ORDER BY p.timestamp DESC
                 """
-            var statement: OpaquePointer?
-            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK,
-                  let statement else { return [] }
-            defer { sqlite3_finalize(statement) }
-            sqlite3_bind_double(statement, 1, cutoff?.timeIntervalSince1970 ?? 0)
-
             var contacts: [DirectNeighborContact] = []
-            while sqlite3_step(statement) == SQLITE_ROW {
-                let nodeID = UInt32(clamping: sqlite3_column_int64(statement, 0))
-                let timestamp = Date(timeIntervalSince1970: sqlite3_column_double(statement, 1))
-                let snr = sqlite3_column_type(statement, 2) == SQLITE_NULL
-                    ? nil
-                    : Float(sqlite3_column_double(statement, 2))
-                let rssi = sqlite3_column_type(statement, 3) == SQLITE_NULL
-                    ? nil
-                    : Int32(clamping: sqlite3_column_int64(statement, 3))
-                contacts.append(
-                    DirectNeighborContact(
-                        nodeId: nodeID,
-                        timestamp: timestamp,
-                        snr: snr,
-                        rssi: rssi,
-                        latitude: nil,
-                        longitude: nil
-                    )
-                )
+            rows(sql, [.double(cutoff?.timeIntervalSince1970 ?? 0)], on: db) { row in
+                contacts.append(DirectNeighborContact(
+                    nodeId: Self.nodeId(row, 0),
+                    timestamp: Date(timeIntervalSince1970: sqlite3_column_double(row, 1)),
+                    snr: Self.optionalDouble(row, 2).map { Float($0) },
+                    rssi: Int32(clamping: sqlite3_column_int64(row, 3))
+                ))
             }
             return contacts
         }
@@ -1129,21 +1111,6 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         let storedHops = forward + back
         enqueueWrite { service, db in
             service.inTransaction(on: db) {
-                if storedHops.isEmpty {
-                    return service.run(
-                        """
-                        INSERT INTO traceroute_hops
-                            (request_id, source_node_id, dest_node_id, timestamp, hop_index,
-                             node_id, snr_towards, snr_back)
-                        VALUES (?, ?, ?, ?, -1, ?, NULL, NULL)
-                        """,
-                        bindings: [
-                            .integer(Int64(requestId)), .integer(Int64(sourceNodeId)),
-                            .integer(Int64(destNodeId)), .double(timestamp), .integer(Int64(destNodeId)),
-                        ],
-                        on: db
-                    )
-                }
                 var succeeded = true
                 for hop in storedHops {
                     let bindings: [SQLiteBinding] = [

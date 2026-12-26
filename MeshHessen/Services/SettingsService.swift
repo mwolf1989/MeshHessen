@@ -276,11 +276,11 @@ final class SettingsService {
         get {
             access(keyPath: \.lastConnectionType)
             let rawValue = defaults.string(forKey: "lastConnectionType") ?? "Serial"
-            return ConnectionType(settingsIdentifier: rawValue) ?? .serial
+            return ConnectionType(rawValue: rawValue) ?? .serial
         }
         set {
             withMutation(keyPath: \.lastConnectionType) {
-                defaults.set(newValue.settingsIdentifier, forKey: "lastConnectionType")
+                defaults.set(newValue.rawValue, forKey: "lastConnectionType")
             }
         }
     }
@@ -309,12 +309,6 @@ final class SettingsService {
                 defaults.set(newValue, forKey: "lastBluetoothDeviceName")
             }
         }
-    }
-
-    /// Compatibility alias for Windows' `LastBtDevice` setting.
-    var lastBtDevice: String {
-        get { lastBluetoothDeviceName }
-        set { lastBluetoothDeviceName = newValue }
     }
 
     /// Network nodes the user named (★), sorted by name.
@@ -677,7 +671,6 @@ final class SettingsService {
         }
     }
 
-
     // MARK: - Notifications
     var alertBellSound: Bool {
         get {
@@ -818,32 +811,7 @@ final class SettingsService {
 
     // MARK: - Node Key / PKI
 
-    enum KeyMismatchAction: Int, CaseIterable, Identifiable, Sendable {
-        case warn = 0
-        case overwrite = 1
-
-        var id: Int { rawValue }
-
-        var localizedName: String {
-            switch self {
-            case .warn: return String(localized: "Warn")
-            case .overwrite: return String(localized: "Overwrite")
-            }
-        }
-    }
-
-    var nodeKeyMismatchAction: KeyMismatchAction {
-        get {
-            guard defaults.object(forKey: "nodeKeyMismatchAction") != nil else { return .overwrite }
-            let rawValue = defaults.integer(forKey: "nodeKeyMismatchAction")
-            // Until the interactive prompt is supplied by the protocol layer, "ask" fails safe as "warn".
-            if rawValue == NodeKeyMismatchPolicy.ask.rawValue { return .warn }
-            return KeyMismatchAction(rawValue: rawValue) ?? .overwrite
-        }
-        set { defaults.set(newValue.rawValue, forKey: "nodeKeyMismatchAction") }
-    }
-
-    /// Full Windows-compatible policy. The legacy two-case API remains for `NodeKeyService`.
+    /// What happens when a known node presents a different public key.
     var nodeKeyMismatchPolicy: NodeKeyMismatchPolicy {
         get {
             access(keyPath: \.nodeKeyMismatchPolicy)
@@ -1379,20 +1347,6 @@ final class SettingsService {
         let version = defaults.integer(forKey: "settingsSchemaVersion")
         guard version < settingsSchemaVersion else { return }
 
-        if defaults.object(forKey: "appLanguage") == nil {
-            let legacyValue = defaults.string(forKey: "language")
-            defaults.set(AppLanguage(rawValue: legacyValue ?? "")?.rawValue ?? AppLanguage.german.rawValue,
-                         forKey: "appLanguage")
-        }
-
-        if defaults.object(forKey: "appAppearance") == nil,
-           defaults.object(forKey: "darkMode") != nil {
-            defaults.set(
-                defaults.bool(forKey: "darkMode") ? AppAppearance.dark.rawValue : AppAppearance.light.rawValue,
-                forKey: "appAppearance"
-            )
-        }
-
         if defaults.object(forKey: "meshMapStyle") == nil {
             let legacySource = defaults.string(forKey: "mapSource")?.lowercased()
             let style: MeshMapStyle
@@ -1402,21 +1356,6 @@ final class SettingsService {
             default: style = .osm
             }
             defaults.set(style.rawValue, forKey: "meshMapStyle")
-        }
-
-        if defaults.object(forKey: "lastBluetoothDeviceName") == nil,
-           let legacyDevice = defaults.string(forKey: "lastBtDevice") {
-            defaults.set(legacyDevice, forKey: "lastBluetoothDeviceName")
-        }
-
-        if defaults.object(forKey: "messageHistoryEnabled") == nil,
-           defaults.object(forKey: "enableMessageDb") != nil {
-            defaults.set(defaults.bool(forKey: "enableMessageDb"), forKey: "messageHistoryEnabled")
-        }
-
-        if defaults.object(forKey: "messageRetentionDays") == nil,
-           defaults.object(forKey: "messageDbRetentionDays") != nil {
-            defaults.set(defaults.integer(forKey: "messageDbRetentionDays"), forKey: "messageRetentionDays")
         }
 
         defaults.set(settingsSchemaVersion, forKey: "settingsSchemaVersion")

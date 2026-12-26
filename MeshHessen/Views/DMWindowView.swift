@@ -371,7 +371,6 @@ struct DMConversationView: View {
     }
 
     private func beginReply(to message: MessageItem) {
-        guard message.routablePacketId != nil else { return }
         replyingTo = message
         inputFocused = true
     }

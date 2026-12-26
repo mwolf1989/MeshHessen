@@ -43,21 +43,11 @@ struct SystemSettingsTests {
     func legacyMigration() throws {
         let store = try IsolatedDefaults()
         defer { store.cleanUp() }
-        store.defaults.set("en", forKey: "language")
-        store.defaults.set(true, forKey: "darkMode")
         store.defaults.set("topography", forKey: "mapSource")
-        store.defaults.set("T-Echo", forKey: "lastBtDevice")
-        store.defaults.set(false, forKey: "enableMessageDb")
-        store.defaults.set(365, forKey: "messageDbRetentionDays")
 
         let settings = SettingsService(defaults: store.defaults)
 
-        #expect(settings.appLanguage == .english)
-        #expect(settings.appearance == .dark)
         #expect(settings.meshMapStyle == .topography)
-        #expect(settings.lastBluetoothDeviceName == "T-Echo")
-        #expect(!settings.messageHistoryEnabled)
-        #expect(settings.messageRetention == .days365)
         #expect(store.defaults.integer(forKey: "settingsSchemaVersion") == 1)
     }
 
@@ -121,7 +111,6 @@ struct SystemSettingsTests {
         #expect(restored.kioskLockedFeatures.contains(.sos))
         #expect(restored.lastConnectionType == .bluetooth)
         #expect(restored.nodeKeyMismatchPolicy == .ask)
-        #expect(restored.nodeKeyMismatchAction == .warn)
     }
 
     @Test("Application language changes invalidate Observation consumers")

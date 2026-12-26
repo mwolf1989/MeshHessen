@@ -1,11 +1,6 @@
 import Foundation
 import SwiftProtobuf
 
-// NOTE: This file uses hand-written protobuf decoding since SwiftProtobuf generated files
-// will be added when protoc-gen-swift is run against the .proto files.
-// The generated files go in MeshHessen/Generated/
-// Until then, manual decode stubs are provided that match the proto structure exactly.
-
 /// Coordinates the Meshtastic framing protocol on top of any transport
 /// Handles packet framing (Serial/TCP), raw protobuf (BLE), init sequence,
 /// channel requests, and all incoming packet dispatch
@@ -149,8 +144,7 @@ final class MeshtasticProtocolService {
     /// Read-only view of the link watchdog (diagnostics and tests).
     var linkWatchdogState: LinkWatchdog { linkWatchdog }
 
-    // MARK: - Protocol state (non-isolated mutable, protected by dataLock)
-    private let dataLock = NSLock()
+    // MARK: - Protocol state
     private var receiveBuffer = Data()
 
     private var myNodeId: UInt32 = 0
@@ -346,7 +340,6 @@ final class MeshtasticProtocolService {
     private let packetStart2: UInt8 = 0xC3
     private let maxPacketLength = 512
 
-    // Hardcoded Mesh Hessen PSK (for decryption hint — actual decrypt not implemented)
     nonisolated static let meshHessenPSK = "+uTMEaOR7hkqaXv+DROOEd5BhvAIQY/CZ/Hr4soZcOU="
     nonisolated static let meshHessenChannelName = "Mesh Hessen"
 
@@ -383,8 +376,7 @@ final class MeshtasticProtocolService {
         remoteSessionPasskeyDates.removeAll()
         adminResponses.removeAll()
         adminResponseSequence = 0
-        tempChannels.begin(targetNodeID: 0, requestedIndices: Set(0..<8))
-        isCollectingChannelSnapshot = true
+        beginChannelSnapshot(for: 0)
         rawChannels.removeAll()
         reportedChannelSlots.removeAll()
         rawOwner = nil
@@ -424,10 +416,9 @@ final class MeshtasticProtocolService {
         // node on the same port/address (device swapped) gets the full download instead.
         var keptNodeList = false
         if let expectedNode, myNodeId != 0 {
-            switch Self.configOnlyVerdict(expected: expectedNode, answered: myNodeId) {
-            case .keep:
+            if myNodeId == expectedNode {
                 keptNodeList = true
-            case .fullDownload:
+            } else {
                 AppLogger.shared.log(
                     "[Protocol] Node changed on reconnect (expected \(String(format: "!%08x", expectedNode)), "
                         + "got \(String(format: "!%08x", myNodeId))) — requesting the full config"
@@ -487,7 +478,7 @@ final class MeshtasticProtocolService {
             finishChannelSnapshot()
             appState?.protocolStatusMessage = String(localized: "Finalizing sync…")
         } else {
-            cancelChannelSnapshot()
+            isCollectingChannelSnapshot = false
             AppLogger.shared.log("[Protocol] Skipping channel request (no myNodeId received)", debug: true)
             appState?.protocolStatusMessage = String(localized: "Connected, waiting for mesh data…")
         }
@@ -522,7 +513,7 @@ final class MeshtasticProtocolService {
     private func abandonInitialization(_ id: UInt64) -> Bool {
         if id == initializationID {
             isInitializing = false
-            cancelChannelSnapshot()
+            isCollectingChannelSnapshot = false
         }
         AppLogger.shared.log("[Protocol] Initialization abandoned", debug: true)
         return false
@@ -560,17 +551,6 @@ final class MeshtasticProtocolService {
     /// module config and channels — but no other nodes.
     nonisolated static let wantConfigOnlyNonce: UInt32 = VirtualNodeReplayCache.configOnlyNonce
 
-    enum ConfigOnlyVerdict: Equatable, Sendable {
-        /// The expected node answered: keep the node list.
-        case keep
-        /// A different node answered: request everything.
-        case fullDownload
-    }
-
-    nonisolated static func configOnlyVerdict(expected: UInt32, answered: UInt32) -> ConfigOnlyVerdict {
-        answered == expected ? .keep : .fullDownload
-    }
-
     /// A random `want_config_id` that never hits the firmware's special nonces (69420 config only,
     /// 69421 nodes only).
     nonisolated static func randomWantConfigNonce<G: RandomNumberGenerator>(using generator: inout G) -> UInt32 {
@@ -590,9 +570,7 @@ final class MeshtasticProtocolService {
             processPacket(data)
         } else {
             // Serial/TCP: framed
-            dataLock.lock()
             receiveBuffer.append(data)
-            dataLock.unlock()
             processBuffer()
         }
     }
@@ -606,9 +584,7 @@ final class MeshtasticProtocolService {
     // MARK: - Buffer Processing (Serial/TCP framing)
 
     private func processBuffer() {
-        dataLock.lock()
         var buf = receiveBuffer
-        dataLock.unlock()
 
         while buf.count >= 4 {
             if buf.startIndex != 0 {
@@ -681,9 +657,7 @@ final class MeshtasticProtocolService {
             lastValidPacketTime = Date()
         }
 
-        dataLock.lock()
         receiveBuffer = buf
-        dataLock.unlock()
     }
 
     private func findPacketStart(in data: Data) -> Int? {
@@ -1258,7 +1232,7 @@ final class MeshtasticProtocolService {
         let hasAlertBell = parsed.hasAlertBell
 
         // Hidden or deleted chat: a DM heard before the hide is dropped before anything
-        // stores, logs or announces it (Windows 2757–2770).
+        // stores, logs or announces it.
         let isIncomingDM = packet.to == myNodeId && myNodeId != 0 && packet.from != myNodeId
         var isFreshDM = false
         if isIncomingDM {
@@ -1267,7 +1241,7 @@ final class MeshtasticProtocolService {
         }
 
         // The radio's receive time: backlog replayed after a reconnect keeps its real time.
-        let messageDate = MessageNotificationService.messageDate(rxTime: packet.rxTime, now: Date())
+        let messageDate = PacketTime.heardAt(rxTime: packet.rxTime, now: Date())
         let from = nodeDisplayName(packet.from)
         let node = appState?.node(forId: packet.from)
         if node == nil, !isInitializing, myNodeId != 0, packet.from != myNodeId {
@@ -1314,9 +1288,7 @@ final class MeshtasticProtocolService {
 
         let isOwn = packet.from == myNodeId
 
-        // Is it a DM?
         if isDirectMessage {
-            // Direct message
             appState?.addOrUpdateDM(msg, myNodeId: myNodeId)
             let partnerNodeId = packet.from == myNodeId ? packet.to : packet.from
             if isFreshDM { appState?.markFreshDirectMessage(msg.id, partner: partnerNodeId) }
@@ -1350,7 +1322,6 @@ final class MeshtasticProtocolService {
                 )
             }
         } else {
-            // Broadcast / channel message
             messageLogger.logChannelMessage(msg)
             deliver(msg)
             if hasAlertBell { triggerAlertBell(msg) }
@@ -1423,7 +1394,6 @@ final class MeshtasticProtocolService {
 
     private func handleEncryptedPacket(_ packet: Meshtastic_MeshPacket, ciphertext: Data) {
         let route = EncryptedPacketRoute.route(
-            from: packet.from,
             to: packet.to,
             myNodeId: myNodeId,
             hasRecentInfoRequest: recentInfoRequests.hasRecentRequest(to: packet.from)
@@ -1469,14 +1439,6 @@ final class MeshtasticProtocolService {
             return
         case .channelFeed:
             deliver(message)
-        case .directMessageFromUs:
-            appState?.addOrUpdateDM(message, myNodeId: myNodeId, partnerNodeId: packet.to)
-            coreDataStore?.upsertMessage(
-                message,
-                isDirect: true,
-                partnerNodeId: packet.to,
-                partnerName: nodeDisplayName(packet.to)
-            )
         case .directMessageToUs(let showPlaceholder):
             // Hidden chat: decided before buffering, so a later decrypt cannot bring back
             // a message the gate dropped (its stand-in rx_time would be the receive time).
@@ -1827,7 +1789,6 @@ final class MeshtasticProtocolService {
             raiseLocalPacketSent(packet)
         }
 
-        // Apply reaction locally
         let context: MessageStorageContext = (toNodeId == 0xFFFFFFFF || toNodeId == 0)
             ? .channel(channelIndex)
             : .directMessage(partnerNodeId: toNodeId)
@@ -1865,12 +1826,6 @@ final class MeshtasticProtocolService {
         data.replyID = replyID
         data.emoji = 1
         return data
-    }
-
-    /// Builds a regular text payload, optionally referencing another packet.
-    /// An emoji marker is deliberately not set so replies remain distinct from reactions.
-    nonisolated static func makeTextMessageData(text: String, replyToPacketId: UInt32? = nil) -> Meshtastic_Data {
-        TextMessageBudget.textMessageData(text: text, replyToPacketId: replyToPacketId)
     }
 
     // MARK: - Routing / ACK
@@ -2020,7 +1975,6 @@ final class MeshtasticProtocolService {
             timestamp: heardAt(packet)
         )
 
-        // Location logging
         if SettingsService.shared.locationLoggingEnabled {
             let name = appState?.node(forId: packet.from)?.name ?? String(format: "!%08x", packet.from)
             LocationLogger.shared.logPosition(nodeId: packet.from, name: name, latitude: lat, longitude: lon, altitude: alt)
@@ -2136,7 +2090,6 @@ final class MeshtasticProtocolService {
         // Identity gate, as for the device's NodeDB rows (see `admitIdentity`).
         guard admitIdentity(nodeNum: packet.from, publicKey: user.publicKey, name: user.longName) else { return }
 
-        // If this is our own node
         if packet.from == myNodeId || myNodeId == 0 {
             // Only cache once the identity is known: a foreign user (with its
             // public key) must never become the base of our own set_owner.
@@ -2187,7 +2140,6 @@ final class MeshtasticProtocolService {
         // A row without user: names, hardware and role from an earlier session.
         if !hasRealUser { applyStoredIdentity(to: node) }
 
-        // Apply GPS if present
         let position = info.position
         if position.latitudeI != 0 || position.longitudeI != 0,
            GeoMath.isValidCoordinate(
@@ -2199,7 +2151,6 @@ final class MeshtasticProtocolService {
             node.altitude = Int(position.altitude)
         }
 
-        // Apply telemetry
         node.snrFloat = info.snr
         node.snr = info.snr != 0 ? String(format: "%.1f dB", info.snr) : "-"
         node.lastHeard = Int32(bitPattern: info.lastHeard)
@@ -2355,13 +2306,9 @@ final class MeshtasticProtocolService {
         if !isInitializing { onChannelsChanged?() }
     }
 
-    private func beginChannelSnapshot(for targetNodeID: UInt32, requestedIndices: Set<Int> = Set(0..<8)) {
-        tempChannels.begin(targetNodeID: targetNodeID, requestedIndices: requestedIndices)
+    private func beginChannelSnapshot(for targetNodeID: UInt32) {
+        tempChannels.begin(targetNodeID: targetNodeID, requestedIndices: Set(0..<8))
         isCollectingChannelSnapshot = true
-    }
-
-    private func cancelChannelSnapshot() {
-        isCollectingChannelSnapshot = false
     }
 
     private nonisolated static func extractChannelName(_ channel: Meshtastic_Channel) -> String {
@@ -2559,7 +2506,7 @@ final class MeshtasticProtocolService {
         AppLogger.shared.log("[Protocol] Requested DeviceMetadata", debug: SettingsService.shared.debugDevice)
     }
 
-    // MARK: - Firmware update (admin commands; no callers yet — see plans 025/026)
+    // MARK: - Firmware update (admin commands)
 
     /// ESP32 only: asks the firmware to reboot into the OTA loader (`.otaWifi` or `.otaBle`). The loader
     /// later refuses any image whose SHA-256 differs from `sha256`. The firmware answers with a
@@ -2916,12 +2863,6 @@ final class MeshtasticProtocolService {
     var tracerouteResults: [TracerouteResult] = TracerouteStore.shared.loadAll()
         .sorted { $0.requestTime > $1.requestTime }
 
-    /// Uses the generated protobuf decoder so malformed/truncated payloads throw
-    /// instead of advancing a hand-written cursor beyond the payload bounds.
-    nonisolated static func decodeRouteDiscovery(_ payload: Data) throws -> Meshtastic_RouteDiscovery {
-        try Meshtastic_RouteDiscovery(serializedBytes: payload)
-    }
-
     /// A request asks us for data (`wantResponse`) and is not itself a reply (`requestID == 0`).
     /// Such packets must not be stored as results; the firmware answers them on its own.
     nonisolated static func isIncomingRequest(_ data: Meshtastic_Data, to: UInt32, myNodeId: UInt32) -> Bool {
@@ -3010,7 +2951,7 @@ final class MeshtasticProtocolService {
         }
         let route: Meshtastic_RouteDiscovery
         do {
-            route = try Self.decodeRouteDiscovery(data.payload)
+            route = try Meshtastic_RouteDiscovery(serializedBytes: data.payload)
         } catch {
             AppLogger.shared.log(
                 "[Protocol] Traceroute parse failed from \(String(format: "!%08x", packet.from)): \(error.localizedDescription)",
@@ -3098,7 +3039,6 @@ final class MeshtasticProtocolService {
             storeTracerouteResult(result)
         }
 
-        // Insert traceroute hops into telemetry database
         let traceHops = hops.enumerated().map { (i, hop) in
             (nodeId: hop.nodeId, snrTowards: hop.snr, snrBack: nil as Float?)
         }
@@ -3260,7 +3200,6 @@ final class MeshtasticProtocolService {
             packet.decoded = data
         }
 
-        // Record pending traceroute
         let targetName = nodeDisplayName(targetNodeId)
         let sourcePosition = appState?.effectiveOwnCoordinate()
         let pending = TracerouteResult(
@@ -4258,7 +4197,6 @@ final class MeshtasticProtocolService {
         let lat = node.latitude ?? 0
         let lon = node.longitude ?? 0
 
-        // Parse the Telemetry envelope (contains a variant oneof)
         guard let telemetry = try? Meshtastic_Telemetry(serializedBytes: data.payload) else {
             AppLogger.shared.log("[Protocol] Telemetry parse failed from \(nodeDisplayName(packet.from))", debug: SettingsService.shared.debugDevice)
             return
@@ -4793,7 +4731,7 @@ final class MeshtasticProtocolService {
         packet.channel = UInt32(channelIndex)
         packet.hopLimit = 7
         packet.wantAck = true
-        packet.decoded = Self.makeTextMessageData(text: text, replyToPacketId: replyTargetId)
+        packet.decoded = TextMessageBudget.textMessageData(text: text, replyToPacketId: replyTargetId)
 
         // Optimistic local message so the sender sees it immediately.
         let isBroadcast = toNodeId == 0xFFFFFFFF || toNodeId == 0
@@ -5147,7 +5085,7 @@ final class MeshtasticProtocolService {
     }
 
     /// True when the key verification dialog owns this notice, so a generic device-notice
-    /// surface (036's interceptor) must not show it a second time. "Unavailable" stays a notice.
+    /// surface must not show it a second time. "Unavailable" stays a notice.
     nonisolated static func isDeviceNoticeHandledByKeyVerification(_ note: Meshtastic_ClientNotification) -> Bool {
         guard let event = keyVerificationEvent(from: note) else { return false }
         return event.step != .unavailable

@@ -2,31 +2,16 @@ import Foundation
 import Observation
 
 actor EmergencyFeatureService {
-    private static let defaultEndpoint = URL(string: "https://overpass-api.de/api/interpreter")
-        ?? URL(fileURLWithPath: "/")
+    private static let endpoint = URL(string: "https://overpass-api.de/api/interpreter")!
 
-    private let endpoint: URL
-    private let session: URLSession
-    private let cacheURL: URL
     private var cachedBounds: MapBounds?
     private var cachedAt: Date?
     private var cachedFeatures: [EmergencyMapFeature] = []
 
-    init(
-        endpoint: URL = EmergencyFeatureService.defaultEndpoint,
-        session: URLSession = .shared,
-        cacheURL: URL? = nil
-    ) {
-        self.endpoint = endpoint
-        self.session = session
-        self.cacheURL = cacheURL ?? Self.defaultCacheURL
-    }
-
-    func features(in bounds: MapBounds, forceRefresh: Bool = false) async throws -> [EmergencyMapFeature] {
+    func features(in bounds: MapBounds) async throws -> [EmergencyMapFeature] {
         guard bounds.isValid else { throw OfflineMapError.invalidBounds }
         loadDiskCacheIfNeeded()
-        if !forceRefresh,
-           let cachedBounds,
+        if let cachedBounds,
            let cachedAt,
            Date().timeIntervalSince(cachedAt) < 15 * 60,
            Self.contains(cachedBounds, bounds) {
@@ -35,7 +20,7 @@ actor EmergencyFeatureService {
 
         var components = URLComponents()
         components.queryItems = [URLQueryItem(name: "data", value: Self.query(for: bounds))]
-        var request = URLRequest(url: endpoint)
+        var request = URLRequest(url: Self.endpoint)
         request.httpMethod = "POST"
         request.httpBody = components.percentEncodedQuery?.data(using: .utf8)
         request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
@@ -43,7 +28,7 @@ actor EmergencyFeatureService {
         request.timeoutInterval = 30
 
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                 throw OfflineMapError.network(String(localized: "The fire and rescue layer could not be loaded."))
             }
@@ -109,32 +94,6 @@ actor EmergencyFeatureService {
     }
 
     private nonisolated static func featureKind(tags: [String: String]) -> EmergencyFeatureKind {
-        switch tags["class"] {
-        case "hydrant": return .hydrant
-        case "defibrillator": return .defibrillator
-        case "emergency_phone": return .emergencyPhone
-        case "suction_point": return .suctionPoint
-        case "water_tank": return .waterTank
-        case "fire_water_pond": return .fireWaterPond
-        case "siren": return .siren
-        case "access_point": return .rescuePoint
-        case "assembly_point": return .assemblyPoint
-        case "fire_station": return .fireStation
-        case "ambulance_station": return .rescueStation
-        case "disaster_help_point": return .disasterHelpPoint
-        case "mountain_rescue": return .mountainRescue
-        case "landing_site": return .landingSite
-        case "lifeguard": return .lifeguard
-        case "ladder_site": return .ladderSite
-        case "fire_service_inlet": return .fireServiceInlet
-        case "fire_extinguisher": return .fireExtinguisher
-        case "fire_alarm_box": return .fireAlarmBox
-        case "fire_hose": return .fireHose
-        case "key_depot": return .keyDepot
-        case "life_ring": return .lifeRing
-        case "first_aid_kit": return .firstAidKit
-        default: break
-        }
         switch tags["emergency"] {
         case "fire_hydrant": return .hydrant
         case "defibrillator": return .defibrillator
@@ -170,7 +129,7 @@ actor EmergencyFeatureService {
 
     private func loadDiskCacheIfNeeded() {
         guard cachedFeatures.isEmpty,
-              let data = try? Data(contentsOf: cacheURL),
+              let data = try? Data(contentsOf: Self.defaultCacheURL),
               let snapshot = try? JSONDecoder().decode(CacheSnapshot.self, from: data)
         else { return }
         cachedBounds = snapshot.bounds
@@ -183,10 +142,10 @@ actor EmergencyFeatureService {
         let snapshot = CacheSnapshot(bounds: cachedBounds, storedAt: cachedAt, features: cachedFeatures)
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         try? FileManager.default.createDirectory(
-            at: cacheURL.deletingLastPathComponent(),
+            at: Self.defaultCacheURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        try? data.write(to: cacheURL, options: .atomic)
+        try? data.write(to: Self.defaultCacheURL, options: .atomic)
     }
 
     private nonisolated static var defaultCacheURL: URL {
@@ -225,16 +184,12 @@ actor EmergencyFeatureService {
 @Observable
 @MainActor
 final class EmergencyFeatureStore {
-    private let service: EmergencyFeatureService
+    private let service = EmergencyFeatureService()
     private var loadTask: Task<Void, Never>?
 
     private(set) var features: [EmergencyMapFeature] = []
     private(set) var isLoading = false
     private(set) var errorMessage: String?
-
-    init(service: EmergencyFeatureService = EmergencyFeatureService()) {
-        self.service = service
-    }
 
     func refresh(bounds: MapBounds, zoom: Int, enabled: Bool) {
         loadTask?.cancel()

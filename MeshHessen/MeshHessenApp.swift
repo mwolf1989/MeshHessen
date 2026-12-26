@@ -26,7 +26,6 @@ struct MeshHessenApp: App {
         // Bridge coordinator for AppIntents (Siri Shortcuts)
         AppIntentCoordinatorProvider.shared.coordinator = coord
 
-        // Configure TipKit
         try? Tips.configure([
             .displayFrequency(.weekly),
             .datastoreLocation(.applicationDefault)
@@ -329,10 +328,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
-    }
-
-    func applicationWillTerminate(_ notification: Notification) {
-        WindowReopenState.markTerminating()
     }
 }
 

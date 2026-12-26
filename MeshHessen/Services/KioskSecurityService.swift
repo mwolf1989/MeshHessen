@@ -137,23 +137,6 @@ struct PBKDF2SHA256PasswordDeriver: KioskPasswordDeriving {
     }
 }
 
-protocol KioskSaltGenerating: Sendable {
-    func salt(byteCount: Int) throws -> Data
-}
-
-struct SecureKioskSaltGenerator: KioskSaltGenerating {
-    func salt(byteCount: Int) throws -> Data {
-        guard byteCount > 0 else { throw KioskSecurityError.invalidParameters }
-        var bytes = [UInt8](repeating: 0, count: byteCount)
-        let status = bytes.withUnsafeMutableBytes { buffer in
-            guard let baseAddress = buffer.baseAddress else { return errSecParam }
-            return SecRandomCopyBytes(kSecRandomDefault, buffer.count, baseAddress)
-        }
-        guard status == errSecSuccess else { throw KioskSecurityError.keychain(status) }
-        return Data(bytes)
-    }
-}
-
 private struct KioskPasswordRecord: Codable, Sendable {
     let version: Int
     let iterationCount: Int
@@ -184,9 +167,7 @@ final class KioskState {
     private let settings: SettingsService
     private let credentialStore: any KioskCredentialStoring
     private let passwordDeriver: any KioskPasswordDeriving
-    private let saltGenerator: any KioskSaltGenerating
     private let iterationCount: Int
-    private let keyByteCount: Int
     private let now: () -> Date
     private var failedAttempts = 0
     private var nextAttemptAllowed = Date.distantPast
@@ -198,18 +179,14 @@ final class KioskState {
         settings: SettingsService,
         credentialStore: any KioskCredentialStoring = KeychainKioskCredentialStore(),
         passwordDeriver: any KioskPasswordDeriving = PBKDF2SHA256PasswordDeriver(),
-        saltGenerator: any KioskSaltGenerating = SecureKioskSaltGenerator(),
         iterationCount: Int = 100_000,
-        keyByteCount: Int = 32,
         now: @escaping () -> Date = Date.init
     ) {
         self.now = now
         self.settings = settings
         self.credentialStore = credentialStore
         self.passwordDeriver = passwordDeriver
-        self.saltGenerator = saltGenerator
         self.iterationCount = iterationCount
-        self.keyByteCount = keyByteCount
 
         // Only a credential that is really missing opens the recovery. When the Keychain cannot
         // be read (access denied, still locked), the kiosk stays locked: otherwise refusing the
@@ -226,20 +203,26 @@ final class KioskState {
         self.isLocked = settings.kioskModeEnabled && credentialExists
     }
 
+    private static func makeSalt() throws -> Data {
+        var bytes = [UInt8](repeating: 0, count: 16)
+        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        guard status == errSecSuccess else { throw KioskSecurityError.keychain(status) }
+        return Data(bytes)
+    }
+
     func setPassword(_ password: String) async throws {
         guard !password.isEmpty else { throw KioskSecurityError.emptyPassword }
-        guard iterationCount > 0, keyByteCount > 0 else { throw KioskSecurityError.invalidParameters }
+        guard iterationCount > 0 else { throw KioskSecurityError.invalidParameters }
 
-        let salt = try saltGenerator.salt(byteCount: 16)
+        let salt = try Self.makeSalt()
         let deriver = passwordDeriver
         let rounds = iterationCount
-        let outputBytes = keyByteCount
         let verifier = try await Task.detached(priority: .userInitiated) {
             try deriver.deriveKey(
                 password: password,
                 salt: salt,
                 iterationCount: rounds,
-                keyByteCount: outputBytes
+                keyByteCount: 32
             )
         }.value
 

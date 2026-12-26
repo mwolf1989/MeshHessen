@@ -64,12 +64,6 @@ final class MessageNotificationService {
         return isLive(messageDate: messageDate, now: now, isInitializing: isInitializing)
     }
 
-    /// The time a packet was received by the radio, or `now` when the radio
-    /// had no valid clock (`rx_time` 0, before 2020 or too far in the future).
-    nonisolated static func messageDate(rxTime: UInt32, now: Date) -> Date {
-        PacketTime.heardAt(rxTime: rxTime, now: now)
-    }
-
     /// Title/subtitle/body for a batch: one message → "Sender · Channel" with the
     /// text; several → "n new messages" with the latest sender as subtitle. When the latest
     /// message @mentions us the title is "Sender mentioned you" (Windows `StrMentionedYou`).

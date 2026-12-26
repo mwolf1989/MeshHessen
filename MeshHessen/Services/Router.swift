@@ -81,7 +81,7 @@ final class Router {
         case "map":
             navigationState.selectedTab = .map
             if let nodenumStr = params["nodenum"], let nodenum = Self.parseNodeNumber(nodenumStr) {
-                navigationState.map = .selectedNode(nodenum)
+                navigationState.mapSelectedNodeNum = nodenum
             }
             syncTabToAppState()
             return true
@@ -131,7 +131,7 @@ final class Router {
 
     func navigateToNodeOnMap(nodeNum: UInt32) {
         navigationState.selectedTab = .map
-        navigationState.map = .selectedNode(nodeNum)
+        navigationState.mapSelectedNodeNum = nodeNum
         syncTabToAppState()
     }
 }

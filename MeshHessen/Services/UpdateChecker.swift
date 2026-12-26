@@ -115,16 +115,9 @@ enum UpdateCheckError: LocalizedError {
 
 actor UpdateChecker {
     static let shared = UpdateChecker()
-    static let releasesEndpoint: URL = {
-        var components = URLComponents()
-        components.scheme = "https"
-        components.host = "api.github.com"
-        components.path = "/repos/mwolf1989/MeshHessen/releases/latest"
-        guard let url = components.url else {
-            preconditionFailure("The built-in GitHub Releases URL is invalid")
-        }
-        return url
-    }()
+    static let releasesEndpoint = URL(
+        string: "https://api.github.com/repos/mwolf1989/MeshHessen/releases/latest"
+    )!
 
     private struct GitHubRelease: Decodable {
         let tagName: String
@@ -141,14 +134,9 @@ actor UpdateChecker {
     }
 
     private let httpClient: any UpdateHTTPClient
-    private let endpoint: URL
 
-    init(
-        httpClient: any UpdateHTTPClient = URLSessionUpdateHTTPClient(),
-        endpoint: URL = UpdateChecker.releasesEndpoint
-    ) {
+    init(httpClient: any UpdateHTTPClient = URLSessionUpdateHTTPClient()) {
         self.httpClient = httpClient
-        self.endpoint = endpoint
     }
 
     /// Returns a newer stable release, or `nil` when current, offline, or the response is invalid.
@@ -165,7 +153,7 @@ actor UpdateChecker {
             ?? "0"
         guard let installedVersion = SemanticVersion(installedVersionString) else { return nil }
 
-        var request = URLRequest(url: endpoint)
+        var request = URLRequest(url: Self.releasesEndpoint)
         request.timeoutInterval = 10
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")

@@ -181,12 +181,6 @@ struct ConfigOnlyReconnectTests {
         #expect(full.wantConfigID != 0)
     }
 
-    @Test("Same node keeps the list, a different node gets the full download")
-    func verdict() {
-        #expect(MeshtasticProtocolService.configOnlyVerdict(expected: 0x1234_5678, answered: 0x1234_5678) == .keep)
-        #expect(MeshtasticProtocolService.configOnlyVerdict(expected: 0x1234_5678, answered: 0x8765_4321) == .fullDownload)
-    }
-
     @Test("Random nonces skip the special config-only and nodes-only values")
     func randomNonceAvoidsSpecialValues() {
         struct ScriptedGenerator: RandomNumberGenerator {

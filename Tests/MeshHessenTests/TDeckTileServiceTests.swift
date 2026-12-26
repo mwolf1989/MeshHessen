@@ -49,14 +49,6 @@ struct TDeckTileServiceTests {
         #expect(url.path == "/Volumes/SD/maps/OpenTopo/12/2133/1402.png")
     }
 
-    @Test("Public community servers are rejected for bulk downloads")
-    func publicServerPolicy() {
-        #expect(TDeckTileService.isPublicTileServer("https://tile.openstreetmap.org/{z}/{x}/{y}.png"))
-        #expect(TDeckTileService.isPublicTileServer("https://a.tile.opentopomap.org/{z}/{x}/{y}.png"))
-        #expect(!TDeckTileService.isPublicTileServer("https://tile.meshhessenclient.de/osm/{z}/{x}/{y}.png"))
-        #expect(!TDeckTileService.isPublicTileServer("https://example.test/cache/openstreetmap.org/{z}/{x}/{y}.png"))
-    }
-
     @Test("Cached tiles copy additively without network access")
     func cachedTransfer() async throws {
         let temporaryRoot = FileManager.default.temporaryDirectory

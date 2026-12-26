@@ -49,7 +49,6 @@ struct OfflineMapManagerView: View {
 
     private var canDownload: Bool {
         bounds.isValid
-            && minimumZoom >= 1
             && maximumZoom <= 19
             && minimumZoom <= maximumZoom
             && estimate > 0

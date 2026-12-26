@@ -82,16 +82,14 @@ struct ChannelAdministrationTests {
         let encoded = data.base64EncodedString()
         let result = try ChannelPSKValidator.validate(encoded)
 
-        #expect(result.base64 == encoded)
-        #expect(result.data == data)
+        #expect(result == data)
     }
 
     @Test("PSK validation removes copied ASCII whitespace")
     func copiedPSKWhitespace() throws {
         let result = try ChannelPSKValidator.validate(" A Q = =\r\n\t")
 
-        #expect(result.base64 == "AQ==")
-        #expect(result.data == Data([1]))
+        #expect(result == Data([1]))
     }
 
     @Test("PSK validation rejects malformed Base64 and unsupported lengths")

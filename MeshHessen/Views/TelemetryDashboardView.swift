@@ -1,8 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Customizable multi-dashboard telemetry surface matching the Windows client's
-/// dashboard feature set.
+/// Customizable multi-dashboard telemetry surface.
 struct TelemetryDashboardView: View {
     @Environment(\.appState) private var appState
 
@@ -288,7 +287,6 @@ struct TelemetryDashboardView: View {
             } catch {
                 return
             }
-            guard !Task.isCancelled else { return }
             refresh()
         }
     }
@@ -734,10 +732,6 @@ private struct TelemetryWidgetEditor: View {
 
 private struct TelemetryDashboardFlowLayout: Layout {
     let spacing: CGFloat
-
-    init(spacing: CGFloat) {
-        self.spacing = spacing
-    }
 
     func sizeThatFits(
         proposal: ProposedViewSize,

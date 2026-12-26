@@ -200,11 +200,6 @@ enum TelemetryAlarmEvaluator {
         if let warnMaximum, warnMaximum.isFinite, value >= warnMaximum { return .warnHigh }
         return .ok
     }
-
-    /// Every zone change notifies: entering warn, entering alarm and recovering to ok.
-    static func shouldNotify(previous: TelemetryZone, current: TelemetryZone) -> Bool {
-        previous != current
-    }
 }
 
 /// A coloured range on a gauge scale. Segments are listed in painting order
@@ -436,25 +431,6 @@ struct TelemetryDashboardWidget: Identifiable, Codable, Hashable, Sendable {
         self.threshold = nil
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case id
-        case type
-        case metric
-        case nodeIds
-        case days
-        case title
-        case width
-        case height
-        case threshold
-        case displayMinimum
-        case displayMaximum
-        case warnMinimum
-        case warnMaximum
-        case alarmMinimum
-        case alarmMaximum
-        case showMovingAverage
-    }
-
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
@@ -478,41 +454,15 @@ struct TelemetryDashboardWidget: Identifiable, Codable, Hashable, Sendable {
         migrateLegacyThreshold()
     }
 
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(id, forKey: .id)
-        try container.encode(type, forKey: .type)
-        try container.encode(metric, forKey: .metric)
-        try container.encode(nodeIds, forKey: .nodeIds)
-        try container.encode(days, forKey: .days)
-        try container.encode(title, forKey: .title)
-        try container.encode(width, forKey: .width)
-        try container.encode(height, forKey: .height)
-        try container.encodeIfPresent(threshold, forKey: .threshold)
-        try container.encodeIfPresent(displayMinimum, forKey: .displayMinimum)
-        try container.encodeIfPresent(displayMaximum, forKey: .displayMaximum)
-        try container.encodeIfPresent(warnMinimum, forKey: .warnMinimum)
-        try container.encodeIfPresent(warnMaximum, forKey: .warnMaximum)
-        try container.encodeIfPresent(alarmMinimum, forKey: .alarmMinimum)
-        try container.encodeIfPresent(alarmMaximum, forKey: .alarmMaximum)
-        try container.encode(showMovingAverage, forKey: .showMovingAverage)
-    }
-
     private static func validDays(_ value: Int) -> Int {
         [0, 1, 7, 14, 30, 90].contains(value) ? value : 7
     }
 }
 
 struct TelemetryDashboard: Identifiable, Codable, Hashable, Sendable {
-    var id: UUID
+    var id = UUID()
     var name: String
-    var widgets: [TelemetryDashboardWidget]
-
-    init(id: UUID = UUID(), name: String, widgets: [TelemetryDashboardWidget] = []) {
-        self.id = id
-        self.name = name
-        self.widgets = widgets
-    }
+    var widgets: [TelemetryDashboardWidget] = []
 
     mutating func normalize() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

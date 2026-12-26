@@ -6,14 +6,8 @@ struct TcpEndpoint: Codable, Hashable, Sendable {
     static let defaultPort = 4403
 
     var host: String
-    var port: Int
-    var name: String
-
-    init(host: String, port: Int = TcpEndpoint.defaultPort, name: String = "") {
-        self.host = host
-        self.port = port
-        self.name = name
-    }
+    var port = TcpEndpoint.defaultPort
+    var name = ""
 
     /// "host:port"; an IPv6 literal is bracketed.
     var address: String {

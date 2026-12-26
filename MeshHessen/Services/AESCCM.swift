@@ -205,17 +205,6 @@ enum AESCTR {
         guard updateStatus == kCCSuccess else { return nil }
         output.count = dataOutMoved
 
-        // Finalize (CTR mode: no additional output expected)
-        var finalMoved = 0
-        let finalBufSize = 16
-        var finalBuf = Data(count: finalBufSize)
-        let finalStatus = finalBuf.withUnsafeMutableBytes { ptr in
-            CCCryptorFinal(cryptor, ptr.baseAddress, finalBufSize, &finalMoved)
-        }
-        if finalStatus == kCCSuccess && finalMoved > 0 {
-            output.append(finalBuf.prefix(finalMoved))
-        }
-
         return output
     }
 }

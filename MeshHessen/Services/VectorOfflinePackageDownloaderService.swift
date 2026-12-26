@@ -37,7 +37,7 @@ actor VectorOfflinePackageDownloaderService {
     init(cacheDirectory: URL? = nil) {
         let directory = cacheDirectory ?? Self.defaultCacheDirectory
         self.cacheDirectory = directory
-        cache = VectorTileCacheService(cacheBaseDirectory: directory, offlineOnly: false)
+        cache = VectorTileCacheService(cacheBaseDirectory: directory)
     }
 
     /// Relief and detail layers the OSM and OpenTopo styles draw besides contours and hillshade,

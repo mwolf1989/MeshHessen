@@ -208,13 +208,9 @@ final class AppCoordinator {
 
         refreshSerialPorts()
 
-        // Run startup maintenance tasks
         Task.detached { [coreDataStore] in
-            // Migrate node color/note from UserDefaults to CoreData
             coreDataStore.migrateNodeCustomizationsFromUserDefaults()
-            // Clean up stale nodes
             coreDataStore.clearStaleNodes()
-            // Trim old messages
             coreDataStore.trimOldMessages()
             if SettingsService.shared.messageHistoryEnabled {
                 let retention = MessageHistoryRetention(
@@ -508,8 +504,6 @@ final class AppCoordinator {
         activeConnection = nil
         protocol_.connectionService = nil
         appState.connectionState = .disconnected
-        appState.protocolReady = false
-        appState.protocolStatusMessage = nil
         appState.resetForDisconnect()
         pendingFavoriteNodes.removeAll()
 
@@ -518,7 +512,6 @@ final class AppCoordinator {
         AppLogger.shared.log("[Coordinator] Disconnect complete", debug: true)
     }
 
-    /// Firmware consumer first (unchanged behaviour), then the UI.
     static func fanOutClientNotification(
         _ note: Meshtastic_ClientNotification,
         firmware: ((String) -> Void)?,
@@ -946,7 +939,7 @@ final class AppCoordinator {
         AppLogger.shared.log("[Coordinator] Adding channel '\(name)' (index: \(idx))", debug: true)
         expectSettingsWriteDisconnect()
         let sent = await protocol_.setChannel(
-            index: idx, name: name, psk: validatedPSK.data,
+            index: idx, name: name, psk: validatedPSK,
             isSecondary: idx > 0,
             uplinkEnabled: uplinkEnabled,
             downlinkEnabled: downlinkEnabled
@@ -1177,13 +1170,11 @@ final class AppCoordinator {
     func loadMessageHistory() {
         let logger = MessageLogger.shared
 
-        // Rotate oversized log files on launch
         logger.rotateIfNeeded()
 
         // One-time import of legacy file-based history into CoreData
         migrateLegacyHistoryIfNeeded(using: logger)
 
-        // Primary: hydrate from CoreData
         let hydration = coreDataStore.hydrate(appState: appState)
         let totalHydrated = hydration.nodes + hydration.channels + hydration.channelMessages + hydration.directMessages
         if totalHydrated > 0 {
@@ -1258,12 +1249,6 @@ final class AppCoordinator {
                 "[Migration] v1: Legacy history imported: channels=\(importedChannelMessages), dms=\(importedDirectMessages)",
                 debug: true
             )
-        }
-
-        // Version 2: Migrate nodeColor_* / nodeNote_* from UserDefaults → CoreData
-        if migratedVersion < 2 {
-            coreDataStore.migrateNodeCustomizationsFromUserDefaults()
-            AppLogger.shared.log("[Migration] v2: UserDefaults node customizations migrated", debug: true)
         }
 
         defaults.set(currentCoreDataMigrationVersion, forKey: coreDataMigrationVersionKey)
@@ -1460,9 +1445,6 @@ final class AppCoordinator {
 
     // MARK: - Reconnection logic
 
-    /// Called by the protocol's link watchdog when the device stopped answering
-    /// although the port/socket still looks open. Tears the link down without
-    /// marking it user-requested, then takes the regular auto-reconnect path.
     /// One of our own requests came back with a NAK (e.g. RATE_LIMIT_EXCEEDED
     /// for a too-early traceroute on firmware 2.8.3).
     private func showRequestRefused(destination: UInt32, kind: String, error: RoutingError) {
@@ -1528,6 +1510,9 @@ final class AppCoordinator {
         }
     }
 
+    /// Called by the protocol's link watchdog when the device stopped answering
+    /// although the port/socket still looks open. Tears the link down without
+    /// marking it user-requested, then takes the regular auto-reconnect path.
     private func handleLinkStale() {
         guard !userRequestedDisconnect, !firmwareUpdateInProgress, let connection = activeConnection else { return }
         let session = connectionSession
@@ -1625,8 +1610,6 @@ final class AppCoordinator {
               lastConnectionParameters != nil
         else {
             appState.connectionState = .disconnected
-            appState.protocolReady = false
-            appState.protocolStatusMessage = nil
             appState.resetForDisconnect()
             return
         }
@@ -1784,8 +1767,6 @@ final class AppCoordinator {
         reconnectTask = nil
         reconnectAttempt = 0
         reconnectExpectedNode = nil
-        appState.protocolReady = false
-        appState.protocolStatusMessage = nil
         appState.resetForDisconnect()
         appState.connectionState = .error(String(localized: "Reconnect failed after 15 attempts"))
     }

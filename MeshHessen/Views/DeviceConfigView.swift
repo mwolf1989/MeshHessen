@@ -345,8 +345,6 @@ private struct NodeAdministrationView: View {
         .disabled(!draft.ownerLoaded)
     }
 
-    /// Long-name byte limit of the node being configured: loaded metadata
-    /// first, then the local node's firmware, else the legacy limit.
     private var longNameByteLimit: Int {
         UTF8Limits.longNameBytes(firmwareVersion: targetFirmwareVersion)
     }
@@ -743,16 +741,6 @@ private struct NodeAdministrationView: View {
 
     private func reviewChanges() {
         guard let original else { return }
-        if let message = fixedPositionValidationMessage {
-            selection = .fixedPosition
-            errorMessage = message
-            return
-        }
-        guard !hasInvalidChannelPSKDraft else {
-            selection = .channels
-            statusMessage = String(localized: "Correct the invalid channel PSK before reviewing changes.")
-            return
-        }
         draft.owner.longName = UTF8Limits.clamp(draft.owner.longName, maxBytes: longNameByteLimit)
         draft.owner.shortName = UTF8Limits.clamp(draft.owner.shortName, maxBytes: UTF8Limits.shortNameBytes)
         let diff = MeshConfigurationDiff.between(draft, and: original)
@@ -766,16 +754,6 @@ private struct NodeAdministrationView: View {
 
     private func saveConfirmed() async {
         guard let original else { return }
-        if let message = fixedPositionValidationMessage {
-            selection = .fixedPosition
-            errorMessage = message
-            return
-        }
-        guard !hasInvalidChannelPSKDraft else {
-            selection = .channels
-            statusMessage = String(localized: "Correct the invalid channel PSK before saving.")
-            return
-        }
         isSaving = true
         statusMessage = String(localized: "Writing, reconnecting and verifying…")
         defer { isSaving = false }
@@ -923,7 +901,7 @@ private struct NodeAdministrationView: View {
                 guard let validated = try? ChannelPSKValidator.validate(normalized),
                       let index = draft.channels.firstIndex(where: { $0.index == channelIndex })
                 else { return }
-                draft.channels[index].settings.psk = validated.data
+                draft.channels[index].settings.psk = validated
             }
         )
     }
@@ -1233,7 +1211,6 @@ private struct NodeAdministrationView: View {
 
 // MARK: - NodeDB reset
 
-/// Windows parity: the NodeDB reset asks whether favorites are wiped as well.
 private struct NodeDatabaseResetSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var removeFavorites = false

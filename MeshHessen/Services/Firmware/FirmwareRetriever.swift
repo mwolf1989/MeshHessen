@@ -57,10 +57,6 @@ final class FirmwareRetriever: Sendable {
         self.cacheDirectory = cacheDirectory
     }
 
-    convenience init(session: URLSession, cacheDirectory: URL = FirmwareCatalogService.defaultCacheDirectory) {
-        self.init(httpClient: URLSessionFirmwareHTTPClient(session: session), cacheDirectory: cacheDirectory)
-    }
-
     // MARK: - Naming (pure)
 
     static func artifactBaseURL(for release: FirmwareRelease) -> URL? {
@@ -315,7 +311,6 @@ final class FirmwareRetriever: Sendable {
                 return nil
             }
             guard Self.matchesManifest(partial, expected: expected) else {
-                try? fileManager.removeItem(at: partial)
                 throw FirmwareRetrieverError.verificationFailed(fileName)
             }
             if fileManager.fileExists(atPath: destination.path) {

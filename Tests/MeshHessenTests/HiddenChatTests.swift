@@ -231,16 +231,10 @@ struct HiddenChatTests {
         let sender = PacketTestHarness.sender
         settings.hideDirectMessageChat(sender, at: Date())
 
-        try harness.inject(dm("channel", id: 0x801, rxTime: 1_700_000_000).with { $0.to = 0xFFFF_FFFF })
+        var channelPacket = dm("channel", id: 0x801, rxTime: 1_700_000_000)
+        channelPacket.to = 0xFFFF_FFFF
+        try harness.inject(channelPacket)
         #expect(harness.channelMessages(id: 0x801).count == 1)
         #expect(settings.isDirectMessageChatHidden(sender))
-    }
-}
-
-private extension Meshtastic_MeshPacket {
-    func with(_ change: (inout Meshtastic_MeshPacket) -> Void) -> Meshtastic_MeshPacket {
-        var copy = self
-        change(&copy)
-        return copy
     }
 }

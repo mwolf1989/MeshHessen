@@ -41,7 +41,6 @@ struct TelemetryView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                // Time range picker
                 HStack {
                     Text("Time Range:")
                         .font(.headline)
@@ -62,7 +61,6 @@ struct TelemetryView: View {
                     }
                 }
 
-                // Signal Section
                 GroupBox("Signal (SNR / RSSI)") {
                     statsGrid {
                         statRow("Median SNR", day: fmt(signalStats.daySnrMedian, "dB"), night: fmt(signalStats.nightSnrMedian, "dB"))
@@ -74,7 +72,6 @@ struct TelemetryView: View {
                     }
                 }
 
-                // Power Section
                 GroupBox("Power (Battery / Voltage)") {
                     statsGrid {
                         statRow("Avg Battery", day: fmt(powerStats.dayBatteryAvg, "%"), night: fmt(powerStats.nightBatteryAvg, "%"))
@@ -85,7 +82,6 @@ struct TelemetryView: View {
                     }
                 }
 
-                // Airtime Section
                 GroupBox("Airtime (Channel Utilization)") {
                     statsGrid {
                         statRow("Avg Channel Util", day: fmt(airtimeStats.dayChannelUtilAvg, "%"), night: fmt(airtimeStats.nightChannelUtilAvg, "%"))
@@ -95,7 +91,6 @@ struct TelemetryView: View {
                     }
                 }
 
-                // Routing Section
                 GroupBox("Routing (Hops / ACK)") {
                     statsGrid {
                         statRow("Avg Hops", value: fmt(routingStats.avgHops, ""))

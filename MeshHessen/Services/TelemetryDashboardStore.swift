@@ -163,7 +163,7 @@ final class TelemetryDashboardStore {
         persist()
     }
 
-    /// A node moved to a new number (plan 037): every widget that shows it follows.
+    /// A node moved to a new number: every widget that shows it follows.
     /// Returns true when a widget changed.
     @discardableResult
     func remapNode(from old: UInt32, to new: UInt32) -> Bool {
@@ -366,16 +366,14 @@ final class TelemetryAlarmService {
                 states[key] = current
                 didChange = true
 
-                if TelemetryAlarmEvaluator.shouldNotify(previous: previous, current: current) {
-                    await notifications.deliver(notification(
-                        for: rule,
-                        widgetTitle: title,
-                        zone: current,
-                        value: value,
-                        unit: metric.displayUnit(radiationInSievert: inSievert),
-                        timestamp: batch.timestamp
-                    ))
-                }
+                await notifications.deliver(notification(
+                    for: rule,
+                    widgetTitle: title,
+                    zone: current,
+                    value: value,
+                    unit: metric.displayUnit(radiationInSievert: inSievert),
+                    timestamp: batch.timestamp
+                ))
             }
         }
 
@@ -385,7 +383,7 @@ final class TelemetryAlarmService {
         }
     }
 
-    /// Forgets the zone states of a node number that moved (plan 037); its rules start
+    /// Forgets the zone states of a node number that moved; its rules start
     /// again as ok under the new number. Returns the number of states dropped.
     @discardableResult
     func dropZoneStates(for nodeID: UInt32) -> Int {

@@ -150,9 +150,6 @@ struct MQTT311Codec: Sendable {
     }
 
     private static func packet(header: UInt8, body: [UInt8]) throws -> Data {
-        guard body.count <= maximumRemainingLength else {
-            throw CodecError.packetTooLarge(body.count)
-        }
         var bytes = [header]
         bytes.append(contentsOf: try encodeRemainingLength(body.count))
         bytes.append(contentsOf: body)
@@ -217,9 +214,6 @@ struct MQTT311StreamDecoder: Sendable {
             if !completedLength {
                 if buffer.count >= 5 { throw MQTT311Codec.CodecError.invalidRemainingLength }
                 break
-            }
-            guard remainingLength <= MQTT311Codec.maximumRemainingLength else {
-                throw MQTT311Codec.CodecError.invalidRemainingLength
             }
             guard remainingLength <= maximumPacketSize else {
                 throw MQTT311Codec.CodecError.packetTooLarge(remainingLength)

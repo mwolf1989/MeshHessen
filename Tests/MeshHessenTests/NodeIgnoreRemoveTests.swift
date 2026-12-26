@@ -4,7 +4,7 @@ import Testing
 
 @testable import MeshHessen
 
-/// Plan 038: the device's "ignored" and "key verified" flags, the NodeDB admin
+/// The device's "ignored" and "key verified" flags, the NodeDB admin
 /// messages, removing a node and dropping text from ignored nodes.
 @Suite("Node ignore and remove")
 @MainActor
@@ -80,7 +80,7 @@ struct NodeIgnoreRemoveTests {
         service.onVirtualFromRadioPayload(try fromRadio.serializedData())
     }
 
-    // MARK: - Step 1: flags and builders
+    // MARK: - Flags and builders
 
     @Test("Ignored and verified flags come from the NodeDB, not from User packets")
     func ignoredAndVerifiedFlagsComeFromNodeDB() throws {
@@ -159,7 +159,7 @@ struct NodeIgnoreRemoveTests {
         #expect(unignore.sessionPasskey == passkey)
     }
 
-    // MARK: - Step 2: remove from NodeDB
+    // MARK: - Remove from NodeDB
 
     @Test("Hiding one node keeps the other nodes and its local data; a later upsert shows it again")
     func hideSingleNodeFromMirror() async throws {
@@ -218,7 +218,7 @@ struct NodeIgnoreRemoveTests {
         #expect(state.mapFocusNodeId == nil)
     }
 
-    // MARK: - Step 3: ignore
+    // MARK: - Ignore
 
     private func textData(_ text: String, emoji: UInt32 = 0, replyID: UInt32 = 0) -> Meshtastic_Data {
         var data = Meshtastic_Data()
