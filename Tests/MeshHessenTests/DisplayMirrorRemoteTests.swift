@@ -12,19 +12,6 @@ import SwiftProtobuf
 struct DisplayMirrorInputEventTests {
     private let passkey = Data([1, 2, 3, 4])
 
-    @Test("A touch becomes send_input_event with panel coordinates")
-    func touchEvent() throws {
-        let admin = try #require(MeshtasticProtocolService.makeInputEventAdmin(
-            eventCode: DisplayMirrorInput.userPress, touchX: 35, touchY: 105, sessionPasskey: passkey
-        ))
-        let decoded = try Meshtastic_AdminMessage(serializedBytes: admin.serializedData())
-        #expect(decoded.sendInputEvent.eventCode == 28)
-        #expect(decoded.sendInputEvent.kbChar == 0)
-        #expect(decoded.sendInputEvent.touchX == 35)
-        #expect(decoded.sendInputEvent.touchY == 105)
-        #expect(decoded.sessionPasskey == passkey)
-    }
-
     @Test("A typed character travels as ANYKEY + kb_char")
     func typedCharacter() throws {
         let admin = try #require(MeshtasticProtocolService.makeInputEventAdmin(

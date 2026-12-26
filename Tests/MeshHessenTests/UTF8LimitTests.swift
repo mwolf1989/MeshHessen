@@ -7,7 +7,6 @@ import Testing
 struct UTF8LimitTests {
     @Test("Umlauts count as two bytes")
     func umlautByteCount() {
-        #expect("Hütte".utf8.count == 6)
         #expect(UTF8Limits.fits("Hütte", maxBytes: 6))
         #expect(!UTF8Limits.fits("Hütte", maxBytes: 5))
     }
@@ -16,8 +15,6 @@ struct UTF8LimitTests {
     func clampUmlauts() {
         let clamped = UTF8Limits.clamp("ÄÖÜÄÖÜ", maxBytes: 11)
         #expect(clamped == "ÄÖÜÄÖ")
-        #expect(clamped.count == 5)
-        #expect(clamped.utf8.count == 10)
     }
 
     @Test("Text within the limit is returned unchanged")
@@ -34,7 +31,6 @@ struct UTF8LimitTests {
         #expect(UTF8Limits.clamp("👨‍👩‍👧‍👦x", maxBytes: 11) == "")
         let clamped = UTF8Limits.clamp("Hi👋🏽 Mesh", maxBytes: 7)
         #expect(clamped == "Hi")
-        #expect(String(decoding: Array(clamped.utf8), as: UTF8.self) == clamped)
     }
 
     @Test("Long-name limit depends on the firmware version")

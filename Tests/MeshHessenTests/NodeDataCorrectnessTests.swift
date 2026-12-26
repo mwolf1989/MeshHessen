@@ -87,7 +87,6 @@ struct NodeDataCorrectnessTests {
     @Test("Signal samples are not recorded for an unknown hop count")
     func signalSamplesUnknownHops() {
         #expect(TelemetryDatabaseService.signalSamples(snr: 5.5, rssi: -90, hopCount: nil, viaMqtt: false).isEmpty)
-        #expect(!TelemetryDatabaseService.signalSamples(snr: 5.5, rssi: -90, hopCount: 0, viaMqtt: false).isEmpty)
     }
 
     @Test("A packet without hop_start is not a direct contact")
@@ -183,7 +182,6 @@ struct NodeDataCorrectnessTests {
         state.upsertNode(NodeInfo(id: 0x1234_ABCD, nodeId: "!1234abcd", shortName: "", longName: ""))
         let node = state.node(forId: 0x1234_ABCD)
         #expect(node?.name == NodeInfo.placeholderName(for: 0x1234_ABCD))
-        #expect(node.map { NodeInfo.isPlaceholderName($0.name, for: $0.id) } == true)
     }
 
     @Test("A User packet with empty names keeps the known name and role")
@@ -299,7 +297,6 @@ struct NodeDataCorrectnessTests {
         state.upsertNode(node)
         state.upsertNode(NodeInfo(id: 5, nodeId: "!00000005", shortName: "F", longName: "Five"), refreshNodeDatabaseFlags: true)
         #expect(state.node(forId: 5)?.batteryLevel == 87)
-        #expect(state.node(forId: 5)?.battery == "87%")
     }
 
     @Test("Core Data keeps the battery level after a level-0 upsert")

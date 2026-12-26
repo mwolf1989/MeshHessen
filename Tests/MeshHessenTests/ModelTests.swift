@@ -7,67 +7,12 @@ import Foundation
 @Suite("NavigationState")
 struct NavigationStateTests {
 
-    @Test("Default selectedTab is messages")
-    func defaultTab() {
-        let state = NavigationState()
-        #expect(state.selectedTab == .messages)
-    }
-
-    @Test("Tab enum has correct rawValues")
-    func tabRawValues() {
-        #expect(NavigationState.Tab.messages.rawValue == "messages")
-        #expect(NavigationState.Tab.nodes.rawValue == "nodes")
-        #expect(NavigationState.Tab.channels.rawValue == "channels")
-        #expect(NavigationState.Tab.map.rawValue == "map")
-        #expect(NavigationState.Tab.settings.rawValue == "settings")
-        #expect(NavigationState.Tab.debug.rawValue == "debug")
-        #expect(NavigationState.Tab.info.rawValue == "info")
-    }
-
-    @Test("NavigationState conforms to Hashable")
-    func hashable() {
-        var state1 = NavigationState()
-        state1.selectedTab = .messages
-        var state2 = NavigationState()
-        state2.selectedTab = .messages
-        #expect(state1 == state2)
-
-        state2.selectedTab = .nodes
-        #expect(state1 != state2)
-    }
-
-    @Test("MessagesNavigationState channel with id")
-    func messagesChannelNav() {
-        let nav = MessagesNavigationState.channels(channelId: 3, messageId: 42)
-        if case .channels(channelId: let ch, messageId: let msg) = nav {
-            #expect(ch == 3 as Int?)
-            #expect(msg == 42 as UInt32?)
-        } else {
-            Issue.record("Expected .channels case")
-        }
-    }
-
-    @Test("MessagesNavigationState directMessages with userId")
-    func messagesDMNav() {
-        let nav = MessagesNavigationState.directMessages(userNum: 12345)
-        if case .directMessages(userNum: let num, messageId: _) = nav {
-            #expect(num == 12345)
-        } else {
-            Issue.record("Expected .directMessages case")
-        }
-    }
-
     @Test("SettingsNavigationState has expected rawValues")
     func settingsRawValues() {
         #expect(SettingsNavigationState.lora.rawValue == "lora")
         #expect(SettingsNavigationState.bluetooth.rawValue == "bluetooth")
         #expect(SettingsNavigationState.mqtt.rawValue == "mqtt")
         #expect(SettingsNavigationState.security.rawValue == "security")
-    }
-
-    @Test("SettingsNavigationState allCases covers all pages")
-    func settingsAllCases() {
-        #expect(SettingsNavigationState.allCases.count == 17)
     }
 }
 
@@ -306,17 +251,6 @@ struct ModelTests {
 
 @Suite("Routing Error")
 struct RoutingErrorTests {
-
-    @Test("MessageDeliveryState equality")
-    func deliveryStateEquality() {
-        #expect(MessageDeliveryState.none == MessageDeliveryState.none)
-        #expect(MessageDeliveryState.pending == MessageDeliveryState.pending)
-        #expect(MessageDeliveryState.acknowledged == MessageDeliveryState.acknowledged)
-        #expect(MessageDeliveryState.failed("x") == MessageDeliveryState.failed("x"))
-        #expect(MessageDeliveryState.failed("x") != MessageDeliveryState.failed("y"))
-        #expect(MessageDeliveryState.pending != MessageDeliveryState.acknowledged)
-    }
-
     @Test("Acknowledged delivery is not downgraded by a late timeout")
     func acknowledgedDeliveryIsTerminal() {
         #expect(

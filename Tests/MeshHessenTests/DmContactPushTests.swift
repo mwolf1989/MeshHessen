@@ -80,7 +80,6 @@ struct DmContactPushTests {
         }
         #expect(contact.nodeNum == Self.dest)
         #expect(contact.user.publicKey == Self.key)
-        #expect(contact.user.publicKey.count == 32)
         #expect(contact.user.longName == "Bob im Taunus")
         #expect(contact.user.shortName == "BOB")
         #expect(contact.user.id == "!0000abcd")

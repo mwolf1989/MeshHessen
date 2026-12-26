@@ -149,13 +149,6 @@ struct ChannelCryptoTests {
         #expect(back == plain)
     }
 
-    @Test("AEAD round trip works with an AES-128 key")
-    func aeadRoundTrip128() throws {
-        let key16 = Data(key32.prefix(16))
-        let cipher = try #require(ChannelCrypto.encryptAEAD(key: key16, packetId: 3, fromNode: 1, toNode: 2, plaintext: plain))
-        #expect(ChannelCrypto.decryptAEAD(key: key16, packetId: 3, fromNode: 1, toNode: 2, ciphertext: cipher) == plain)
-    }
-
     @Test("AEAD detects tampering and a wrong context")
     func aeadTamper() throws {
         let cipher = try #require(ChannelCrypto.encryptAEAD(

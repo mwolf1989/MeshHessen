@@ -26,12 +26,8 @@ struct Firmware28FeatureTests {
 
     // MARK: - Signed ACKs
 
-    @Test("AckProof raw values round-trip 0–3 and match the protobuf enum")
+    @Test("The protobuf proof values map to AckProof")
     func ackProofRoundTrip() {
-        for raw in 0...3 {
-            #expect(AckProof(rawValue: raw)?.rawValue == raw)
-        }
-        #expect(AckProof(rawValue: 4) == nil)
         #expect(MeshtasticProtocolService.ackProof(from: .ackProofAbsent) == .absent)
         #expect(MeshtasticProtocolService.ackProof(from: .ackProofValid) == .valid)
         #expect(MeshtasticProtocolService.ackProof(from: .ackProofInvalid) == .invalid)
@@ -64,24 +60,14 @@ struct Firmware28FeatureTests {
 
     // MARK: - Labels
 
-    @Test("Modem preset labels are readable and mark deprecated presets")
+    @Test("Modem preset labels are readable")
     func modemPresetLabels() {
-        #expect(Meshtastic_Config.LoRaConfig.ModemPreset.longSlow.displayLabel.contains("deprecated"))
         #expect(Meshtastic_Config.LoRaConfig.ModemPreset.longFast.displayLabel == "Long Fast")
-        for preset in Meshtastic_Config.LoRaConfig.ModemPreset.allCases {
-            #expect(!preset.displayLabel.isEmpty)
-        }
     }
 
-    @Test("Serial mode and signature policy labels are non-empty")
+    @Test("Serial mode labels are readable")
     func serialModeAndPolicyLabels() {
         #expect(Meshtastic_ModuleConfig.SerialConfig.Serial_Mode.veDirect.displayLabel == "VE.Direct (Victron)")
-        for mode in Meshtastic_ModuleConfig.SerialConfig.Serial_Mode.allCases {
-            #expect(!mode.displayLabel.isEmpty)
-        }
-        for policy in Meshtastic_Config.SecurityConfig.PacketSignaturePolicy.allCases {
-            #expect(!policy.displayLabel.isEmpty)
-        }
     }
 
     @Test("The deprecated presets match the deprecated = true values in config.proto")
@@ -135,9 +121,6 @@ struct Firmware28FeatureTests {
     @Test("Signature policy labels describe signing as well as accepting")
     func signaturePolicyLabelsDescribeSigning() {
         typealias Policy = Meshtastic_Config.SecurityConfig.PacketSignaturePolicy
-        for policy in [Policy.compatible, .balanced, .strict] {
-            #expect(!policy.displayLabel.isEmpty)
-        }
         #expect(Policy.compatible.displayLabel.contains("do not sign"))
         #expect(Policy.balanced.displayLabel.contains("sign own broadcasts"))
         #expect(Policy.strict.displayLabel.contains("drop unsigned"))

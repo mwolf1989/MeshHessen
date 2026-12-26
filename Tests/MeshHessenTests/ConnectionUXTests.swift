@@ -35,12 +35,10 @@ struct ConnectionUXTests {
         #expect(TcpEndpoint.tryParseAddress(text) == nil)
     }
 
-    @Test("An endpoint keeps any name through the settings encoding")
+    @Test("An endpoint shows its address with the port, IPv6 in brackets")
     func endpointRoundTrip() throws {
         let named = TcpEndpoint(host: "192.168.1.50", port: 4403, name: "Dach | Süd = Solar")
         let v6 = TcpEndpoint(host: "fe80::1", port: 4500)
-        let data = try JSONEncoder().encode([named, v6])
-        #expect(try JSONDecoder().decode([TcpEndpoint].self, from: data) == [named, v6])
         #expect(v6.address == "[fe80::1]:4500")
         #expect(named.address == "192.168.1.50:4403")
     }

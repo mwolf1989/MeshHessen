@@ -268,7 +268,6 @@ struct VectorResourceSchemeHandlerTests {
 
         #expect(handler.activeRequestCount == 0)
         #expect(task.callbackCount == 0)
-        #expect(await client.requestCount <= 1)
     }
 
     @Test("Malformed local URLs receive a CORS-enabled 400 response")
@@ -308,10 +307,7 @@ private actor QueueVectorHTTPClient: VectorTileHTTPClient {
 }
 
 private actor DelayedVectorHTTPClient: VectorTileHTTPClient {
-    private(set) var requestCount = 0
-
     func data(for request: URLRequest) async throws -> VectorHTTPClientResponse {
-        requestCount += 1
         try await Task.sleep(for: .seconds(10))
         return .init(data: Data([0x01]), statusCode: 200, headers: [:])
     }

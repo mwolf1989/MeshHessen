@@ -8,13 +8,6 @@ import Testing
 struct NewSensorTelemetryTests {
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private static let newMetrics: [TelemetrySeriesMetric] = [
-        .lightningStrikeCount1Hour, .lightningDistance,
-        .soilPH, .waterPH, .electricalConductivity, .salinity, .nitrogen,
-        .phosphorus, .potassium, .dissolvedOxygen, .orp, .chemicalOxygenDemand,
-        .biochemicalOxygenDemand, .turbidity, .nitrate, .ammonium, .solarIrradiance,
-    ]
-
     private func makeDirectory() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("MeshHessen-NewSensorTests-\(UUID().uuidString)", isDirectory: true)
@@ -30,13 +23,8 @@ struct NewSensorTelemetryTests {
 
     // MARK: - Metrics
 
-    @Test("Metric raw values are unique and new metrics have titles")
+    @Test("New metrics keep their stored key and ranges")
     func metricMetadata() {
-        let rawValues = TelemetrySeriesMetric.allCases.map(\.rawValue)
-        #expect(Set(rawValues).count == rawValues.count)
-        for metric in Self.newMetrics {
-            #expect(!metric.displayName.isEmpty, "Missing title for \(metric.rawValue)")
-        }
         #expect(TelemetrySeriesMetric.lightningStrikeCount1Hour.rawValue == "lightning_strike_count_1h")
         #expect(TelemetrySeriesMetric.lightningDistance.suggestedRange == 0...40)
         #expect(TelemetrySeriesMetric.soilPH.suggestedRange == 0...14)

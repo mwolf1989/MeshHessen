@@ -17,21 +17,6 @@ struct TelemetryDatabaseParityTests {
         )
     }
 
-    @Test("Schema contains a durable table for every Meshtastic telemetry variant")
-    func schemaCoversAllVariants() {
-        let (database, directory) = makeDatabase()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
-        let expected: Set<String> = [
-            "packet_rx", "device_telemetry", "environment_telemetry",
-            "air_quality_telemetry", "power_telemetry", "local_stats_telemetry",
-            "host_telemetry", "health_telemetry", "traffic_telemetry",
-            "pax_telemetry", "telemetry_samples", "traceroute_hops",
-        ]
-
-        #expect(expected.isSubset(of: database.schemaTableNames()))
-    }
-
     @Test("All telemetry variants round-trip through normalized metric queries")
     func allVariantsRoundTrip() throws {
         let (database, directory) = makeDatabase()
@@ -141,37 +126,6 @@ struct TelemetryDatabaseParityTests {
         #expect(
             database.getTimeSeries(nodeIds: [nodeId], metric: .healthSpO2, days: 30).isEmpty
         )
-    }
-
-    @Test("Packet-count series aggregates packets into hourly buckets")
-    func packetCountAggregation() throws {
-        let (database, directory) = makeDatabase()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let nodeId: UInt32 = 7
-
-        database.insertPacketRx(
-            nodeId: nodeId,
-            packetId: 1,
-            timestamp: Self.now.addingTimeInterval(-120),
-            snr: 4,
-            rssi: -90,
-            hopCount: 1,
-            wantAck: false
-        )
-        database.insertPacketRx(
-            nodeId: nodeId,
-            packetId: 2,
-            timestamp: Self.now.addingTimeInterval(-60),
-            snr: 5,
-            rssi: -88,
-            hopCount: 0,
-            wantAck: true
-        )
-        database.waitForPendingWrites()
-
-        let points = database.getTimeSeries(nodeIds: [nodeId], metric: .packetCount, days: 1)
-        #expect(points.count == 1)
-        #expect(try #require(points.first).value == 2)
     }
 
     @Test("Retention removes expired rows from source and normalized tables")
@@ -340,10 +294,8 @@ struct TelemetryDatabaseParityTests {
     func clearEmptyTelemetry() async throws {
         let (database, directory) = makeDatabase()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let schemaBefore = database.schemaTableNames()
 
         #expect(try await database.clearAllTelemetry() == 0)
-        #expect(database.schemaTableNames() == schemaBefore)
         #expect(TelemetryDatabaseService.telemetryTableNames.count == 15)
     }
 

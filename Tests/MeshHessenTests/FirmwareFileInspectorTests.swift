@@ -71,7 +71,6 @@ struct FirmwareFileInspectorTests {
         arguments: [
             ("firmware-heltec-v3-2.7.26.54e0d8d.bin", "heltec-v3", ".bin", true),
             ("firmware-heltec-v3-2.7.26.54e0d8d-update.bin", "heltec-v3", ".bin", true),
-            ("firmware-heltec-v3-2.7.17.abc-update.bin", "heltec-v3", ".bin", true),
             ("firmware-tlora-v2-1-1_6-2.7.14.bin", "tlora-v2", ".bin", false),
             ("firmware-tlora-v2-2.7.14.bin", "tlora-v2", ".bin", true),
             ("firmware-heltec-v3-2.7.26.factory.bin", "heltec-v3", ".bin", false),

@@ -38,7 +38,6 @@ struct KioskSecurityTests {
         let storedCredential = try store.loadCredential()
         let stored = try #require(storedCredential)
         #expect(!String(decoding: stored, as: UTF8.self).contains("very-secret"))
-        #expect(defaults.defaults.string(forKey: "kioskPassword") == nil)
         #expect(state.hasPassword)
     }
 

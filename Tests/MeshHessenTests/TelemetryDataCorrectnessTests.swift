@@ -69,7 +69,7 @@ struct TelemetryDataCorrectnessTests {
         let snrPoints = database.getTimeSeries(nodeIds: [nodeId], metric: .snr, days: 1)
         #expect(snrPoints.map(\.value) == [6])
         let packetCount = database.getTimeSeries(nodeIds: [nodeId], metric: .packetCount, days: 1)
-        #expect(packetCount.first?.value == 2)
+        #expect(packetCount.map(\.value) == [2])
     }
 
     // MARK: - Request detection

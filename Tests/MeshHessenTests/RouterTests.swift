@@ -20,12 +20,14 @@ struct RouterTests {
 
     // MARK: - Basic Tab Navigation
 
-    @Test("Route to messages tab")
-    func routeMessages() {
+    @Test("Each tab has a plain link", arguments: [
+        ("messages", NavigationState.Tab.messages), ("nodes", .nodes), ("map", .map),
+        ("channels", .channels), ("debug", .debug), ("info", .info),
+    ])
+    func routePlainTab(path: String, tab: NavigationState.Tab) {
         let router = makeRouter()
-        let handled = router.route(url: url("meshhessen:///messages"))
-        #expect(handled)
-        #expect(router.navigationState.selectedTab == .messages)
+        #expect(router.route(url: url("meshhessen:///\(path)")))
+        #expect(router.navigationState.selectedTab == tab)
     }
 
     @Test("Standard host-style deep links are accepted")
@@ -36,46 +38,6 @@ struct RouterTests {
         #expect(handled)
         #expect(router.navigationState.selectedTab == .settings)
         #expect(router.navigationState.settings == .lora)
-    }
-
-    @Test("Route to nodes tab")
-    func routeNodes() {
-        let router = makeRouter()
-        let handled = router.route(url: url("meshhessen:///nodes"))
-        #expect(handled)
-        #expect(router.navigationState.selectedTab == .nodes)
-    }
-
-    @Test("Route to map tab")
-    func routeMap() {
-        let router = makeRouter()
-        let handled = router.route(url: url("meshhessen:///map"))
-        #expect(handled)
-        #expect(router.navigationState.selectedTab == .map)
-    }
-
-    @Test("Route to channels tab")
-    func routeChannels() {
-        let router = makeRouter()
-        let handled = router.route(url: url("meshhessen:///channels"))
-        #expect(handled)
-        #expect(router.navigationState.selectedTab == .channels)
-    }
-
-    @Test("Route to debug tab")
-    func routeDebug() {
-        let router = makeRouter()
-        let handled = router.route(url: url("meshhessen:///debug"))
-        #expect(handled)
-        #expect(router.navigationState.selectedTab == .debug)
-    }
-
-    @Test("Route to info tab")
-    func routeInfo() {
-        let router = makeRouter()
-        let handled = router.route(url: url("meshhessen:///info"))
-        #expect(handled)
-        #expect(router.navigationState.selectedTab == .info)
     }
 
     // MARK: - URL Parameters
@@ -142,15 +104,6 @@ struct RouterTests {
     }
 
     // MARK: - Settings Sub-Paths
-
-    @Test("Route to settings/lora")
-    func routeSettingsLora() {
-        let router = makeRouter()
-        let handled = router.route(url: url("meshhessen:///settings/lora"))
-        #expect(handled)
-        #expect(router.navigationState.selectedTab == .settings)
-        #expect(router.navigationState.settings == .lora)
-    }
 
     @Test("Route to settings/bluetooth")
     func routeSettingsBluetooth() {

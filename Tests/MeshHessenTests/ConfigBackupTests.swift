@@ -218,11 +218,14 @@ struct ConfigBackupTests {
         let backup = try Self.roundTrip(
             ConfigBackupFile(snapshot: Self.snapshot(), nodeId: Self.nodeB, firmwareVersion: "", now: Self.now)
         )
-        let current = Self.snapshot()
+        var current = Self.snapshot()
+        current.lora.hopLimit = 3
+        current.mqtt.address = "other.example.invalid"
         let updated = backup.apply(to: current, connectedNodeId: Self.nodeA)
 
         #expect(updated.security == current.security)
         #expect(updated.lora == Self.snapshot().lora)
+        #expect(updated.mqtt == Self.snapshot().mqtt)
         #expect(backup.summary(connectedNodeId: Self.nodeA, connectedFirmware: "").securitySkipped)
     }
 
@@ -293,7 +296,6 @@ struct ConfigBackupTests {
         let updated = backup.apply(to: Self.snapshot(), connectedNodeId: Self.nodeA)
         let name = updated.channels[1].settings.name
         #expect(name == "Mittelhesse")
-        #expect(name.utf8.count <= UTF8Limits.channelNameBytes)
     }
 
     @Test("Owner names are clamped to the connected firmware's limits")

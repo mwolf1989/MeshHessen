@@ -172,7 +172,6 @@ struct PacketMarkerTests {
         let reply = MeshtasticProtocolService.makeTextMessageData(text: "re", replyToPacketId: 42)
         for data in [plain, reply] {
             #expect(data.bitfield & MeshtasticProtocolService.dataBitfieldAutomation == 0)
-            #expect(!MeshtasticProtocolService.isAutomated(data))
         }
     }
 

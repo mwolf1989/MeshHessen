@@ -97,7 +97,6 @@ struct LinkClassTests {
     func heardOnCurrentLoraIsRf() {
         let node = node(hops: nil, lastHeard: Self.ago(1), heardOnCurrentLora: true)
         #expect(linkClass(node) == .rf)
-        #expect(linkClass(node) != .direct)
     }
 
     @Test("Our own node is not a link")
@@ -147,7 +146,6 @@ struct LinkClassTests {
             .lastViaMqtt,
             .memory(hours: 48),
         ])
-        #expect(lines.map { $0.text(now: Self.now) }.allSatisfy { !$0.isEmpty })
 
         #expect(node(hops: nil).linkTooltipLines(now: Self.now).contains(.hopsUnknown))
         #expect(node(viaMqtt: true, lastRf: Self.ago(70)).linkTooltipLines(now: Self.now)

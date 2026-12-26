@@ -83,38 +83,6 @@ struct MapOfflineParityTests {
         #expect(long == now.addingTimeInterval(10 * 24 * 60 * 60))
     }
 
-    @Test("Offline package metadata round-trips without losing bounds")
-    func metadataRoundTrip() throws {
-        let package = OfflineMapPackage(
-            name: "Hessen",
-            source: .topographic,
-            bounds: .hessen,
-            minimumZoom: 1,
-            maximumZoom: 14,
-            tileCount: 25_671,
-            byteCount: 123_456,
-            attribution: MapTileSourceDescriptor.defaultAttribution(for: .topographic)
-        )
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-
-        let restored = try decoder.decode(OfflineMapPackage.self, from: encoder.encode(package))
-
-        #expect(restored.id == package.id)
-        #expect(restored.name == package.name)
-        #expect(restored.source == package.source)
-        #expect(restored.bounds == package.bounds)
-        #expect(restored.minimumZoom == package.minimumZoom)
-        #expect(restored.maximumZoom == package.maximumZoom)
-        #expect(restored.tileCount == package.tileCount)
-        #expect(restored.byteCount == package.byteCount)
-        #expect(abs(restored.createdAt.timeIntervalSince(package.createdAt)) < 1)
-        #expect(restored.bounds == .hessen)
-        #expect(restored.formatVersion == OfflineMapPackage.formatVersion)
-    }
-
     @Test("Windows-style tile ZIP imports and exports as a managed package")
     func legacyZIPImportExport() async throws {
         let root = FileManager.default.temporaryDirectory

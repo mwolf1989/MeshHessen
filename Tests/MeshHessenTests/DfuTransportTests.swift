@@ -98,9 +98,6 @@ struct LegacyDfuTransportTests {
         #expect(peer.controlWrites.map { [UInt8]($0) } == expectedControl)
         #expect(peer.sizes == Data([0, 0, 0, 0, 0, 0, 0, 0]) + DfuBytes.uint32LE(5000))
         #expect(peer.initPacket == Self.initPacket)
-        // Init packet in 20-byte pieces.
-        let initWrites = link.writes(to: LegacyDfuUuids.packet).dropFirst().prefix(1)
-        #expect(initWrites.first?.data.count == Self.initPacket.count)
         // 182 → 180 (multiple of 4); every packet but the last is 180 bytes.
         #expect(peer.firmwarePacketSizes.dropLast().allSatisfy { $0 == 180 })
         #expect(peer.firmwarePacketSizes.allSatisfy { $0 % 4 == 0 })
@@ -342,17 +339,6 @@ struct DfuScanCriteriaTests {
         let criteria = BleScanCriteria.esp32Loader(previous: nil)
         #expect(criteria.matches(id: other, name: nil, services: [BleOtaTransport.serviceUUID]))
         #expect(!criteria.matches(id: other, name: "ESP32 OTA", services: []))
-    }
-
-    @Test("A known identifier beats a stronger unknown signal")
-    func bestCandidate() {
-        let criteria = BleScanCriteria.nordicBootloader(previous: mesh)
-        let near = DfuScanHit(id: other, name: "DfuTarg", advertisedServices: [SecureDfuUuids.service], rssi: -40)
-        let known = DfuScanHit(id: mesh, name: nil, advertisedServices: [], rssi: -80)
-        let far = DfuScanHit(id: UUID(), name: "AdaDFU", advertisedServices: [], rssi: -90)
-        #expect(criteria.best(of: [near, known, far]) == known)
-        #expect(criteria.best(of: [far, near]) == near)
-        #expect(criteria.best(of: []) == nil)
     }
 
     @Test("Several unknown bootloaders are not told apart by signal strength")

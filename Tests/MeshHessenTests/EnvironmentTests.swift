@@ -136,16 +136,6 @@ struct EnvironmentHeatmapBuilderTests {
 
 @Suite("Environment Zones")
 struct EnvironmentZonesTests {
-    @Test("Single band: every cell gets the zone average")
-    func singleBand() {
-        let grid = EnvironmentField.Grid(
-            lon0: 8, lat0: 50, dLon: 0.1, dLat: 0.1, nx: 4, ny: 2,
-            values: Array(repeating: 12, count: 8), alpha: Array(repeating: 1, count: 8)
-        )
-        let averages = EnvironmentZones.zoneAverages(grid, min: -10, step: 5, bandCount: 10)
-        for average in averages { #expect(abs(average - 12) < 1e-3) }
-    }
-
     @Test("Two bands: each cell gets its own zone average")
     func twoBands() {
         var values = [Double](repeating: 0, count: 8)
@@ -157,8 +147,9 @@ struct EnvironmentZonesTests {
             values: values, alpha: Array(repeating: 1, count: 8)
         )
         let averages = EnvironmentZones.zoneAverages(grid, min: -10, step: 5, bandCount: 10)
-        #expect(abs(averages[0] - 12) < 1e-3)
-        #expect(abs(averages[3] - 22) < 1e-3)
+        for (average, value) in zip(averages, values) {
+            #expect(abs(average - value) < 1e-3)
+        }
     }
 
     @Test("Absurd sensor values land in the outer bands", arguments: [1e30, -1e30])
@@ -224,7 +215,6 @@ struct EnvironmentFieldTests {
         )
         let segments = EnvironmentContours.build(grid, levels: [10])
         #expect(segments.count == 1)
-        #expect(segments.first?.asArray.count == 4)
         let anchors = EnvironmentContours.lineLabelAnchors(grid, levels: [10])
         #expect(anchors.count == 1)
         #expect(anchors.first?.warmerCell == 3)

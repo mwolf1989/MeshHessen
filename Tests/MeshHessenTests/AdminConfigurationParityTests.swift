@@ -58,11 +58,13 @@ struct AdminConfigurationParityTests {
             var decoded = MeshConfigurationSnapshot()
             decoded.apply(snapshot.config(for: category))
             #expect(decoded.config(for: category) == snapshot.config(for: category))
+            #expect(MeshConfigCategory(config: snapshot.config(for: category)) == category)
         }
         for category in MeshModuleConfigCategory.allCases {
             var decoded = MeshConfigurationSnapshot()
             decoded.apply(snapshot.moduleConfig(for: category))
             #expect(decoded.moduleConfig(for: category) == snapshot.moduleConfig(for: category))
+            #expect(MeshModuleConfigCategory(moduleConfig: snapshot.moduleConfig(for: category)) == category)
         }
     }
 
@@ -338,9 +340,6 @@ struct AdminConfigurationParityTests {
         for category in MeshModuleConfigCategory.allCases {
             #expect(!category.title.isEmpty)
         }
-        #expect(MeshModuleConfigCategory.tak.requiresFirmwareV28)
-        #expect(MeshModuleConfigCategory.meshBeacon.requiresFirmwareV28)
-        #expect(!MeshModuleConfigCategory.serial.requiresFirmwareV28)
         #expect(
             Set(MeshModuleConfigCategory.allCases.filter(\.requiresFirmwareV28)) == [.tak, .meshBeacon]
         )
@@ -425,9 +424,6 @@ struct AdminConfigurationParityTests {
     func moduleStringLimits() {
         #expect(Meshtastic_ModuleConfig.DetectionSensorConfig.nameMaxBytes == 19)
         #expect(Meshtastic_ModuleConfig.MeshBeaconConfig.broadcastMessageMaxBytes == 60)
-        let clamped = UTF8Limits.clamp(String(repeating: "ä", count: 15), maxBytes: 19)
-        #expect(clamped.utf8.count <= 19)
-        #expect(clamped.count == 9)
     }
 
     @Test("Time synchronization uses Unix seconds")

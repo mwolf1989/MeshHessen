@@ -98,10 +98,6 @@ struct SessionCloseTests {
 
         await service.closeSession()
         #expect(connection.written.isEmpty)
-
-        let (unattached, directory2) = makeProtocolService()
-        defer { try? FileManager.default.removeItem(at: directory2) }
-        await unattached.closeSession()
     }
 
     @Test("Nothing is sent once the protocol is disconnecting")
@@ -130,13 +126,6 @@ struct SessionCloseTests {
         // Bound is 1.5 s; the margin absorbs main-actor contention when the whole suite runs in parallel.
         #expect(clock.now - started < .seconds(5))
     }
-
-    @Test("makeDisconnect sets only the disconnect variant")
-    func makeDisconnect() {
-        let toRadio = MeshtasticProtocolService.makeDisconnect()
-        #expect(toRadio.disconnect == true)
-        #expect(toRadio.payloadVariant == .disconnect(true))
-    }
 }
 
 // MARK: - Config-only reconnect and backoff
@@ -157,15 +146,6 @@ struct ReconnectBackoffTests {
     )
     func retryDelay(failedAttempt: Int, expectedSeconds: Int) {
         #expect(ReconnectBackoff.retryDelay(failedAttempt: failedAttempt) == expectedSeconds)
-    }
-
-    @Test("The whole loop spans minutes, not seconds")
-    func wholeLoop() {
-        var total = 0
-        for attempt in 1..<ReconnectBackoff.maxAttempts {
-            total += ReconnectBackoff.retryDelay(failedAttempt: attempt)
-        }
-        #expect((6 * 60)...(8 * 60) ~= total)  // 5×3 + 6+12+24+48 + 5×60 = 405 s
     }
 
     @Test("Attempt 1 waits the initial delay, later attempts the retry delay of the previous one")
@@ -207,16 +187,16 @@ struct ConfigOnlyReconnectTests {
         #expect(MeshtasticProtocolService.configOnlyVerdict(expected: 0x1234_5678, answered: 0x8765_4321) == .fullDownload)
     }
 
-    @Test("Random nonces never hit the special config-only / nodes-only values")
+    @Test("Random nonces skip the special config-only and nodes-only values")
     func randomNonceAvoidsSpecialValues() {
-        var generator = SystemRandomNumberGenerator()
-        for _ in 0..<10_000 {
-            let nonce = MeshtasticProtocolService.randomWantConfigNonce(using: &generator)
-            #expect(nonce != 69420 && nonce != 69421 && nonce != 0)
+        struct ScriptedGenerator: RandomNumberGenerator {
+            var draws: [UInt64]
+            mutating func next() -> UInt64 { draws.removeFirst() }
         }
+        var generator = ScriptedGenerator(draws: [69420, 69421, 7])
+        #expect(MeshtasticProtocolService.randomWantConfigNonce(using: &generator) == 7)
     }
 }
-
 
 // MARK: - Log header
 
@@ -244,12 +224,5 @@ struct LogHeaderTests {
             architecture: "x86_64"
         )
         #expect(line == "v? | macOS 14.7.1 | x86_64")
-    }
-
-    @Test("The live description contains a version and macOS")
-    func describeBuildLive() {
-        let line = AppLogger.describeBuild()
-        #expect(line.hasPrefix("v"))
-        #expect(line.contains("macOS"))
     }
 }

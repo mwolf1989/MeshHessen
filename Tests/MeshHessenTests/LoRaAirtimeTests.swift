@@ -36,11 +36,6 @@ struct LoRaAirtimeTests {
         #expect(sf11 > sf7 * 5)
     }
 
-    @Test func longFast64BytesLandsInPlausibleRange() {
-        let ms = LoRaAirtime.airtimeMs(payloadBytes: 64, sf: 11, bwKHz: 250, cr: 5)
-        #expect((300...800).contains(ms))
-    }
-
     @Test func exactSemtechValueForLongFast() {
         // tSym = 8.192 ms; preamble 20.25 sym; payload = 8 + ceil((512 - 44 + 44) / 44) * 5 = 68 sym
         let ms = LoRaAirtime.airtimeMs(payloadBytes: 64, sf: 11, bwKHz: 250, cr: 5)
@@ -50,7 +45,7 @@ struct LoRaAirtimeTests {
     @Test func lowDataRateOptimisationKicksInAbove16msSymbols() {
         // SF12 / 125 kHz → 32.8 ms symbols → DE = 1.
         let withOptimisation = LoRaAirtime.airtimeMs(payloadBytes: 64, sf: 12, bwKHz: 125, cr: 5)
-        #expect((1_500...5_000).contains(withOptimisation))
+        #expect(abs(withOptimisation - (20.25 + 73) * 32.768) < 0.001)
     }
 
     @Test func replyAirtimeCountsOnlyCertainReplies() {
@@ -154,10 +149,8 @@ struct RequestEchoRadarTests {
 
     @Test func angleMatchesWindowsHash() {
         // C#: (nodeId * 2654435761u % 3600u) / 3600.0 * 2π with 32-bit wrap-around.
-        let nodeId: UInt32 = 0x1234_5678
-        let expected = Double((nodeId &* 2_654_435_761) % 3_600) / 3_600 * 2 * .pi
-        #expect(RequestEchoRadarGeometry.angle(nodeId: nodeId) == expected)
-        #expect(RequestEchoRadarGeometry.angle(nodeId: 1) == Double(2_654_435_761 % 3_600) / 3_600 * 2 * .pi)
+        #expect(RequestEchoRadarGeometry.angle(nodeId: 0x1234_5678) == 56.0 / 3_600 * 2 * .pi)
+        #expect(RequestEchoRadarGeometry.angle(nodeId: 1) == 961.0 / 3_600 * 2 * .pi)
     }
 
     @Test func busierStationsSitCloserAndBigger() {

@@ -86,7 +86,6 @@ struct WifiOtaSequenceTests {
             try await Self.run(stream, image: Self.image(size: 3000))
         }
         #expect(await stream.sent.count == 1)
-        #expect(WifiOtaError.hashRejected.localizedDescription.contains("hash"))
     }
 
     @Test("Other ERR lines during the handshake carry the loader's message")

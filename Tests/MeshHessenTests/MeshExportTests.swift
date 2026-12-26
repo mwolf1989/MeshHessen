@@ -9,17 +9,6 @@ struct MeshExportTests {
 
     // MARK: - Nodes CSV
 
-    @Test("nodesToCsv generates correct header")
-    func nodesHeader() {
-        let csv = MeshExport.nodesToCsv([])
-        let firstLine = csv.components(separatedBy: "\n").first ?? ""
-        #expect(firstLine.contains("NodeID"))
-        #expect(firstLine.contains("ShortName"))
-        #expect(firstLine.contains("Latitude"))
-        #expect(firstLine.contains("Longitude"))
-        #expect(firstLine.contains("Battery%"))
-    }
-
     @Test("nodesToCsv includes node data")
     func nodesData() {
         let node = NodeInfo(id: 0xABCD1234, nodeId: "!abcd1234", shortName: "TST", longName: "Test Node")
@@ -33,6 +22,8 @@ struct MeshExportTests {
         let lines = csv.components(separatedBy: "\n").filter { !$0.isEmpty }
 
         #expect(lines.count == 2) // header + 1 data row
+        #expect(lines[0] == "NodeID,ShortName,LongName,DisplayName,Latitude,Longitude,Altitude,Battery%,"
+            + "Voltage,SNR,RSSI,Distance_m,LastHeard,ViaMQTT,ChUtil%,AirTx%")
         #expect(lines[1].contains("!abcd1234"))
         #expect(lines[1].contains("TST"))
         #expect(lines[1].contains("Test Node"))
@@ -53,16 +44,6 @@ struct MeshExportTests {
 
     // MARK: - Messages CSV
 
-    @Test("messagesToCsv generates correct header")
-    func messagesHeader() {
-        let csv = MeshExport.messagesToCsv([])
-        let firstLine = csv.components(separatedBy: "\n").first ?? ""
-        #expect(firstLine.contains("PacketID"))
-        #expect(firstLine.contains("Time"))
-        #expect(firstLine.contains("Message"))
-        #expect(firstLine.contains("DeliveryState"))
-    }
-
     @Test("messagesToCsv includes message data")
     func messagesData() {
         let msg = MessageItem(
@@ -81,6 +62,8 @@ struct MeshExportTests {
         let csv = MeshExport.messagesToCsv([msg])
         let lines = csv.components(separatedBy: "\n").filter { !$0.isEmpty }
         #expect(lines.count == 2)
+        #expect(lines[0] == "PacketID,Time,From,FromID,ToID,Message,ChannelIndex,ChannelName,"
+            + "Encrypted,MQTT,AlertBell,DeliveryState")
         #expect(lines[1].contains("12345"))
         #expect(lines[1].contains("Hello Mesh!"))
         #expect(lines[1].contains("Mesh Hessen"))
@@ -99,16 +82,6 @@ struct MeshExportTests {
 
     // MARK: - Channels CSV
 
-    @Test("channelsToCsv generates correct header")
-    func channelsHeader() {
-        let csv = MeshExport.channelsToCsv([])
-        let firstLine = csv.components(separatedBy: "\n").first ?? ""
-        #expect(firstLine.contains("Index"))
-        #expect(firstLine.contains("Name"))
-        #expect(firstLine.contains("Role"))
-        #expect(firstLine.contains("PSK"))
-    }
-
     @Test("channelsToCsv includes channel data")
     func channelsData() {
         let ch = ChannelInfo(id: 0, name: "Mesh Hessen", psk: "abc123==", role: "PRIMARY",
@@ -117,6 +90,7 @@ struct MeshExportTests {
         let csv = MeshExport.channelsToCsv([ch])
         let lines = csv.components(separatedBy: "\n").filter { !$0.isEmpty }
         #expect(lines.count == 2)
+        #expect(lines[0] == "Index,Name,Role,PSK,UplinkEnabled,DownlinkEnabled")
         #expect(lines[1].contains("Mesh Hessen"))
         #expect(lines[1].contains("PRIMARY"))
         #expect(lines[1].contains("abc123=="))

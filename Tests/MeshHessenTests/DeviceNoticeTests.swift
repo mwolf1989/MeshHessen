@@ -177,6 +177,10 @@ struct DeviceNoticeTests {
         notices.receive(request, now: start)
         #expect(notices.current == nil)
 
+        notices.receive(note(.keyVerificationLicensedUnavailable, "Not in ham mode"), now: start)
+        #expect(notices.current != nil)
+        notices.dismiss()
+
         notices.interceptor = nil
         notices.receive(request, now: start.addingTimeInterval(1))
         #expect(notices.current?.title == "Key verification: enter the number")

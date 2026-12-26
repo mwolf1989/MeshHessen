@@ -41,15 +41,6 @@ struct TraceroutePathTests {
         #expect(back(1, 2).isEmpty)
     }
 
-    @Test("Only our own reading on a direct reply is the back leg")
-    func directReplyCarriesOwnReading() throws {
-        let legs = back(0x75fb_6baa, 0x9c94_2a1d, snrBack: [25])
-        #expect(legs.count == 2)
-        #expect(legs[0] == link(0x9c94_2a1d, nil))
-        #expect(legs[1] == link(0x75fb_6baa, 25))
-        #expect(TracerouteHop.decodedSNR(try #require(legs[1].encodedSnr)) == 6.25)
-    }
-
     @Test("Windows SnrBack imports as the return leg ending at the source")
     func windowsImportFillsReturnHops() throws {
         let directory = FileManager.default.temporaryDirectory

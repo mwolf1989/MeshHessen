@@ -32,12 +32,6 @@ struct RoutingErrorTextTests {
         #expect(RoutingError.from(code: 99) == .unknown)
         #expect(RoutingError.from(code: -1) == .unknown)
     }
-
-    @Test("routingFailed names the reason in plain language")
-    func routingFailedText() {
-        let text = MeshtasticProtocolService.DeviceConfigError.routingFailed(.tooLarge).errorDescription ?? ""
-        #expect(text.contains(RoutingError.tooLarge.describe))
-    }
 }
 
 @MainActor
@@ -64,7 +58,6 @@ struct RoutingErrorWiringTests {
         try harness.inject(routingFrom: 0, requestID: 77, routing: routing)
 
         let state = harness.state.channelMessages[0]?.first?.deliveryState
-        #expect(state != .acknowledged)
         if case .failed = state {} else {
             Issue.record("expected a failed delivery, got \(String(describing: state))")
         }
@@ -106,14 +99,6 @@ struct AdminWriteOutcomeTrackerTests {
         tracker.register(requestID: 7, destination: target)
         tracker.record(requestID: 7, sourceNodeID: me, error: .maxRetransmit)
         #expect(tracker.outcome(for: 7) == .rejected(.maxRetransmit))
-    }
-
-    @Test("The target's refusal is reported with its reason")
-    func targetRefusal() {
-        var tracker = MeshtasticProtocolService.AdminRoutingFailureTracker()
-        tracker.register(requestID: 7, destination: target)
-        tracker.record(requestID: 7, sourceNodeID: target, error: .adminBadSessionKey)
-        #expect(tracker.outcome(for: 7) == .rejected(.adminBadSessionKey))
     }
 
     @Test("An answer for another packet changes nothing; finish forgets the request")

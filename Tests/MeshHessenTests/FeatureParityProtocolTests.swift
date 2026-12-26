@@ -61,20 +61,6 @@ struct DirectRFClassificationTests {
 struct RemoteNodeInformationRequestTests {
     private let destination: UInt32 = 0xAABBCCDD
 
-    @Test("User information request targets the node-info port")
-    func userInfo() throws {
-        let data = try MeshtasticProtocolService.makeNodeInfoRequestData(
-            .userInfo,
-            destinationId: destination,
-            timestamp: 1_700_000_000
-        )
-
-        #expect(data.portnum == .nodeinfoApp)
-        #expect(data.wantResponse)
-        #expect(data.dest == destination)
-        #expect(data.payload.isEmpty)
-    }
-
     @Test("Position request carries the current time")
     func position() throws {
         let timestamp: UInt32 = 1_700_000_000

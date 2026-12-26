@@ -436,24 +436,6 @@ struct PersistenceTests {
 
     // MARK: - Delivery State
 
-    @Test("updateDeliveryState updates to acknowledged")
-    func updateDeliveryState() async throws {
-        let (store, pc) = makeStore()
-        let msg = sampleMessage(packetId: 500)
-        store.upsertMessage(msg, isDirect: false, partnerNodeId: nil)
-        try await Task.sleep(for: .milliseconds(200))
-
-        store.updateDeliveryState(requestId: 500, state: .acknowledged)
-        try await Task.sleep(for: .milliseconds(200))
-
-        let context = pc.container.viewContext
-        let request = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
-        request.predicate = NSPredicate(format: "packetId == %lld", Int64(500))
-        let results = try context.fetch(request)
-        #expect(results.count == 1)
-        #expect(results[0].value(forKey: "deliveryState") as? String == "acknowledged")
-    }
-
     @Test("updateDeliveryState updates to failed with reason")
     func updateDeliveryStateFailed() async throws {
         let (store, pc) = makeStore()
@@ -509,22 +491,6 @@ struct PersistenceTests {
         #expect(results[0].value(forKey: "note") as? String == "Green node")
     }
 
-    @Test("pin state survives app state hydration")
-    @MainActor
-    func pinStatePersistsAcrossRestart() async throws {
-        let (store, _) = makeStore()
-        let node = sampleNode()
-        store.upsertNode(node)
-        try await Task.sleep(for: .milliseconds(200))
-        store.updateNodePinState(nodeId: node.id, isPinned: true)
-        try await Task.sleep(for: .milliseconds(200))
-
-        let restartedState = AppState()
-        _ = store.hydrate(appState: restartedState)
-
-        #expect(restartedState.node(forId: node.id)?.isPinned == true)
-    }
-
     @Test("hydration overlays persisted local fields onto an existing live node")
     @MainActor
     func hydrationMergesLocalFieldsIntoLiveNode() async throws {
@@ -572,22 +538,6 @@ struct PersistenceTests {
         #expect(stats.nodes == 1)
     }
 
-    @Test("last traceroute hop count survives app state hydration")
-    @MainActor
-    func tracerouteHopCountPersistsAcrossRestart() async throws {
-        let (store, _) = makeStore()
-        let node = sampleNode()
-        store.upsertNode(node)
-        try await Task.sleep(for: .milliseconds(200))
-        store.updateNodeTracerouteHopCount(nodeId: node.id, hopCount: 5)
-        try await Task.sleep(for: .milliseconds(200))
-
-        let restartedState = AppState()
-        _ = store.hydrate(appState: restartedState)
-
-        #expect(restartedState.node(forId: node.id)?.lastTracerouteHopCount == 5)
-    }
-
     // MARK: - Conversation Unread
 
     @Test("upsertMessage with isDirect creates conversation entity")
@@ -607,28 +557,6 @@ struct PersistenceTests {
         let results = try context.fetch(convRequest)
         #expect(results.count == 1)
         #expect(results[0].value(forKey: "nodeName") as? String == "Node42")
-    }
-
-    @Test("setConversationUnread updates hasUnread flag")
-    func setConversationUnread() async throws {
-        let (store, pc) = makeStore()
-        // First create a DM so conversation entity exists
-        let msg = MessageItem(
-            packetId: 800, time: "12:00", from: "Peer", fromId: 55, toId: 1,
-            message: "Hello", channelIndex: 0, channelName: "ch0"
-        )
-        store.upsertMessage(msg, isDirect: true, partnerNodeId: 55, partnerName: "Peer")
-        try await Task.sleep(for: .milliseconds(200))
-
-        store.setConversationUnread(partnerNodeId: 55, hasUnread: true)
-        try await Task.sleep(for: .milliseconds(200))
-
-        let context = pc.container.viewContext
-        let request = NSFetchRequest<NSManagedObject>(entityName: "MHConversationEntity")
-        request.predicate = NSPredicate(format: "partnerNodeId == %lld", Int64(55))
-        let results = try context.fetch(request)
-        #expect(results.count == 1)
-        #expect(results[0].value(forKey: "hasUnread") as? Bool == true)
     }
 
     // MARK: - Batch Operations

@@ -16,7 +16,7 @@ struct LocalEchoTests {
     private let me = PacketTestHarness.me
     private let peer: UInt32 = 0x0000_0042
 
-    @Test("The echo is a stamped copy and leaves the original alone")
+    @Test("The echo is a stamped copy")
     func echoIsStampedCopy() {
         var data = Meshtastic_Data()
         data.portnum = .textMessageApp
@@ -35,10 +35,6 @@ struct LocalEchoTests {
         #expect(echo.rxTime == 1_796_637_600)
         #expect(echo.id == 77)                     // same id: the phone can match the routing ACKs
         #expect(String(decoding: echo.decoded.payload, as: UTF8.self) == "hi")
-
-        #expect(sent.from == 0)
-        #expect(!sent.pkiEncrypted)
-        #expect(sent.rxTime == 0)
     }
 
     @Test("Sending a text raises the echo after the frame went to the radio, exactly once")
