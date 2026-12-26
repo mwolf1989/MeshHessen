@@ -305,7 +305,7 @@ struct PersistenceTests {
 
         store.remapNode(from: old, to: new)
 
-        let rows = store.fetchChannelMessages(channelIndex: 0)
+        let rows = store.fetchChannelMessagePage(channelIndex: 0).messages
         #expect(rows.count == 2)
         for id in [UInt32(1), 2] {
             let row = try #require(rows.first { $0.packetId == id })
@@ -432,29 +432,6 @@ struct PersistenceTests {
         let migrated = try #require(currentContainer.viewContext.fetch(request).first)
         #expect(migrated.value(forKey: "messageText") as? String == "vor dem Update")
         #expect(migrated.value(forKey: "isPki") == nil)
-    }
-
-    @Test("messageExists returns true for existing packetId")
-    func messageExistsTrue() async throws {
-        let (store, _) = makeStore()
-        let msg = sampleMessage(packetId: 999)
-
-        store.upsertMessage(msg, isDirect: false, partnerNodeId: nil)
-        try await Task.sleep(for: .milliseconds(200))
-
-        #expect(store.messageExists(packetId: 999))
-    }
-
-    @Test("messageExists returns false for unknown packetId")
-    func messageExistsFalse() {
-        let (store, _) = makeStore()
-        #expect(!store.messageExists(packetId: 12345))
-    }
-
-    @Test("messageExists returns false for packetId 0")
-    func messageExistsZero() {
-        let (store, _) = makeStore()
-        #expect(!store.messageExists(packetId: 0))
     }
 
     // MARK: - Delivery State
@@ -732,28 +709,6 @@ struct PersistenceTests {
         #expect(resetState.nodes.isEmpty)
     }
 
-    @Test("clearAllData removes all entities")
-    func clearAllData() async throws {
-        let (store, pc) = makeStore()
-
-        // Seed some data
-        store.upsertNode(sampleNode())
-        store.upsertChannel(ChannelInfo(id: 0, name: "Ch", psk: "", role: "PRIMARY",
-                                        uplinkEnabled: false, downlinkEnabled: false))
-        store.upsertMessage(sampleMessage(), isDirect: false, partnerNodeId: nil)
-        try await Task.sleep(for: .milliseconds(300))
-
-        store.clearAllData()
-        try await Task.sleep(for: .milliseconds(300))
-
-        let context = pc.container.viewContext
-        for entity in ["MHNodeEntity", "MHChannelEntity", "MHMessageEntity"] {
-            let request = NSFetchRequest<NSManagedObject>(entityName: entity)
-            let count = try context.count(for: request)
-            #expect(count == 0, "Expected 0 \(entity) objects after clearAllData")
-        }
-    }
-
     @Test("deleteChannelMessages removes only targeted channel")
     func deleteChannelMessages() async throws {
         let (store, pc) = makeStore()
@@ -780,23 +735,6 @@ struct PersistenceTests {
         req1.predicate = NSPredicate(format: "channelIndex == 1 AND isDirect == NO")
         let count1 = try context.count(for: req1)
         #expect(count1 == 1)
-    }
-
-    // MARK: - Paged Fetch
-
-    @Test("fetchChannelMessages returns messages for specific channel")
-    func fetchChannelMessages() async throws {
-        let (store, _) = makeStore()
-
-        for i: UInt32 in 1...5 {
-            var msg = sampleMessage(packetId: i, channelIndex: 0)
-            msg.message = "Msg \(i)"
-            store.upsertMessage(msg, isDirect: false, partnerNodeId: nil)
-        }
-        try await Task.sleep(for: .milliseconds(300))
-
-        let messages = store.fetchChannelMessages(channelIndex: 0, limit: 3)
-        #expect(messages.count == 3)
     }
 
     // MARK: - Hydration floor

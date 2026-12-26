@@ -50,12 +50,12 @@ private final class MeshHealthFixture {
     }
 
     var health: MeshHealthReport { database.getMeshHealth(days: 7) }
-    var radio: MeshRadioHealth { database.getRadioHealth(days: 7) }
+    var radio: MeshRadioHealth { health.radio }
 
     /// Changed paths and comparisons.
     var routeChanges: [Int] {
-        let result = database.getRouteChanges(days: 7)
-        return [result.changes, result.comparisons]
+        let report = health
+        return [report.routeChanges, report.routeComparisons]
     }
 
     // MARK: Building blocks
@@ -234,7 +234,7 @@ struct MeshReceptionRateTests {
     private typealias Fixture = MeshHealthFixture
 
     private func measure(_ fixture: MeshHealthFixture) -> MeshReceptionRate {
-        fixture.database.getReceptionRate(days: 7)
+        fixture.health.reception
     }
 
     @Test func baselineOnlyCountsRecordedHours() {
@@ -405,14 +405,14 @@ struct MeshPathTests {
             fixture.link(Fixture.d, hears: Fixture.a, snr: -15, at: Fixture.ago(hours: Double(hours)))
         }
         fixture.database.noteRadioSettings(Fixture.lora(.longFast))
-        let longFast = fixture.database.getHopCost(days: 7)
+        let longFast = fixture.health.hopCost
         #expect(longFast.samples == 8)
         #expect(longFast.medianSnr == -5)
         #expect(longFast.marginDb == 12.5)
         #expect(isClose(longFast.cost, 0.7 * (1 - 12.5 / 15)))
 
         fixture.database.noteRadioSettings(Fixture.lora(.shortSlow))
-        let shortSlow = fixture.database.getHopCost(days: 7)
+        let shortSlow = fixture.health.hopCost
         #expect(shortSlow.marginDb == 5)
         #expect(isClose(shortSlow.cost, 0.7 * (1 - 5.0 / 15)))
     }
@@ -424,12 +424,11 @@ struct MeshPathTests {
             fixture.trace(UInt32(300 + index), hoursAgo: hours, over: Fixture.a, snr: 12)
             fixture.link(Fixture.a, hears: Fixture.b, snr: -9.5, at: Fixture.ago(hours: hours))
         }
-        let cost = fixture.database.getHopCost(days: 7)
+        let cost = fixture.health.hopCost
         #expect(cost.marginDb > 15)
         #expect(cost.weakestLink?.observer == Fixture.a)
         #expect(cost.weakestLink?.neighbor == Fixture.b)
         #expect(isClose(cost.weakestLink?.marginDb, 0.5))
-        #expect(isClose(cost.p10MarginDb, 0.5))
     }
 
     @Test func routesAreOnlyComparedWithinTheSameDestination() {
@@ -509,9 +508,7 @@ struct MeshHealthScoreTests {
         fixture.device(Fixture.me, hoursAgo: 0.05, channel: 7)
         let health = fixture.health
         #expect(health.channelNodes.map(\.nodeId) == [Fixture.me, Fixture.b])
-        #expect(health.channelNodes.last == MeshChannelUtilization(
-            nodeId: Fixture.b, median: 5.5, peak: 31, count: 4, ageMinutes: 12
-        ))
+        #expect(health.channelNodes.last?.median == 5.5)
         #expect(isClose(health.channelUtilization, 6.25))
     }
 
@@ -643,7 +640,7 @@ struct MeshHealthTextTests {
 
     @Test func summaryUsesNodeNames() {
         var report = MeshHealthReport()
-        report.channelNodes = [MeshChannelUtilization(nodeId: 0xA1, median: 5, peak: 5, count: 1, ageMinutes: 1)]
+        report.channelNodes = [MeshChannelUtilization(nodeId: 0xA1, median: 5)]
         #expect(MeshHealthText.summary(report) { _ in "Alpha" }.contains("Alpha"))
         #expect(MeshHealthText.summary(report) { _ in nil }.contains("!000000a1"))
     }

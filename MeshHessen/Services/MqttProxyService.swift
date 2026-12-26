@@ -143,7 +143,6 @@ actor MqttProxyService {
 
     private var radioMessageHandler: RadioMessageHandler?
     private var stateHandler: StateHandler?
-    private var stateContinuations: [UUID: AsyncStream<State>.Continuation] = [:]
 
     private(set) var state: State = .stopped
 
@@ -153,20 +152,6 @@ actor MqttProxyService {
 
     func setStateHandler(_ handler: StateHandler?) {
         stateHandler = handler
-    }
-
-    func states() -> AsyncStream<State> {
-        let id = UUID()
-        let (stream, continuation) = AsyncStream.makeStream(
-            of: State.self,
-            bufferingPolicy: .bufferingNewest(30)
-        )
-        stateContinuations[id] = continuation
-        continuation.yield(state)
-        continuation.onTermination = { @Sendable [weak self] _ in
-            Task { await self?.removeStateContinuation(id) }
-        }
-        return stream
     }
 
     /// Starts or restarts the proxy from the node's MQTT module configuration.
@@ -425,14 +410,9 @@ actor MqttProxyService {
     private func updateState(_ state: State) async {
         guard self.state != state else { return }
         self.state = state
-        stateContinuations.values.forEach { $0.yield(state) }
         if let stateHandler {
             await stateHandler(state)
         }
-    }
-
-    private func removeStateContinuation(_ id: UUID) {
-        stateContinuations.removeValue(forKey: id)
     }
 }
 

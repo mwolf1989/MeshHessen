@@ -44,7 +44,7 @@ struct WifiOtaSequenceTests {
         try await Esp32WifiOtaUpdater.run(
             stream: stream,
             image: image,
-            chunkDelay: .zero,
+            sha256: Data(SHA256.hash(data: image)),
             sleep: { _ in }
         ) { phase in
             await recorder?.record(phase)

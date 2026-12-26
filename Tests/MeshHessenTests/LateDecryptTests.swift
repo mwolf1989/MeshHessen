@@ -165,15 +165,14 @@ struct LateDecryptEndToEndTests {
         original.payload = Data("Hallo aus Hessen".utf8)
 
         // Isolated instances: `PkiDecryptionService.shared` is used by other suites.
-        let senderService = PkiDecryptionService()
-        senderService.setPrivateKey(senderKey.rawRepresentation)
-        let blob = try #require(senderService.encryptForTesting(
+        let blob = try pkiBlob(
             plaintext: try original.serializedData(),
-            recipientPublicKey: recipientKey.publicKey.rawRepresentation,
+            from: senderKey,
+            to: recipientKey.publicKey,
             fromNode: senderNode,
             packetId: packetId,
             extraNonce: 0xCAFE_BABE
-        ))
+        )
 
         let recipientService = PkiDecryptionService()
         recipientService.setPrivateKey(recipientKey.rawRepresentation)
@@ -374,7 +373,7 @@ struct LateDecryptStateTests {
         let original = placeholder()
 
         store.upsertMessage(original, isDirect: true, partnerNodeId: senderId)
-        let stored = store.fetchDirectMessages(partnerNodeId: senderId)
+        let stored = store.fetchDirectMessagePage(partnerNodeId: senderId).messages
         #expect(stored.count == 1)
         #expect(stored.first?.cipher == original.cipher)
         #expect(stored.first?.canRetryDecrypt == true)
@@ -383,7 +382,7 @@ struct LateDecryptStateTests {
         store.upsertMessage(decrypted, isDirect: true, partnerNodeId: senderId)
         // The view context merges background saves asynchronously; refetch fresh values.
         controller.container.viewContext.refreshAllObjects()
-        let updated = store.fetchDirectMessages(partnerNodeId: senderId)
+        let updated = store.fetchDirectMessagePage(partnerNodeId: senderId).messages
         #expect(updated.count == 1)
         #expect(updated.first?.message == "Servus")
         #expect(updated.first?.cipher == nil)
@@ -392,6 +391,6 @@ struct LateDecryptStateTests {
         // A later encrypted duplicate leaves the readable row alone.
         store.upsertMessage(original, isDirect: true, partnerNodeId: senderId)
         controller.container.viewContext.refreshAllObjects()
-        #expect(store.fetchDirectMessages(partnerNodeId: senderId).first?.message == "Servus")
+        #expect(store.fetchDirectMessagePage(partnerNodeId: senderId).messages.first?.message == "Servus")
     }
 }

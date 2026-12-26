@@ -83,7 +83,6 @@ struct DisplayMirrorTests {
         let frame = try #require(third)
         #expect(frame.width == 128)
         #expect(frame.height == 64)
-        #expect(frame.frameID == 7)
         #expect(frame.isRGB565 == false)
         #expect(frame.pixels == full)
 

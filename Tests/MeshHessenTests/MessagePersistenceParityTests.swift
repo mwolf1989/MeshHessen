@@ -77,7 +77,7 @@ struct MessagePersistenceParityTests {
         store.upsertMessage(message(packetId: 99, senderId: 1), isDirect: false, partnerNodeId: nil)
         store.upsertMessage(message(packetId: 99, senderId: 2), isDirect: false, partnerNodeId: nil)
 
-        let persisted = store.fetchChannelMessages(channelIndex: 0)
+        let persisted = store.fetchChannelMessagePage(channelIndex: 0).messages
         #expect(persisted.count == 2)
         #expect(Set(persisted.map(\.fromId)) == Set([1, 2]))
     }
@@ -107,7 +107,7 @@ struct MessagePersistenceParityTests {
 
         let request = NSFetchRequest<NSManagedObject>(entityName: "MHMessageEntity")
         #expect(try controller.container.viewContext.count(for: request) == 1)
-        #expect(enabledStore.fetchChannelMessages(channelIndex: 0).map(\.message) == ["Existing"])
+        #expect(enabledStore.fetchChannelMessagePage(channelIndex: 0).messages.map(\.message) == ["Existing"])
     }
 
     @Test("Equal sender and packet IDs remain separate across channels")
@@ -124,8 +124,8 @@ struct MessagePersistenceParityTests {
             partnerNodeId: nil
         )
 
-        #expect(store.fetchChannelMessages(channelIndex: 0).count == 1)
-        #expect(store.fetchChannelMessages(channelIndex: 1).count == 1)
+        #expect(store.fetchChannelMessagePage(channelIndex: 0).messages.count == 1)
+        #expect(store.fetchChannelMessagePage(channelIndex: 1).messages.count == 1)
     }
 
     @Test("Unknown channel hashes remain distinct during Core Data upsert")
@@ -147,9 +147,9 @@ struct MessagePersistenceParityTests {
         store.upsertMessage(hashFive, isDirect: false, partnerNodeId: nil)
         store.upsertMessage(hashSixtySeven, isDirect: false, partnerNodeId: nil)
 
-        let persisted = store.fetchChannelMessages(
+        let persisted = store.fetchChannelMessagePage(
             channelIndex: MessageItem.unknownChannelIndex
-        )
+        ).messages
         #expect(persisted.count == 2)
         #expect(Set(persisted.map(\.message)) == Set(["Hash 5", "Hash 67"]))
         #expect(
@@ -417,7 +417,7 @@ struct MessagePersistenceParityTests {
             relativeTo: now
         )
         #expect(deleted == 2)
-        #expect(store.fetchChannelMessages(channelIndex: 0).count == 1)
+        #expect(store.fetchChannelMessagePage(channelIndex: 0).messages.count == 1)
         #expect(store.enforceMessageRetention(.unlimited, relativeTo: now) == 0)
     }
 
@@ -467,9 +467,9 @@ struct MessagePersistenceParityTests {
         ]))
         #expect(firstState.channelMessages[5] == nil)
         #expect(firstState.channelMessages[MessageItem.unknownChannelIndex] == nil)
-        #expect(store.fetchChannelMessages(channelIndex: 5).isEmpty)
+        #expect(store.fetchChannelMessagePage(channelIndex: 5).messages.isEmpty)
         #expect(
-            store.fetchChannelMessages(channelIndex: MessageItem.unknownChannelIndex).count == 2
+            store.fetchChannelMessagePage(channelIndex: MessageItem.unknownChannelIndex).messages.count == 2
         )
 
         let secondState = AppState()
@@ -523,7 +523,7 @@ struct MessagePersistenceParityTests {
             partnerName: "Peer"
         )
 
-        let persisted = try #require(store.fetchDirectMessages(partnerNodeId: 8).first)
+        let persisted = try #require(store.fetchDirectMessagePage(partnerNodeId: 8).messages.first)
         #expect(persisted.channelIndex == 5)
         #expect(persisted.channelName == "Channel 5")
     }

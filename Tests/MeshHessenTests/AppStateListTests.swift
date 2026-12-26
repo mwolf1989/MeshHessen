@@ -41,10 +41,10 @@ struct AppStateListTests {
         let state = AppState()
         state.isAllChannelsFeedVisible = true
         state.appendMessage(message(1, channel: 3))
-        #expect(state.totalChannelUnread == 0)
+        #expect(state.channelUnreadCounts[3, default: 0] == 0)
 
         state.isAllChannelsFeedVisible = false
         state.appendMessage(message(2, channel: 3))
-        #expect(state.totalChannelUnread == 1)
+        #expect(state.channelUnreadCounts[3] == 1)
     }
 }

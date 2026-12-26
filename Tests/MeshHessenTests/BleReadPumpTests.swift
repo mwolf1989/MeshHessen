@@ -120,7 +120,7 @@ struct BleReadPumpTests {
 
     @Test("Three consecutive failures declare the link lost exactly once")
     func threeFailuresLoseLinkOnce() async {
-        let radio = ScriptedRadio([.unreachable("u1"), .failed("f2"), .unreachable("u3")])
+        let radio = ScriptedRadio([.failed("f1"), .failed("f2"), .failed("f3")])
         let lost = Recorder<String>()
         let stats = BleLinkStats()
         let pump = Self.makePump(radio, stats: stats)
@@ -151,7 +151,6 @@ struct BleReadPumpTests {
         }
 
         #expect(lost.values.isEmpty)
-        #expect(pump.consecutiveFailureCount == 2)
     }
 
     @Test("Errors thrown by the read count as failures, not crashes")
@@ -247,7 +246,7 @@ struct BleReadPumpTests {
         stats.countRead(.empty, bytes: 0)
         stats.countRead(.empty, bytes: 0)
         stats.countRead(.empty, bytes: 0)
-        stats.countRead(.unreachable, bytes: 0)
+        stats.countRead(.failed, bytes: 0)
         stats.countNotify()
         stats.countDrain(.notify)
         stats.countDrain(.poll)

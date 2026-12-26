@@ -14,44 +14,17 @@ struct PkiDecryptionTests {
     private let extraNonce: UInt32 = 0xDEAD_BEEF
     private let plaintext = Data("Hallo Mesh Hessen".utf8)
 
-    @Test("Blob from encryptForTesting decrypts with the recipient's key")
-    func roundTripViaService() throws {
-        let sender = Curve25519.KeyAgreement.PrivateKey()
-        let recipient = Curve25519.KeyAgreement.PrivateKey()
-        defer { service.clearPrivateKey() }
-
-        service.setPrivateKey(sender.rawRepresentation)
-        let blob = try #require(service.encryptForTesting(
-            plaintext: plaintext,
-            recipientPublicKey: recipient.publicKey.rawRepresentation,
-            fromNode: fromNode,
-            packetId: packetId,
-            extraNonce: extraNonce
-        ))
-        #expect(blob.count == plaintext.count + 8 + 4)
-
-        service.setPrivateKey(recipient.rawRepresentation)
-        let decrypted = service.tryDecrypt(
-            ciphertext: blob,
-            senderPublicKey: sender.publicKey.rawRepresentation,
-            fromNode: fromNode,
-            packetId: packetId
-        )
-        #expect(decrypted == plaintext)
-    }
-
     @Test("Blob built independently with the firmware layout decrypts")
     func roundTripViaIndependentLayout() throws {
         let sender = Curve25519.KeyAgreement.PrivateKey()
         let recipient = Curve25519.KeyAgreement.PrivateKey()
         defer { service.clearPrivateKey() }
 
-        let shared = try sender.sharedSecretFromKeyAgreement(with: recipient.publicKey)
-        let aesKey = Data(SHA256.hash(data: shared.withUnsafeBytes { Data($0) }))
-        // [packetId LE 4][extraNonce LE 4][fromNode LE 4][0]
-        let nonce = littleEndian(packetId) + littleEndian(extraNonce) + littleEndian(fromNode) + Data([0])
-        let sealed = try #require(AESCCM.seal(key: aesKey, nonce: nonce, plaintext: plaintext, tagLength: 8))
-        let blob = sealed + littleEndian(extraNonce)
+        let blob = try pkiBlob(
+            plaintext: plaintext, from: sender, to: recipient.publicKey,
+            fromNode: fromNode, packetId: packetId, extraNonce: extraNonce
+        )
+        #expect(blob.count == plaintext.count + 8 + 4)
 
         service.setPrivateKey(recipient.rawRepresentation)
         let decrypted = service.tryDecrypt(
@@ -163,23 +136,34 @@ struct PkiDecryptionTests {
         let blob: Data
     }
 
-    /// Creates a valid blob from a fresh sender to a fresh recipient, then clears the key.
+    /// Creates a valid blob from a fresh sender to a fresh recipient.
     private func makeBlob() throws -> BlobFixture {
         let sender = Curve25519.KeyAgreement.PrivateKey()
         let recipient = Curve25519.KeyAgreement.PrivateKey()
-        service.setPrivateKey(sender.rawRepresentation)
-        defer { service.clearPrivateKey() }
-        let blob = try #require(service.encryptForTesting(
-            plaintext: plaintext,
-            recipientPublicKey: recipient.publicKey.rawRepresentation,
-            fromNode: fromNode,
-            packetId: packetId,
-            extraNonce: extraNonce
-        ))
+        let blob = try pkiBlob(
+            plaintext: plaintext, from: sender, to: recipient.publicKey,
+            fromNode: fromNode, packetId: packetId, extraNonce: extraNonce
+        )
         return BlobFixture(sender: sender, recipient: recipient, blob: blob)
     }
+}
 
-    private func littleEndian(_ value: UInt32) -> Data {
+/// An encrypted packet payload built from the firmware's layout (`encryptCurve25519`):
+/// ciphertext, 8-byte tag, extra nonce.
+func pkiBlob(
+    plaintext: Data,
+    from sender: Curve25519.KeyAgreement.PrivateKey,
+    to recipient: Curve25519.KeyAgreement.PublicKey,
+    fromNode: UInt32,
+    packetId: UInt32,
+    extraNonce: UInt32
+) throws -> Data {
+    func littleEndian(_ value: UInt32) -> Data {
         withUnsafeBytes(of: value.littleEndian) { Data($0) }
     }
+    let shared = try sender.sharedSecretFromKeyAgreement(with: recipient)
+    let aesKey = Data(SHA256.hash(data: shared.withUnsafeBytes { Data($0) }))
+    let nonce = littleEndian(packetId) + littleEndian(extraNonce) + littleEndian(fromNode) + Data([0])
+    let sealed = try #require(AESCCM.seal(key: aesKey, nonce: nonce, plaintext: plaintext, tagLength: 8))
+    return sealed + littleEndian(extraNonce)
 }

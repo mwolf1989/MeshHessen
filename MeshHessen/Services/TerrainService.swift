@@ -92,19 +92,6 @@ enum TerrainTileMath {
         return (x, y)
     }
 
-    /// Inverse of `globalPixel`.
-    static func coordinate(
-        globalPixelX x: Double,
-        y: Double,
-        zoom: Int,
-        tileSize: Int = 256
-    ) -> (latitude: Double, longitude: Double) {
-        let world = Double(tileSize) * pow(2, Double(zoom))
-        let longitude = x / world * 360 - 180
-        let latitude = atan(sinh(.pi * (1 - 2 * y / world))) * 180 / .pi
-        return (latitude, longitude)
-    }
-
     /// Tile containing a point, clamped to the valid index range.
     static func tile(latitude: Double, longitude: Double, zoom: Int) -> (x: Int, y: Int) {
         let n = 1 << zoom

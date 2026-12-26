@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import os
 
 // MARK: - Inputs
 
@@ -104,7 +103,7 @@ struct TriangulationAnchor: Identifiable, Equatable, Sendable {
 typealias TriangulationElevationSampler = @Sendable (Double, Double) -> Double?
 
 /// Source of terrain heights for the solver's diffraction term. `TerrainService`
-/// conforms (see `TerrainService.swift`); `NoTriangulationTerrain` keeps the flat model.
+/// conforms (see `TerrainService.swift`); without one the flat model is used.
 protocol TriangulationTerrainSource: Sendable {
     func elevationSampler(
         minLatitude: Double,
@@ -112,27 +111,6 @@ protocol TriangulationTerrainSource: Sendable {
         maxLatitude: Double,
         maxLongitude: Double
     ) async -> TriangulationElevationSampler?
-}
-
-/// No terrain data: the solver uses the flat model (logged once per launch).
-struct NoTriangulationTerrain: TriangulationTerrainSource {
-    private static let logged = OSAllocatedUnfairLock(initialState: false)
-
-    func elevationSampler(
-        minLatitude: Double,
-        minLongitude: Double,
-        maxLatitude: Double,
-        maxLongitude: Double
-    ) async -> TriangulationElevationSampler? {
-        let first = Self.logged.withLock { logged in
-            defer { logged = true }
-            return !logged
-        }
-        if first {
-            AppLogger.shared.log("[Triangulation] No terrain service available — using the flat model")
-        }
-        return nil
-    }
 }
 
 // MARK: - Result
@@ -308,14 +286,14 @@ enum TriangulationDataProvider {
         anchors: [TriangulationAnchor],
         calibration: TriangulationService.Calibration,
         targetAntennaHeightM: Double = TriangulationService.defaultAntennaHeightM,
-        terrain: any TriangulationTerrainSource = NoTriangulationTerrain()
+        terrain: (any TriangulationTerrainSource)? = nil
     ) async -> TriangulationOutcome? {
         guard anchors.filter({ !$0.isPrior }).count >= minimumAnchors else { return nil }
         let solverAnchors = anchors.map(\.solverAnchor)
 
         var context: TriangulationService.TerrainContext?
         if let bounds = TriangulationService.searchBounds(solverAnchors),
-           let sampler = await terrain.elevationSampler(
+           let sampler = await terrain?.elevationSampler(
                minLatitude: bounds.minLat,
                minLongitude: bounds.minLon,
                maxLatitude: bounds.maxLat,
@@ -395,7 +373,7 @@ enum TriangulationDataProvider {
         calibration: TriangulationService.Calibration,
         overrides: [UInt32: TriangulationNodeOverride] = [:],
         database: TelemetryDatabaseService,
-        terrain: any TriangulationTerrainSource = NoTriangulationTerrain(),
+        terrain: (any TriangulationTerrainSource)? = nil,
         now: Date = Date()
     ) async -> TriangulationOutcome? {
         let links = await loadLinks(targetId: targetId, myNodeId: context.myNodeId, database: database, now: now)

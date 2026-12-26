@@ -134,9 +134,6 @@ enum EnvironmentMetricInfo {
     /// Real environment metrics (shown in value boxes), registry order.
     static let environmentOnly: [EnvironmentMetric] = all.filter { !$0.isVirtual }
 
-    /// Stored metric names of the non-virtual metrics, registry order.
-    static let columns: [String] = environmentOnly.map(\.column)
-
     static let defaultMetric = all[0]
 
     private static let byKey: [String: EnvironmentMetric] = Dictionary(
@@ -193,10 +190,6 @@ enum EnvironmentMetricInfo {
                 rgb: rgb(at: (Double(index) + 0.5) / Double(count))
             )
         }
-    }
-
-    static func bands(for metric: EnvironmentMetric, radiationInSievert: Bool = false) -> [EnvironmentBand] {
-        bands(for: metric.displayScale(radiationInSievert: radiationInSievert))
     }
 
     // MARK: - Formatting

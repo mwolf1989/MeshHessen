@@ -139,9 +139,10 @@ struct MapOfflineParityTests {
         let outputZIP = root.appendingPathComponent("export.zip")
         try await service.exportPackage(imported, to: outputZIP) { _ in }
         let extracted = root.appendingPathComponent("extracted", isDirectory: true)
-        let extraction = try MapZIPArchive.extract(from: outputZIP, to: extracted)
-        #expect(extraction.paths.contains(OfflineMapPackage.manifestFilename))
-        #expect(extraction.paths.contains("tiles/osm/1/0/0.png"))
+        try MapZIPArchive.extract(from: outputZIP, to: extracted)
+        for path in [OfflineMapPackage.manifestFilename, "tiles/osm/1/0/0.png"] {
+            #expect(FileManager.default.fileExists(atPath: extracted.appendingPathComponent(path).path))
+        }
     }
 
     @Test("A package with failed tiles says how many are missing")

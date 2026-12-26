@@ -30,7 +30,6 @@ struct DisplayMirrorAssembler {
     struct Frame: Equatable, Sendable {
         let width: Int
         let height: Int
-        let frameID: UInt32
         let paletteSignature: UInt32
         let pixels: [UInt8]
         let isRGB565: Bool
@@ -170,7 +169,6 @@ struct DisplayMirrorAssembler {
         return Frame(
             width: frameWidth,
             height: frameHeight,
-            frameID: frameID,
             paletteSignature: chunk.paletteSignature,
             pixels: buf,
             isRGB565: false
@@ -246,7 +244,6 @@ struct DisplayMirrorAssembler {
         return Frame(
             width: canvasWidth,
             height: canvasHeight,
-            frameID: rectFrameID,
             paletteSignature: 0,
             pixels: target,
             isRGB565: true

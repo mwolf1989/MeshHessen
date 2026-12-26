@@ -5,16 +5,6 @@ import SwiftProtobuf
 /// Cached configuration frames that are replayed to a Virtual Node client in
 /// response to its own `WantConfigId` request.
 struct VirtualNodeReplayCache: Sendable {
-    struct Snapshot: Equatable, Sendable {
-        let hasMyInfo: Bool
-        let hasMetadata: Bool
-        let channelCount: Int
-        let configCount: Int
-        let moduleConfigCount: Int
-        let nodeCount: Int
-        let isReady: Bool
-    }
-
     /// `want_config_id` of a phone app's handshake stage 1: everything except nodes.
     static let configOnlyNonce: UInt32 = 69420
     /// `want_config_id` of a phone app's handshake stage 2: node infos only.
@@ -27,19 +17,6 @@ struct VirtualNodeReplayCache: Sendable {
     private var configFrames: [Int: Data] = [:]
     private var moduleConfigFrames: [Int: Data] = [:]
     private var nodeFrames: [UInt32: Data] = [:]
-    private(set) var isReady = false
-
-    var snapshot: Snapshot {
-        Snapshot(
-            hasMyInfo: myInfoFrame != nil,
-            hasMetadata: metadataFrame != nil,
-            channelCount: channelFrames.count,
-            configCount: configFrames.count,
-            moduleConfigCount: moduleConfigFrames.count,
-            nodeCount: nodeFrames.count,
-            isReady: isReady
-        )
-    }
 
     /// Updates the cache and returns false for physical ConfigComplete frames,
     /// which must not be broadcast because each client receives its own nonce.
@@ -68,7 +45,6 @@ struct VirtualNodeReplayCache: Sendable {
         case .nodeInfo(let node)?:
             nodeFrames[node.num] = framedData
         case .configCompleteID?:
-            isReady = true
             return false
         default:
             break
@@ -171,7 +147,6 @@ struct VirtualNodeReplayCache: Sendable {
         configFrames.removeAll(keepingCapacity: true)
         moduleConfigFrames.removeAll(keepingCapacity: true)
         nodeFrames.removeAll(keepingCapacity: true)
-        isReady = false
     }
 
     private static func configKey(_ variant: Meshtastic_Config.OneOf_PayloadVariant?) -> Int? {
@@ -329,10 +304,6 @@ actor VirtualNodeService {
             .filter(\.isReady)
             .map(\.info)
             .sorted { $0.connectedAt < $1.connectedAt }
-    }
-
-    func cacheSnapshot() -> VirtualNodeReplayCache.Snapshot {
-        replayCache.snapshot
     }
 
     func start(configuration: Configuration = Configuration()) async throws {

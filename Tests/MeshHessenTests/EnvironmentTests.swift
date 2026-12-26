@@ -29,10 +29,7 @@ struct EnvironmentMetricInfoTests {
 
     @Test("Columns match the non-virtual registry one to one")
     func columnsMatchRegistry() {
-        #expect(EnvironmentMetricInfo.environmentOnly.count == EnvironmentMetricInfo.columns.count)
         #expect(EnvironmentMetricInfo.all.count > EnvironmentMetricInfo.environmentOnly.count)
-        #expect(EnvironmentMetricInfo.columns.contains("gas_resistance"))
-        #expect(!EnvironmentMetricInfo.columns.contains("snr"))
         #expect(EnvironmentMetricInfo.isKnownColumn("relative_humidity"))
         #expect(!EnvironmentMetricInfo.isKnownColumn("node_id"))
         #expect(!EnvironmentMetricInfo.isKnownColumn("snr"))
@@ -60,7 +57,8 @@ struct EnvironmentMetricInfoTests {
         #expect(EnvironmentMetricInfo.metric(forColumn: "pm40_standard") == nil)
         #expect(EnvironmentMetricInfo.metric(forKey: "co2")?.heatMin == 400)
         #expect(EnvironmentMetricInfo.metric(forKey: "formaldehyde")?.decimals == 1)
-        #expect(Set(EnvironmentMetricInfo.columns).count == EnvironmentMetricInfo.columns.count)
+        let columns = EnvironmentMetricInfo.environmentOnly.map(\.column)
+        #expect(Set(columns).count == columns.count)
     }
 
     @Test("Format appends the unit")
@@ -91,7 +89,7 @@ struct EnvironmentMetricInfoTests {
     @Test("Bands cover the range at the step")
     func bandsCoverRange() {
         let temperature = EnvironmentMetricInfo.metric(forKey: "temperature")!   // -10…40 step 5
-        let bands = EnvironmentMetricInfo.bands(for: temperature)
+        let bands = EnvironmentMetricInfo.bands(for: temperature.displayScale(radiationInSievert: false))
         #expect(bands.count == 10)
         #expect(bands.first?.lo == -10)
         #expect(bands.last?.hi == 40)
@@ -185,8 +183,8 @@ struct EnvironmentFieldTests {
         var bestIndex = 0
         for j in 0..<grid.ny {
             for i in 0..<grid.nx {
-                let center = grid.cellCenter(i: i, j: j)
-                let distance = pow(center.longitude - longitude, 2) + pow(center.latitude - latitude, 2)
+                let cell = (lon: grid.lon0 + (Double(i) + 0.5) * grid.dLon, lat: grid.lat0 + (Double(j) + 0.5) * grid.dLat)
+                let distance = pow(cell.lon - longitude, 2) + pow(cell.lat - latitude, 2)
                 if distance < best { best = distance; bestIndex = j * grid.nx + i }
             }
         }
@@ -355,7 +353,6 @@ struct EnvironmentDatabaseTests {
         #expect(overlay.sensorNodes.map(\.title) == ["COLD", "HOT"])
         #expect(overlay.availableMetricKeys == ["temperature", "snr"])
         let surface = overlay.surface
-        #expect(surface?.sensorCount == 2)
         #expect(surface?.contours.isEmpty == false)
         #expect(surface?.border.isEmpty == false)
         #expect(surface?.legend.bands.count == 10)
@@ -365,7 +362,8 @@ struct EnvironmentDatabaseTests {
         options.boxMode = .off
         let excluded = EnvironmentOverlayBuilder.build(revision: 2, nodes: nodes, readings: readings, options: options)
         #expect(excluded.boxes.isEmpty)
-        #expect(excluded.surface?.sensorCount == 1)
+        // The surface shrinks to the area around the remaining node.
+        #expect((excluded.surface?.image.minLongitude ?? 0) > (surface?.image.minLongitude ?? 0))
         #expect(excluded.sensorNodes.count == 2)
 
         options.showHeatmap = false
@@ -416,12 +414,13 @@ struct EnvironmentRasterTests {
         let image = try #require(EnvironmentRaster.render(grid, min: -10, max: 40, maxOpacity: 0.6, bandCount: 10))
         #expect(image.width >= 128 && image.width <= 640)
         #expect(image.pixels.count == image.width * image.height * 4)
-        #expect(image.pixel(x: 0, y: 0).a == 0)
+        #expect(image.pixels[3] == 0)
 
-        let center = image.pixel(x: image.width / 2, y: image.height / 2)
-        #expect(center.a > 100)
+        let offset = (image.height / 2 * image.width + image.width / 2) * 4
+        let center = Array(image.pixels[offset..<(offset + 4)])
+        #expect(center[3] > 100)
         let hottest = EnvironmentMetricInfo.rgb(at: 0.95)
-        #expect(center.r == hottest.r && center.g == hottest.g && center.b == hottest.b)
+        #expect(center.prefix(3) == [hottest.r, hottest.g, hottest.b])
         #expect(image.minLongitude < 8.5 && image.maxLongitude > 8.5)
         #expect(EnvironmentRaster.pngData(image)?.isEmpty == false)
     }

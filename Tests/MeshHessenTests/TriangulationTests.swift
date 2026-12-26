@@ -91,7 +91,7 @@ struct TriangulationTests {
 
     @Test("Trilateration recovers the position from exact distances")
     func trilaterationRecoversExactPosition() throws {
-        let estimate = try #require(Tri.trilaterate(exactAnchors(surroundingAnchors, truth: alsfeldTruth)))
+        let estimate = try #require(Tri.estimate(exactAnchors(surroundingAnchors, truth: alsfeldTruth)))
         let error = distKm(estimate.lat, estimate.lon, alsfeldTruth.lat, alsfeldTruth.lon)
         #expect(error < 0.5, "estimate off by \(error) km")
     }
@@ -107,14 +107,14 @@ struct TriangulationTests {
                 distKm: distKm(position.lat, position.lon, alsfeldTruth.lat, alsfeldTruth.lon) * noise[index]
             )
         }
-        let estimate = try #require(Tri.trilaterate(anchors))
+        let estimate = try #require(Tri.estimate(anchors))
         let error = distKm(estimate.lat, estimate.lon, alsfeldTruth.lat, alsfeldTruth.lon)
         #expect(error < 8, "estimate off by \(error) km")
     }
 
     @Test("Two anchors give a point between or near them")
     func twoAnchorsGiveAPointBetween() throws {
-        let estimate = try #require(Tri.trilaterate([
+        let estimate = try #require(Tri.estimate([
             Anchor(lat: 50.0, lon: 9.0, distKm: 5),
             Anchor(lat: 50.0, lon: 9.3, distKm: 5),
         ]))
@@ -124,7 +124,7 @@ struct TriangulationTests {
 
     @Test("A single anchor returns the anchor position")
     func singleAnchorReturnsAnchorPosition() throws {
-        let estimate = try #require(Tri.trilaterate([Anchor(lat: 51.1, lon: 8.8, distKm: 10)]))
+        let estimate = try #require(Tri.estimate([Anchor(lat: 51.1, lon: 8.8, distKm: 10)]))
         #expect(equal(estimate.lat, 51.1, precision: 6))
         #expect(equal(estimate.lon, 8.8, precision: 6))
     }
@@ -313,22 +313,6 @@ struct TriangulationTests {
             Tri.adjustedRssi(-100, txDbm: 22, txAntennaDbi: 1, rxAntennaDbi: 7),
             precision: 6
         ))
-    }
-
-    @Test("Hardware presets are sensible")
-    func hardwarePresetsAreSensible() {
-        #expect(Tri.txPresetDbm("RAK4631") == 22)
-        #expect(Tri.txPresetDbm("RAK_WISMESH_TAP") == 27)
-        #expect(Tri.txPresetDbm("HELTEC_V3") == 21)
-        #expect(Tri.txPresetDbm("TBEAM") == 22)
-        #expect(Tri.txPresetDbm(nil) == 20)
-        #expect(Tri.txPresetDbm("SOME_FUTURE_BOARD") == 20)
-    }
-
-    @Test("dBm to watts conversion")
-    func dbmToWatts() {
-        #expect(equal(Tri.dbmToWatts(27), 0.5, precision: 2))
-        #expect(equal(Tri.dbmToWatts(30), 1.0, precision: 2))
     }
 
     // MARK: - Position precision

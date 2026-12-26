@@ -29,12 +29,11 @@ struct FirmwareFileInspectorTests {
         return image
     }
 
-    private static func uf2Block(family: UInt32?, address: UInt32 = 0x26000) -> Data {
+    private static func uf2Block(family: UInt32?) -> Data {
         var block = Data(count: 512)
         writeUInt32LE(FirmwareFileInspector.uf2MagicStart0, into: &block, at: 0)
         writeUInt32LE(FirmwareFileInspector.uf2MagicStart1, into: &block, at: 4)
         writeUInt32LE(family == nil ? 0 : FirmwareFileInspector.uf2FlagFamilyId, into: &block, at: 8)
-        writeUInt32LE(address, into: &block, at: 12)
         writeUInt32LE(family ?? 0x1234, into: &block, at: 28)
         return block
     }
@@ -115,12 +114,11 @@ struct FirmwareFileInspectorTests {
         #expect(FirmwareFileInspector.espImageChipId(Data([0x00, 0x01])) == nil)
     }
 
-    @Test("UF2 header: family id and first address")
+    @Test("UF2 header: family id")
     func uf2Header() {
         let block = Self.uf2Block(family: UF2Family.nrf52840)
         #expect(FirmwareFileInspector.isUF2(block))
         #expect(FirmwareFileInspector.uf2FamilyId(block) == UF2Family.nrf52840)
-        #expect(FirmwareFileInspector.uf2FirstTargetAddress(block) == 0x26000)
         // Family flag cleared → offset 28 is a file size, not a family.
         #expect(FirmwareFileInspector.uf2FamilyId(Self.uf2Block(family: nil)) == nil)
         #expect(FirmwareFileInspector.uf2FamilyId(Data(count: 100)) == nil)
@@ -138,9 +136,7 @@ struct FirmwareFileInspectorTests {
         try Self.fakeEspAppImage(chipId: 0x0009, version: "2.7.26.54e0d8d", project: "firmware").write(to: url)
 
         let ok = FirmwareFileInspector.inspect(fileURL: url, expected: .esp32s3, kind: .espOtaBin, target: Self.heltecTarget)
-        #expect(ok.errors.isEmpty)
-        #expect(ok.warnings.isEmpty)
-        #expect(ok.detectedChip == "ESP32-S3")
+        #expect(!ok.items.contains { $0.level == .error || $0.level == .warning })
         #expect(ok.detectedVersion == "2.7.26.54e0d8d")
         #expect(ok.items.contains(.chipOk("ESP32-S3")))
         #expect(ok.items.contains(.nameOk(target: "heltec-v3")))
@@ -148,7 +144,7 @@ struct FirmwareFileInspectorTests {
         let wrong = FirmwareFileInspector.inspect(fileURL: url, expected: .esp32c3, kind: .espOtaBin, target: Self.heltecTarget)
         #expect(wrong.hasErrors)
         #expect(wrong.items.contains(.chipMismatch(found: "ESP32-S3", expected: "ESP32-C3")))
-        #expect(wrong.errors.count == 1)
+        #expect(wrong.items.filter { $0.level == .error }.count == 1)
     }
 
     @Test("ESP image without app descriptor is reported as factory/bootloader image")
@@ -224,7 +220,7 @@ struct FirmwareFileInspectorTests {
         #expect(!result.hasErrors)
         #expect(result.items.contains(.chipUnverified(found: "ESP32-C3")))
         #expect(result.items.contains(.noTarget))
-        #expect(result.warnings.count == 2)
+        #expect(result.items.filter { $0.level == .warning }.count == 2)
     }
 
     // MARK: - inspect: UF2
@@ -238,7 +234,7 @@ struct FirmwareFileInspectorTests {
 
         let ok = FirmwareFileInspector.inspect(fileURL: url, expected: .nrf52840, kind: .uf2, target: "rak4631")
         #expect(!ok.hasErrors)
-        #expect(ok.detectedChip == "nRF52840")
+        #expect(ok.items.contains(.chipOk("nRF52840")))
         #expect(ok.detectedVersion == "2.7.26")
 
         let wrong = FirmwareFileInspector.inspect(fileURL: url, expected: .rp2040, kind: .uf2, target: "rak4631")
@@ -272,8 +268,8 @@ struct FirmwareFileInspectorTests {
         #expect(filtered.keys.sorted() == ["b.bin"])
 
         let extracted = directory.appendingPathComponent("out")
-        let result = try MapZIPArchive.extract(from: zipURL, to: extracted)
-        #expect(result.paths.sorted() == ["a.txt", "b.bin"])
+        try MapZIPArchive.extract(from: zipURL, to: extracted)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: extracted.path).sorted() == ["a.txt", "b.bin"])
         #expect(try Data(contentsOf: extracted.appendingPathComponent("a.txt")) == text)
     }
 

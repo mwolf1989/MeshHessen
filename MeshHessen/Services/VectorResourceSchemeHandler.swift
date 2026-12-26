@@ -7,32 +7,6 @@ struct VectorResourceRequest: Equatable, Sendable {
 }
 
 enum VectorResourceURLCodec {
-    static func encode(
-        _ remoteURL: URL,
-        resourceType: VectorResourceType = .unknown
-    ) throws -> URL {
-        guard let scheme = remoteURL.scheme?.lowercased(),
-              scheme == "http" || scheme == "https",
-              remoteURL.host?.isEmpty == false else {
-            throw VectorTileCacheError.unsupportedRemoteURL
-        }
-
-        let encoded = Data(remoteURL.absoluteString.utf8)
-            .base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-        var components = URLComponents()
-        components.scheme = VectorResourceSchemeHandler.scheme
-        components.host = "fetch"
-        components.path = "/\(encoded)"
-        components.queryItems = [URLQueryItem(name: "type", value: resourceType.rawValue)]
-        guard let result = components.url else {
-            throw VectorTileCacheError.unsupportedRemoteURL
-        }
-        return result
-    }
-
     static func decode(_ url: URL) -> VectorResourceRequest? {
         guard url.scheme?.caseInsensitiveCompare(VectorResourceSchemeHandler.scheme) == .orderedSame,
               url.host?.caseInsensitiveCompare("fetch") == .orderedSame else {

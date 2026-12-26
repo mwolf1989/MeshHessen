@@ -428,12 +428,12 @@ struct NodeRenumberTests {
 
         #expect(store.remapNode(from: oldA, to: newA) >= 4)
 
-        #expect(store.fetchDirectMessages(partnerNodeId: oldA).isEmpty)
-        let rows = store.fetchDirectMessages(partnerNodeId: newA)
+        #expect(store.fetchDirectMessagePage(partnerNodeId: oldA).messages.isEmpty)
+        let rows = store.fetchDirectMessagePage(partnerNodeId: newA).messages
         #expect(rows.count == 2)
         #expect(rows.contains { $0.fromId == newA && $0.toId == me })
         #expect(rows.contains { $0.fromId == me && $0.toId == newA })
-        #expect(store.fetchChannelMessages(channelIndex: 0).map(\.fromId) == [newA])
+        #expect(store.fetchChannelMessagePage(channelIndex: 0).messages.map(\.fromId) == [newA])
 
         // The derived key moved too: the same message under the new number hits the same row.
         var again = received

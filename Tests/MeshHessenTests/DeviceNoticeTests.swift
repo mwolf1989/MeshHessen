@@ -97,7 +97,6 @@ struct DeviceNoticeTests {
 
         let future = DeviceNotice(type: NoticeType(rawValue: 4242) ?? .unset, level: .warning, message: "Future")
         #expect(future.type == .UNRECOGNIZED(4242))
-        #expect(!future.isTyped)
         let described = future.describe()
         #expect(described.title == "Notice from the device")
         #expect(described.text == "Future")

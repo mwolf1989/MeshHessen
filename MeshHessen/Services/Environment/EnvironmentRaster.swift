@@ -17,11 +17,6 @@ enum EnvironmentRaster {
         let minLatitude: Double
         let maxLongitude: Double
         let maxLatitude: Double
-
-        func pixel(x: Int, y: Int) -> (r: UInt8, g: UInt8, b: UInt8, a: UInt8) {
-            let offset = (y * width + x) * 4
-            return (pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3])
-        }
     }
 
     /// - Parameters:

@@ -133,7 +133,7 @@ struct MentionTests {
     @Test("Plain text shows names for notifications")
     func plainText() {
         #expect(MessageFormatting.plainText("**hey** @!ffccee11", mentionName: { Self.names[$0] }) == "hey @Georg")
-        #expect(MessageFormatting.plainText("hey @!ffccee11") == "hey @!ffccee11")
+        #expect(MessageFormatting.plainText("hey @!ffccee11", mentionName: { _ in nil }) == "hey @!ffccee11")
     }
 
     @MainActor

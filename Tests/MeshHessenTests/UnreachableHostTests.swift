@@ -46,7 +46,8 @@ struct UnreachableHostTests {
             useTLS: false,
             clientID: "test"
         )
-        let states = await service.states()
+        let (states, continuation) = AsyncStream.makeStream(of: MqttProxyService.State.self)
+        await service.setStateHandler { continuation.yield($0) }
         await service.start(configuration: configuration)
 
         var isWaitingToReconnect = false

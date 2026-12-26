@@ -129,33 +129,9 @@ final class Router {
 
     // MARK: - Programmatic Navigation
 
-    func navigateToChannel(_ channelId: Int) {
-        navigationState.selectedTab = .messages
-        navigationState.messages = .channels(channelId: channelId)
-        syncTabToAppState()
-    }
-
-    func navigateToDirectMessage(nodeNum: UInt32) {
-        navigationState.selectedTab = .messages
-        navigationState.messages = .directMessages(userNum: nodeNum)
-        syncTabToAppState()
-    }
-
-    func navigateToNodeDetail(nodeNum: UInt32) {
-        navigationState.selectedTab = .nodes
-        navigationState.nodeListSelectedNodeNum = nodeNum
-        syncTabToAppState()
-    }
-
     func navigateToNodeOnMap(nodeNum: UInt32) {
         navigationState.selectedTab = .map
         navigationState.map = .selectedNode(nodeNum)
         syncTabToAppState()
-    }
-
-    func navigateToSettings(_ page: SettingsNavigationState) {
-        navigationState.selectedTab = .settings
-        navigationState.settings = page
-        // Settings is a separate window — no MainTab sync needed
     }
 }

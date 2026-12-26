@@ -160,7 +160,5 @@ struct StoreForwardReplayTests {
             results.append(seen.noteFirstSeen(from: step.from, id: step.id))
         }
         #expect(results == [true, true, true, false, true, true, true])
-        #expect(seen.count == 2)
-        #expect(SeenTextKeys().capacity == 2048)
     }
 }

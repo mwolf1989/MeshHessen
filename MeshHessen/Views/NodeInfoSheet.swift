@@ -500,7 +500,7 @@ struct NodeInfoSheet: View {
                 }
                 if let pax = node.paxMetrics {
                     GridRow {
-                        Text("PAX Counter").foregroundStyle(.secondary)
+                        Text("Pax Counter").foregroundStyle(.secondary)
                         Text("Wi-Fi \(pax.wifi) · BLE \(pax.ble)")
                     }
                 }

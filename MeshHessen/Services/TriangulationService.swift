@@ -36,25 +36,6 @@ enum TriangulationService {
         rssi - ((txDbm + txAntennaDbi + rxAntennaDbi) - (referenceTxDbm + 2 * referenceAntennaDbi))
     }
 
-    /// Typical maximum TX power (dBm) by hardware model string — a starting value only.
-    static func txPresetDbm(_ hardwareModel: String?) -> Double {
-        let model = (hardwareModel ?? "").uppercased().replacingOccurrences(of: "_", with: "")
-        if model.contains("WISMESH") { return 27 }
-        if model.contains("RAK") { return 22 }
-        if model.contains("STATION") { return 30 }
-        if model.contains("HELTEC") && model.contains("V4") { return 27 }
-        if model.contains("HELTEC") { return 21 }
-        if model.contains("TBEAM") { return 22 }
-        if model.contains("TLORA") { return 21 }
-        if model.contains("TDECK") { return 22 }
-        if model.contains("TECHO") { return 22 }
-        return 20
-    }
-
-    static func dbmToWatts(_ dbm: Double) -> Double {
-        pow(10, dbm / 10) / 1000
-    }
-
     // MARK: - Robust link value
 
     /// Sorts, trims `trimFraction` off each end (rounded down, so small samples are a plain
@@ -228,11 +209,6 @@ enum TriangulationService {
         var altLon: Double?
 
         var hasAlternative: Bool { altLat != nil && altLon != nil }
-    }
-
-    /// Best position only; nil without anchors.
-    static func trilaterate(_ anchors: [Anchor]) -> (lat: Double, lon: Double)? {
-        estimate(anchors).map { ($0.lat, $0.lon) }
     }
 
     /// Geographic bounding box of the grid scan (each anchor padded by distance + position

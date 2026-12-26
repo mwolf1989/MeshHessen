@@ -257,10 +257,9 @@ struct ConnectionUXTests {
 
     @Test("Battery header text: plug, percent, voltage only, nothing")
     func batteryHeaderText() {
-        #expect(BatteryDisplay.headerText(level: 101, voltage: 4.2) == "🔌")
-        #expect(BatteryDisplay.headerText(level: 87, voltage: 3.98) == "🔋 87 %")
-        #expect(BatteryDisplay.headerText(level: 0, voltage: 3.98) == "🔋 3.98 V")
-        #expect(BatteryDisplay.headerText(level: 0, voltage: 0) == "")
+        #expect(BatteryReading(level: 101, voltage: 4.2).map(BatteryDisplay.headerText) == "🔌")
+        #expect(BatteryReading(level: 87, voltage: 3.98).map(BatteryDisplay.headerText) == "🔋 87 %")
+        #expect(BatteryReading(level: 0, voltage: 3.98).map(BatteryDisplay.headerText) == "🔋 3.98 V")
         #expect(BatteryReading(level: 0, voltage: 0) == nil)
     }
 

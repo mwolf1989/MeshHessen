@@ -353,7 +353,7 @@ struct MeshObservatoryStoreTests {
         ))
         #expect(snapshot.graph.ids == [me, r1, x])
         #expect(snapshot.graph.nodes[r1]?.name == "Relay")
-        #expect(snapshot.graph.nodes[r1]?.isRouter == true)
+        #expect(snapshot.graph.nodes[r1]?.roleLabel == Meshtastic_Config.DeviceConfig.Role.router.displayLabel)
         #expect(snapshot.graph.nodes[r1]?.latitude == 50.2)
         #expect(snapshot.graph.nodes[x]?.name == "Renamed in the app")
         #expect(snapshot.graph.edges.count == 2)

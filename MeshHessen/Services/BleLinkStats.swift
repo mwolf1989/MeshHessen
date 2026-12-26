@@ -8,8 +8,6 @@ enum BleReadOutcome: String, Sendable {
     case empty
     /// GATT error, timeout or no link.
     case failed
-    /// The device is reported unreachable — the link is probably gone.
-    case unreachable
 }
 
 /// Why a drain (read-until-empty run) was started.
@@ -114,7 +112,7 @@ final class BleLinkStats: @unchecked Sendable {
                 bytesIn += bytes
             case .empty:
                 readsEmpty += 1
-            case .failed, .unreachable:
+            case .failed:
                 readFailures += 1
             }
         }

@@ -291,8 +291,6 @@ struct AdminConfigurationParityTests {
             AdminNodeAction.removeFixedPosition.adminMessage().payloadVariant
                 == .removeFixedPosition(true)
         )
-        #expect(AdminNodeAction.factoryResetDevice(afterSeconds: 2).requiresDestructiveConfirmation)
-        #expect(!AdminNodeAction.reboot(afterSeconds: 2).requiresDestructiveConfirmation)
     }
 
     @Test("NodeDB reset is recognized as a rebooting local action")

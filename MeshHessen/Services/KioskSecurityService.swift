@@ -255,12 +255,6 @@ final class KioskState {
         errorMessage = nil
     }
 
-    func enable(with password: String) async throws {
-        try await setPassword(password)
-        settings.kioskModeEnabled = true
-        isLocked = true
-    }
-
     func disable() {
         settings.kioskModeEnabled = false
         isLocked = false

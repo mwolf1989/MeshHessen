@@ -25,7 +25,7 @@ enum NodeInfoRequestType: String, CaseIterable, Identifiable, Codable, Sendable 
         case .powerMetrics:      return String(localized: "Power metrics")
         case .localStats:        return String(localized: "Local statistics")
         case .hostMetrics:       return String(localized: "Host metrics")
-        case .paxCounter:        return String(localized: "PAX counter")
+        case .paxCounter:        return String(localized: "Pax counter")
         case .neighborInfo:      return String(localized: "Neighbor info (direct neighbours)")
         }
     }

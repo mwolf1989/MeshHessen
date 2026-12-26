@@ -25,10 +25,6 @@ struct VectorResourceResponse: Sendable, Equatable {
     let statusCode: Int
     let headers: [String: String]
     let body: Data?
-
-    var mimeType: String? {
-        headers.first { $0.key.caseInsensitiveCompare("Content-Type") == .orderedSame }?.value
-    }
 }
 
 struct VectorHTTPClientResponse: Sendable {

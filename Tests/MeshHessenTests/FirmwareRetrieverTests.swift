@@ -88,7 +88,6 @@ struct FirmwareRetrieverTests {
         #expect(app0?.name == "firmware-heltec-v3-2.7.26.54e0d8d.bin")
         #expect(app0?.bytes == 2_109_248)
         #expect(app0?.md5 == "d7e2dba98f7ecdebdad7bc64550eeae1")
-        #expect(FirmwareRetriever.manifestMcu(data) == "esp32s3")
         #expect(FirmwareRetriever.otaEntry(inManifest: Data(#"{"files":[{"name":"x.bin","part_name":"spiffs"}]}"#.utf8)) == nil)
         #expect(FirmwareRetriever.otaEntry(inManifest: Data("not json".utf8)) == nil)
 

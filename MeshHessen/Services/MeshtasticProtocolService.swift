@@ -6332,8 +6332,6 @@ struct SeenTextKeys {
         self.capacity = max(1, capacity)
     }
 
-    var count: Int { keys.count }
-
     /// True the first time `(from, id)` is seen.
     mutating func noteFirstSeen(from: UInt32, id: UInt32) -> Bool {
         guard id != 0 else { return true }

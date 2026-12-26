@@ -56,33 +56,6 @@ struct ConfigBackupFile: Equatable, Sendable {
     var moduleConfigs: [Meshtastic_ModuleConfig]
     var channels: [Meshtastic_Channel]
 
-    static let topLevelKeys: Set<String> = [
-        "exportedAt", "nodeId", "firmwareVersion", "myInfo", "metadata",
-        "owner", "config", "moduleConfig", "channels",
-    ]
-
-    init(
-        exportedAt: Date?,
-        nodeId: UInt32,
-        firmwareVersion: String,
-        myInfo: Meshtastic_MyNodeInfo? = nil,
-        metadata: Meshtastic_DeviceMetadata? = nil,
-        owner: Meshtastic_User? = nil,
-        configs: [Meshtastic_Config] = [],
-        moduleConfigs: [Meshtastic_ModuleConfig] = [],
-        channels: [Meshtastic_Channel] = []
-    ) {
-        self.exportedAt = exportedAt
-        self.nodeId = nodeId
-        self.firmwareVersion = firmwareVersion
-        self.myInfo = myInfo
-        self.metadata = metadata
-        self.owner = owner
-        self.configs = configs
-        self.moduleConfigs = moduleConfigs
-        self.channels = channels
-    }
-
     /// Exports only sections the device actually answered; the session-key
     /// config is device-local and never exported. Unused channel slots are
     /// written as `DISABLED` entries (all eight slots, like Windows).

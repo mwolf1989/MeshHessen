@@ -24,7 +24,6 @@ struct Uf2InfoTests {
     func parseInfo() {
         let info = Uf2VolumeFlasher.parseInfoUf2(Self.infoText)
         #expect(info.bootloaderVersion == "0.9.2")
-        #expect(info.model == "WisBlock RAK4631 Board")
         #expect(info.boardId == "WisBlock-RAK4631-Board")
         #expect(info.softDevice == "S140 version 6.1.1")
     }
@@ -34,7 +33,6 @@ struct Uf2InfoTests {
         let text = "UF2 Bootloader v3.0\r\nModel: Raspberry Pi RP2\r\nBoard-ID: RPI-RP2\r\n"
         let info = Uf2VolumeFlasher.parseInfoUf2(text)
         #expect(info.bootloaderVersion == "3.0")
-        #expect(info.model == "Raspberry Pi RP2")
         #expect(info.boardId == "RPI-RP2")
         #expect(info.softDevice == nil)
     }

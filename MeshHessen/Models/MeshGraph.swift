@@ -71,9 +71,6 @@ struct MeshGraphNode: Equatable, Identifiable, Sendable {
     /// Whether the node rebroadcasts. The firmware relays in every role except Client Mute; a
     /// rebroadcast mode of "none" cannot be seen from outside.
     var relays: Bool { knownRole != .clientMute }
-    /// Set up as infrastructure that always relays; every other role drops its own rebroadcast
-    /// when it hears another station relay the packet first.
-    var isRouter: Bool { knownRole.map(NodeInfo.isScopeRouterRole) ?? false }
     var roleLabel: String { knownRole?.displayLabel ?? role }
 }
 

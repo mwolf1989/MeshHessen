@@ -28,22 +28,12 @@ struct FirmwareCapabilitiesTests {
         #expect(!FirmwareCapabilities.supportsV28("2.7.26"))
     }
 
-    @Test("ESP32 OTA gate starts at 2.7.17")
-    func supportsEsp32Ota() {
-        #expect(FirmwareCapabilities.supportsEsp32Ota("2.7.17"))
-        #expect(FirmwareCapabilities.supportsEsp32Ota("2.7.17.abc123"))
-        #expect(FirmwareCapabilities.supportsEsp32Ota("2.8.0"))
-        #expect(!FirmwareCapabilities.supportsEsp32Ota("2.7.16"))
-        #expect(!FirmwareCapabilities.supportsEsp32Ota("2.6.99"))
-    }
-
     @Test("Missing or unparsable versions never pass a gate")
     func unparsable() {
         for firmware in [nil, "", "garbage", "2", "2.", ".8.1", "v2.8.1"] as [String?] {
             #expect(FirmwareVersion(firmware) == nil)
             #expect(!FirmwareCapabilities.atLeast(firmware, 0, 0))
             #expect(!FirmwareCapabilities.supportsV28(firmware))
-            #expect(!FirmwareCapabilities.supportsEsp32Ota(firmware))
         }
     }
 
