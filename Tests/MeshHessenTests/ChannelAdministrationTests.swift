@@ -116,6 +116,42 @@ struct ChannelAdministrationTests {
         #expect(ChannelSlotAllocator.firstFreeSecondarySlot(usedIndices: 1..<8) == nil)
     }
 
+    @Test("A new channel only goes into a slot the radio reported as free")
+    @MainActor
+    func freeSlotNeedsReport() throws {
+        let harness = try PacketTestHarness.make()
+        defer { harness.cleanUp() }
+        func report(_ index: Int, _ role: Meshtastic_Channel.Role) throws {
+            var fromRadio = Meshtastic_FromRadio()
+            fromRadio.channel = channel(index: index, role: role)
+            harness.service.onVirtualFromRadioPayload(try fromRadio.serializedData())
+        }
+
+        #expect(throws: ChannelManagementError.channelsNotLoaded) {
+            try harness.service.freeSecondaryChannelSlot()
+        }
+        try report(0, .primary)
+        try report(1, .secondary)
+        #expect(throws: ChannelManagementError.channelsNotLoaded) {
+            try harness.service.freeSecondaryChannelSlot()
+        }
+        try report(3, .disabled)
+        #expect(try harness.service.freeSecondaryChannelSlot() == 3)
+
+        for index in 2..<8 { try report(index, .secondary) }
+        #expect(throws: ChannelManagementError.noFreeSecondarySlot) {
+            try harness.service.freeSecondaryChannelSlot()
+        }
+    }
+
+    @Test("Static addresses use the firmware's byte order")
+    func deviceIPv4() {
+        #expect(DeviceIPv4.parse("192.168.1.50") == 0x3201_A8C0)
+        #expect(DeviceIPv4.string(0x3201_A8C0) == "192.168.1.50")
+        #expect(DeviceIPv4.parse("192.168.1") == nil)
+        #expect(DeviceIPv4.parse("192.168.1.256") == nil)
+    }
+
     private func channel(index: Int, role: Meshtastic_Channel.Role) -> Meshtastic_Channel {
         var channel = Meshtastic_Channel()
         channel.index = Int32(index)

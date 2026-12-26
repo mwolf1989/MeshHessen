@@ -344,6 +344,27 @@ enum ChannelPSKValidator {
     }
 }
 
+/// IPv4 addresses as the firmware stores them in `NetworkConfig.IpV4Config`: the first
+/// number is the lowest byte.
+enum DeviceIPv4 {
+    static func parse(_ text: String) -> UInt32? {
+        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return nil }
+        var result: UInt32 = 0
+        for part in parts.reversed() {
+            guard let octet = UInt8(part) else { return nil }
+            result = (result << 8) | UInt32(octet)
+        }
+        return result
+    }
+
+    static func string(_ value: UInt32) -> String {
+        [0, 8, 16, 24]
+            .map { String((value >> UInt32($0)) & 0xff) }
+            .joined(separator: ".")
+    }
+}
+
 enum ChannelSlotAllocator {
     static func firstFreeSecondarySlot(usedIndices: some Sequence<Int>) -> Int? {
         let used = Set(usedIndices)
@@ -353,11 +374,14 @@ enum ChannelSlotAllocator {
 
 enum ChannelManagementError: LocalizedError, Equatable, Sendable {
     case noFreeSecondarySlot
+    case channelsNotLoaded
 
     var errorDescription: String? {
         switch self {
         case .noFreeSecondarySlot:
             return String(localized: "All seven secondary channel slots are already in use.")
+        case .channelsNotLoaded:
+            return String(localized: "The channels of the radio are not fully loaded yet. Try again in a moment.")
         }
     }
 }

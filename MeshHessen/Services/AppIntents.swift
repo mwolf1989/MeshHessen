@@ -5,12 +5,15 @@ import Foundation
 
 enum MeshIntentError: Error, CustomLocalizedStringResourceConvertible {
     case notConnected
+    case notSent
     case message(_ message: String)
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .notConnected:
             return "Not connected to a Meshtastic node."
+        case .notSent:
+            return "The message could not be sent to the radio."
         case .message(let msg):
             return LocalizedStringResource(stringLiteral: msg)
         }
@@ -47,7 +50,9 @@ struct MessageChannelIntent: AppIntent {
             throw MeshIntentError.message("Message exceeds 200 byte limit.")
         }
 
-        await coordinator.sendMessage(trimmed, toChannelIndex: channelIndex)
+        guard await coordinator.sendMessage(trimmed, toChannelIndex: channelIndex) else {
+            throw MeshIntentError.notSent
+        }
         return .result(dialog: "Message sent to channel \(channelIndex).")
     }
 }
@@ -78,12 +83,17 @@ struct MessageNodeIntent: AppIntent {
         guard !trimmed.isEmpty else {
             throw MeshIntentError.message("Message cannot be empty.")
         }
+        guard trimmed.utf8.count <= 200 else {
+            throw MeshIntentError.message("Message exceeds 200 byte limit.")
+        }
 
         guard let nodeId = UInt32(exactly: nodeNumber), nodeId != 0, nodeId != UInt32.max else {
             throw MeshIntentError.message(String(localized: "This is not a valid node number."))
         }
 
-        await coordinator.sendDirectMessage(trimmed, toNodeId: nodeId)
+        guard await coordinator.sendDirectMessage(trimmed, toNodeId: nodeId) else {
+            throw MeshIntentError.notSent
+        }
         return .result(dialog: "Direct message sent to node \(nodeNumber).")
     }
 }
@@ -132,7 +142,9 @@ struct SendSOSIntent: AppIntent {
             throw MeshIntentError.message(String(localized: "SOS is locked in kiosk mode."))
         }
 
-        await coordinator.sendSOSAlert(customText: customText)
+        guard await coordinator.sendSOSAlert(customText: customText) else {
+            throw MeshIntentError.notSent
+        }
         return .result(dialog: "SOS alert sent.")
     }
 }

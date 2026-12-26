@@ -27,6 +27,7 @@ struct ChannelsTabView: View {
                     Task { await coordinator.addMeshHessenChannel() }
                 }
                 .buttonStyle(.bordered)
+                .disabled(!appState.protocolReady)
 
                 if hasDuplicateChannels {
                     Button("Remove Duplicates") {
@@ -40,11 +41,13 @@ struct ChannelsTabView: View {
                     Label("Browse", systemImage: "magnifyingglass")
                 }
                 .buttonStyle(.bordered)
+                .disabled(!appState.protocolReady)
 
                 Button { showAddSheet = true } label: {
                     Label("Add", systemImage: "plus")
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(!appState.protocolReady)
             }
             .padding(12)
 

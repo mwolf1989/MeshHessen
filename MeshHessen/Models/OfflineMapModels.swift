@@ -182,6 +182,8 @@ struct OfflineMapPackage: Codable, Equatable, Identifiable, Sendable {
     var byteCount: Int64
     var createdAt: Date
     var attribution: String
+    /// Tiles that could not be downloaded; nil in imported and older packages.
+    var missingTileCount: Int?
 
     init(
         id: UUID = UUID(),
@@ -193,7 +195,8 @@ struct OfflineMapPackage: Codable, Equatable, Identifiable, Sendable {
         tileCount: Int = 0,
         byteCount: Int64 = 0,
         createdAt: Date = Date(),
-        attribution: String = "© OpenStreetMap contributors"
+        attribution: String = "© OpenStreetMap contributors",
+        missingTileCount: Int? = nil
     ) {
         self.id = id
         self.formatVersion = Self.formatVersion
@@ -206,6 +209,7 @@ struct OfflineMapPackage: Codable, Equatable, Identifiable, Sendable {
         self.byteCount = byteCount
         self.createdAt = createdAt
         self.attribution = attribution
+        self.missingTileCount = missingTileCount
     }
 
     var displaySize: String {

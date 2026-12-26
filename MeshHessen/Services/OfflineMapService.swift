@@ -177,6 +177,8 @@ actor OfflineMapService {
                 )
             }
 
+            // A cancel during the last batch only shows up as failed tiles.
+            try Task.checkCancellation()
             guard downloaded > 0 else {
                 throw OfflineMapError.network(String(localized: "No map tile could be downloaded."))
             }
@@ -192,7 +194,8 @@ actor OfflineMapService {
                 maximumZoom: request.maximumZoom,
                 tileCount: downloaded,
                 byteCount: bytes,
-                attribution: request.descriptor.attribution
+                attribution: request.descriptor.attribution,
+                missingTileCount: failures
             )
             _ = try writeManifest(package, in: stagingDirectory)
             try fileManager.moveItem(at: stagingDirectory, to: finalDirectory)
@@ -473,6 +476,8 @@ final class OfflineMapManager {
     private(set) var totalSizeBytes: Int64 = 0
     private(set) var progress: OfflineMapProgress?
     private(set) var isWorking = false
+    /// Set when the last vector download left out files; raster packages keep their own count.
+    private(set) var vectorDownloadErrors = 0
     var errorMessage: String?
 
     init(
@@ -516,9 +521,10 @@ final class OfflineMapManager {
     func beginVectorDownload(_ request: VectorOfflineDownloadRequest) {
         guard !isWorking else { return }
         startOperation {
-            _ = try await self.vectorDownloader.download(request) { update in
+            let result = try await self.vectorDownloader.download(request) { update in
                 await self.setProgress(update)
             }
+            self.vectorDownloadErrors = result.errors
         }
     }
 
@@ -569,6 +575,7 @@ final class OfflineMapManager {
 
     private func startOperation(_ operation: @escaping @MainActor () async throws -> Void) {
         errorMessage = nil
+        vectorDownloadErrors = 0
         isWorking = true
         activeTask = Task {
             defer {

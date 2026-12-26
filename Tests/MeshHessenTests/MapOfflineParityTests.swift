@@ -144,6 +144,29 @@ struct MapOfflineParityTests {
         #expect(extraction.paths.contains("tiles/osm/1/0/0.png"))
     }
 
+    @Test("A package with failed tiles says how many are missing")
+    func incompleteDownload() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MapOfflineParityTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [FailingZoomTwoProtocol.self]
+        let service = OfflineMapService(rootDirectory: root, session: URLSession(configuration: configuration))
+        let request = OfflineMapDownloadRequest(
+            name: "Test",
+            descriptor: .init(source: .osm, urlTemplate: "https://tiles.example.org/{z}/{x}/{y}.png"),
+            bounds: .hessen,
+            minimumZoom: 1,
+            maximumZoom: 2
+        )
+
+        let package = try await service.download(request) { _ in }
+
+        #expect(package.tileCount == 1)
+        #expect(package.missingTileCount == request.estimatedTileCount - 1)
+        #expect(try await service.packages().first?.missingTileCount == package.missingTileCount)
+    }
+
     @Test("Emergency overlay decoder supports nodes and way centers")
     func emergencyDecoder() throws {
         let json = Data(
@@ -276,4 +299,26 @@ struct MapOfflineParityTests {
             )
         }
     }
+}
+
+/// Serves every tile except those of zoom 2, which answer 503.
+private final class FailingZoomTwoProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(
+                  url: url,
+                  statusCode: url.path.hasPrefix("/2/") ? 503 : 200,
+                  httpVersion: nil,
+                  headerFields: nil
+              )
+        else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data([0x89, 0x50, 0x4E, 0x47]))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

@@ -131,7 +131,9 @@ enum EnvironmentZones {
         for index in 0..<count {
             let value = grid.values[index]
             guard !value.isNaN, grid.alpha[index] > 0.1 else { continue }
-            band[index] = Swift.min(bandCount - 1, Swift.max(0, Int(((value - min) / step).rounded(.down))))
+            // Clamped before the conversion: a broken sensor can report values no Int holds.
+            let position = ((value - min) / step).rounded(.down)
+            band[index] = Int(Swift.min(Double(bandCount - 1), Swift.max(0, position)))
         }
 
         var visited = [Bool](repeating: false, count: count)
