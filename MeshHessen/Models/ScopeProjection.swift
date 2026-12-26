@@ -108,16 +108,6 @@ struct ScopeProjection: Equatable, Sendable {
         )
     }
 
-    /// Great-circle distance (haversine).
-    nonisolated static func distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double) -> Double {
-        let earthRadius = 6_371.0
-        let dLat = (lat2 - lat1) * .pi / 180
-        let dLon = (lon2 - lon1) * .pi / 180
-        let a = sin(dLat / 2) * sin(dLat / 2)
-            + cos(lat1 * .pi / 180) * cos(lat2 * .pi / 180) * sin(dLon / 2) * sin(dLon / 2)
-        return earthRadius * 2 * atan2(sqrt(a), sqrt(1 - a))
-    }
-
     /// Keeps a scope point inside the circle: points beyond the rim move onto it (minus
     /// `margin`) so distant stations still show at their bearing.
     func clampToRim(x: Double, y: Double, margin: Double = 0) -> (x: Double, y: Double, outside: Bool) {

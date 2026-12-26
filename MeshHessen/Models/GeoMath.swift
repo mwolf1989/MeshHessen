@@ -38,6 +38,11 @@ enum GeoMath {
         return earthRadius * 2 * atan2(sqrt(a), sqrt(1 - a))
     }
 
+    /// "850 m" or "1.2 km".
+    nonisolated static func formattedDistance(_ meters: Double) -> String {
+        meters < 1_000 ? String(format: "%.0f m", meters) : String(format: "%.1f km", meters / 1_000)
+    }
+
     /// "47° NE": rounded degrees plus one of eight compass points (German N, NO, O, SO, …).
     nonisolated static func formattedBearing(_ degrees: Double) -> String {
         var sector = Int((degrees / 45).rounded()) % 8

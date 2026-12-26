@@ -1,7 +1,6 @@
 import AppKit
 import Foundation
 import Observation
-import UserNotifications
 
 import SwiftProtobuf
 
@@ -67,7 +66,13 @@ final class DeviceNoticeCenter {
         guard !(NSApp?.isActive ?? false), SettingsService.shared.messageNotificationsEnabled else { return }
         let body = detail.isEmpty ? text : "\(text)\n\(detail)".trimmingCharacters(in: .whitespacesAndNewlines)
         let identifier = "mh-device-notice-\(notice.dedupeKey.hashValue)"
-        Task { await Self.postSystemNotification(identifier: identifier, title: title, body: body) }
+        // UNUserNotificationCenter traps outside an app bundle (e.g. `swift test`).
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        Task {
+            await SystemNotificationService.shared.deliver(
+                AppNotification(identifier: identifier, title: title, body: body)
+            )
+        }
     }
 
     // MARK: - Refused requests
@@ -116,29 +121,5 @@ final class DeviceNoticeCenter {
         hideTask?.cancel()
         hideTask = nil
         current = nil
-    }
-
-    // MARK: - System notification
-
-    private nonisolated static func postSystemNotification(identifier: String, title: String, body: String) async {
-        // UNUserNotificationCenter traps outside an app bundle (e.g. `swift test`).
-        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
-        let center = UNUserNotificationCenter.current()
-        guard await MessageNotificationService.isAuthorized(center) else {
-            AppLogger.shared.log("[Notifications] Device notice notification not authorized", debug: true)
-            return
-        }
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        do {
-            try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
-        } catch {
-            AppLogger.shared.log(
-                "[Notifications] Device notice notification failed: \(error.localizedDescription)",
-                debug: true
-            )
-        }
     }
 }

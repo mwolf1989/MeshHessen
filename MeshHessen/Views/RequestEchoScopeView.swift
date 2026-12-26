@@ -246,9 +246,9 @@ struct ScopeScene {
                 nodeId: observation.fromId,
                 point: point,
                 outside: clamped.outside,
-                distanceKm: ScopeProjection.distanceKm(
-                    lat1: projection.centerLat, lon1: projection.centerLon, lat2: pos.lat, lon2: pos.lon
-                ),
+                distanceKm: GeoMath.distanceMeters(
+                    from: (projection.centerLat, projection.centerLon), to: (pos.lat, pos.lon)
+                ) / 1_000,
                 hops: observation.hops,
                 viaMqtt: observation.viaMqtt,
                 shortName: names.short,

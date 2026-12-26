@@ -281,10 +281,6 @@ enum RequestEchoRoute {
     }
 }
 
-private extension String {
-    var nonEmpty: String? { isEmpty ? nil : self }
-}
-
 // MARK: - Tabs
 
 enum RequestEchoTab: String, CaseIterable, Identifiable {

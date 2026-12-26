@@ -750,7 +750,3 @@ private func notice(_ text: LocalizedStringKey, systemImage: String, color: Colo
         .foregroundStyle(color)
         .fixedSize(horizontal: false, vertical: true)
 }
-
-private extension String {
-    var nonEmpty: String? { isEmpty ? nil : self }
-}

@@ -135,7 +135,7 @@ actor VectorTileCacheService {
             try Task.checkCancellation()
 
             if result.statusCode == 204 {
-                markMissing(at: missingURL)
+                persist(Data(), at: missingURL)
                 return Self.response(statusCode: 204)
             }
             // Only 204 means "this tile is empty". The server answers 404 for a source it does
@@ -321,18 +321,6 @@ actor VectorTileCacheService {
         return Date().timeIntervalSince(modified) > missingMarkerLifetime
     }
 
-    private func markMissing(at url: URL) {
-        do {
-            try FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try Data().write(to: url, options: .atomic)
-        } catch {
-            AppLogger.shared.log("Vector tile missing marker write failed for \(url.lastPathComponent): \(error)")
-        }
-    }
-
     private nonisolated static func response(
         statusCode: Int,
         body: Data? = nil,
@@ -350,7 +338,7 @@ actor VectorTileCacheService {
         )
     }
 
-    private nonisolated static var defaultCacheBaseDirectory: URL {
+    nonisolated static var defaultCacheBaseDirectory: URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         return support

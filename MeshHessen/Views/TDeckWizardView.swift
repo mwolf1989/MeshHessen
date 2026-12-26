@@ -66,17 +66,7 @@ struct TDeckWizardView: View {
         .sheet(isPresented: $showRegionPicker) {
             TDeckRegionPickerView(bounds: $customBounds)
         }
-        .alert(
-            "T-Deck Map Assistant",
-            isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )
-        ) {
-            Button("OK") { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .errorAlert("T-Deck Map Assistant", message: $errorMessage)
         .interactiveDismissDisabled(isTransferring || isExporting)
         .onDisappear {
             transferTask?.cancel()

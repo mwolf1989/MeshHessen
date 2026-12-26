@@ -49,11 +49,7 @@ final class LocationLogger {
             fileManager.createFile(atPath: fileURL.path, contents: header.data(using: .utf8))
         }
 
-        guard let data = line.data(using: .utf8),
-              let handle = try? FileHandle(forWritingTo: fileURL) else { return }
-        handle.seekToEndOfFile()
-        handle.write(data)
-        try? handle.close()
+        try? FileHandle.append(Data(line.utf8), to: fileURL)
     }
 
     /// Read all logged positions for a node, returning them in chronological order.

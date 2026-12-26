@@ -215,7 +215,7 @@ struct NodesTabView: View {
 
             TableColumn("Distance", sortUsing: NodeColumnComparator(column: .distance)) { node in
                 if node.distanceMeters > 0 {
-                    Text(formattedDistance(node.distanceMeters)).font(.caption)
+                    Text(GeoMath.formattedDistance(node.distanceMeters)).font(.caption)
                 } else {
                     Text("-").foregroundStyle(.secondary)
                 }
@@ -445,12 +445,6 @@ struct NodesTabView: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(value, forType: .string)
     }
-
-    private func formattedDistance(_ meters: Double) -> String {
-        meters >= 1_000
-            ? String(format: "%.1f km", meters / 1_000)
-            : String(format: "%.0f m", meters)
-    }
 }
 
 // MARK: - Node tile
@@ -617,7 +611,7 @@ private struct NodeTileView: View {
             metric(systemImage: "location.fill", title: "Position") {
                 HStack(spacing: 5) {
                     if node.distanceMeters > 0 {
-                        Text(formattedDistance)
+                        Text(GeoMath.formattedDistance(node.distanceMeters))
                     }
                     if let altitude = node.altitude {
                         Text("\(altitude) m")
@@ -765,12 +759,6 @@ private struct NodeTileView: View {
         return .secondary.opacity(0.25)
     }
 
-    private var formattedDistance: String {
-        node.distanceMeters >= 1_000
-            ? String(format: "%.1f km", node.distanceMeters / 1_000)
-            : String(format: "%.0f m", node.distanceMeters)
-    }
-
     private var accessibilitySummary: Text {
         var details = [node.name, node.nodeId]
         if node.isOwnNode { details.append(String(localized: "Own node")) }
@@ -783,7 +771,7 @@ private struct NodeTileView: View {
         } else if node.batteryLevel > 0 {
             details.append(String(localized: "\(Int(node.batteryLevel)) percent battery"))
         }
-        if node.distanceMeters > 0 { details.append(formattedDistance) }
+        if node.distanceMeters > 0 { details.append(GeoMath.formattedDistance(node.distanceMeters)) }
         return Text(details.joined(separator: ", "))
     }
 }

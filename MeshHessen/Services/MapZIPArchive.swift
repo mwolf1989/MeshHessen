@@ -46,7 +46,7 @@ enum MapZIPArchive {
             guard data.count < Int(UInt32.max) else {
                 throw OfflineMapError.packageTooLarge(files.count)
             }
-            let checksum = crc32(for: data)
+            let checksum = NodeIdentityRules.crc32(data)
             let date = dosDate(for: (try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date())
 
             var header = Data()
@@ -298,7 +298,7 @@ enum MapZIPArchive {
         default:
             throw OfflineMapError.unsupportedArchiveCompression(entry.compression)
         }
-        guard payload.count == entry.uncompressedSize, crc32(for: payload) == entry.checksum else {
+        guard payload.count == entry.uncompressedSize, NodeIdentityRules.crc32(payload) == entry.checksum else {
             throw OfflineMapError.invalidPackage
         }
         return payload
@@ -402,13 +402,6 @@ enum MapZIPArchive {
         }
         guard status == Z_OK else { throw OfflineMapError.invalidPackage }
         return output
-    }
-
-    private static func crc32(for data: Data) -> UInt32 {
-        data.withUnsafeBytes { buffer in
-            guard let baseAddress = buffer.bindMemory(to: Bytef.self).baseAddress else { return 0 }
-            return UInt32(zlib.crc32(0, baseAddress, uInt(data.count)))
-        }
     }
 
     private static func dosDate(for date: Date) -> (time: UInt16, date: UInt16) {

@@ -45,14 +45,7 @@ struct TelemetryPollingSheet: View {
         }
         .padding(20)
         .frame(minWidth: 560, minHeight: 380)
-        .alert(
-            "Polling",
-            isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
-        ) {
-            Button("OK", role: .cancel) { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .errorAlert("Polling", message: $errorMessage)
         .onChange(of: newType) { _, type in
             newInterval = max(newInterval, TelemetryPollPlan.minimumIntervalMinutes(for: type))
         }

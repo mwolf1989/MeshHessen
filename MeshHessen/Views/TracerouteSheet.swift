@@ -23,7 +23,7 @@ struct TracerouteSheet: View {
     @State private var showImporter = false
     @State private var showExporter = false
     @State private var showDeleteConfirmation = false
-    @State private var exportDocument: TracerouteJSONDocument?
+    @State private var exportDocument: JSONDocument?
     @State private var linkProfile: LinkProfileRequest?
 
     private let store = TracerouteStore.shared
@@ -149,20 +149,7 @@ struct TracerouteSheet: View {
         } message: {
             Text("This permanently deletes \(selection.count) saved traceroute(s).")
         }
-        .alert("Traceroute", isPresented: errorPresented) {
-            Button("OK", role: .cancel) { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? String(localized: "Unknown error"))
-        }
-    }
-
-    private var errorPresented: Binding<Bool> {
-        Binding(
-            get: { errorMessage != nil },
-            set: { presented in
-                if !presented { errorMessage = nil }
-            }
-        )
+        .errorAlert("Traceroute", message: $errorMessage)
     }
 
     private func selectionBinding(for result: TracerouteResult) -> Binding<Bool> {
@@ -270,7 +257,7 @@ struct TracerouteSheet: View {
     private func prepareExport() {
         do {
             let data = try store.exportData(for: selectedResults)
-            exportDocument = TracerouteJSONDocument(data: data)
+            exportDocument = JSONDocument(data: data)
             showExporter = true
         } catch {
             errorMessage = error.localizedDescription
@@ -601,7 +588,7 @@ private struct TracerouteHopRow: View {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.down")
                     if let distanceToNext {
-                        Text(formattedDistance(distanceToNext))
+                        Text(GeoMath.formattedDistance(distanceToNext))
                     } else {
                         Text("Unknown distance")
                     }
@@ -611,13 +598,6 @@ private struct TracerouteHopRow: View {
                 .padding(.leading, 27)
             }
         }
-    }
-
-    private func formattedDistance(_ metres: Double) -> String {
-        if metres >= 1_000 {
-            return String(format: "%.1f km", metres / 1_000)
-        }
-        return String(format: "%.0f m", metres)
     }
 
     private func snrColor(_ snr: Float) -> Color {
@@ -686,26 +666,5 @@ private struct TracerouteComparisonView: View {
         }
         .background(Color.secondary.opacity(0.035))
         .clipShape(.rect(cornerRadius: 8))
-    }
-}
-
-private struct TracerouteJSONDocument: FileDocument {
-    static let readableContentTypes: [UTType] = [.json]
-
-    let data: Data
-
-    init(data: Data) {
-        self.data = data
-    }
-
-    init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        self.data = data
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
     }
 }

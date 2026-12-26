@@ -19,21 +19,6 @@ enum MessageStorageContext: Hashable, Sendable {
     }
 }
 
-/// Retention choices shared by persistence and settings UI.
-enum MessageHistoryRetention: Int, CaseIterable, Identifiable, Sendable {
-    case thirtyDays = 30
-    case ninetyDays = 90
-    case oneYear = 365
-    case unlimited = 0
-
-    var id: Int { rawValue }
-
-    func cutoffDate(relativeTo referenceDate: Date = Date()) -> Date? {
-        guard rawValue > 0 else { return nil }
-        return Calendar.current.date(byAdding: .day, value: -rawValue, to: referenceDate)
-    }
-}
-
 /// User-selectable scope for deleting a channel or direct-message history.
 enum MessageHistoryDeletionScope: Equatable, Sendable {
     case all

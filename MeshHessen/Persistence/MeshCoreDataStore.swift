@@ -63,51 +63,23 @@ final class MeshCoreDataStore {
         let context = persistenceController.newBackgroundContext()
 
         context.performAndWait {
-            var migratedColors = 0
-            var migratedNotes = 0
-
-            for key in allKeys {
-                if key.hasPrefix("nodeColor_") {
-                    let hexPart = String(key.dropFirst("nodeColor_".count))
-                    guard let nodeNum = UInt32(hexPart, radix: 16), nodeNum > 0 else { continue }
-                    guard let colorHex = defaults.string(forKey: key), !colorHex.isEmpty else { continue }
-
-                    let request = NSFetchRequest<NSManagedObject>(entityName: "MHNodeEntity")
-                    request.fetchLimit = 1
-                    request.predicate = NSPredicate(format: "nodeNum == %lld", Int64(nodeNum))
-
-                    if let node = try? context.fetch(request).first {
-                        let existing = node.value(forKey: "colorHex") as? String ?? ""
-                        if existing.isEmpty {
-                            node.setValue(colorHex, forKey: "colorHex")
-                            migratedColors += 1
-                        }
-                    }
-                }
-
-                if key.hasPrefix("nodeNote_") {
-                    let hexPart = String(key.dropFirst("nodeNote_".count))
-                    guard let nodeNum = UInt32(hexPart, radix: 16), nodeNum > 0 else { continue }
-                    guard let note = defaults.string(forKey: key), !note.isEmpty else { continue }
-
-                    let request = NSFetchRequest<NSManagedObject>(entityName: "MHNodeEntity")
-                    request.fetchLimit = 1
-                    request.predicate = NSPredicate(format: "nodeNum == %lld", Int64(nodeNum))
-
-                    if let node = try? context.fetch(request).first {
-                        let existing = node.value(forKey: "note") as? String ?? ""
-                        if existing.isEmpty {
-                            node.setValue(note, forKey: "note")
-                            migratedNotes += 1
-                        }
-                    }
+            var migrated = 0
+            for (prefix, attribute) in [("nodeColor_", "colorHex"), ("nodeNote_", "note")] {
+                for key in allKeys where key.hasPrefix(prefix) {
+                    guard let nodeNum = UInt32(key.dropFirst(prefix.count), radix: 16), nodeNum > 0,
+                          let value = defaults.string(forKey: key), !value.isEmpty,
+                          let node = self.fetchFirst("MHNodeEntity", "nodeNum == %lld", nodeNum, in: context),
+                          (node.value(forKey: attribute) as? String ?? "").isEmpty
+                    else { continue }
+                    node.setValue(value, forKey: attribute)
+                    migrated += 1
                 }
             }
 
             self.save(context: context, label: "migration-colors-notes")
 
-            if migratedColors + migratedNotes > 0 {
-                AppLogger.shared.log("[Migration] UserDefaults → CoreData: colors=\(migratedColors), notes=\(migratedNotes)")
+            if migrated > 0 {
+                AppLogger.shared.log("[Migration] UserDefaults → CoreData: \(migrated) colors and notes")
             }
         }
     }
@@ -147,7 +119,7 @@ final class MeshCoreDataStore {
     /// `unlimited` deliberately performs no write.
     @discardableResult
     func enforceMessageRetention(
-        _ retention: MessageHistoryRetention,
+        _ retention: RetentionPeriod,
         relativeTo referenceDate: Date = Date()
     ) -> Int {
         guard let cutoff = retention.cutoffDate(relativeTo: referenceDate) else { return 0 }
@@ -248,12 +220,7 @@ final class MeshCoreDataStore {
     func setConversationUnread(partnerNodeId: UInt32, hasUnread: Bool) {
         let context = persistenceController.newBackgroundContext()
         context.performAndWait {
-            let request = NSFetchRequest<NSManagedObject>(entityName: "MHConversationEntity")
-            request.fetchLimit = 1
-            request.predicate = NSPredicate(format: "partnerNodeId == %lld", Int64(partnerNodeId))
-
-            let existingObject = try? context.fetch(request).first
-            let object = existingObject
+            let object = fetchFirst("MHConversationEntity", "partnerNodeId == %lld", partnerNodeId, in: context)
                 ?? NSEntityDescription.insertNewObject(forEntityName: "MHConversationEntity", into: context)
             if (object.value(forKey: "partnerNodeId") as? Int64 ?? 0) == 0 {
                 object.setValue(Int64(partnerNodeId), forKey: "partnerNodeId")
@@ -324,10 +291,7 @@ final class MeshCoreDataStore {
             }
 
             if scope == .all {
-                let convRequest = NSFetchRequest<NSManagedObject>(entityName: "MHConversationEntity")
-                convRequest.fetchLimit = 1
-                convRequest.predicate = NSPredicate(format: "partnerNodeId == %lld", Int64(partnerNodeId))
-                if let conv = try? context.fetch(convRequest).first {
+                if let conv = fetchFirst("MHConversationEntity", "partnerNodeId == %lld", partnerNodeId, in: context) {
                     context.delete(conv)
                 }
             }
@@ -556,10 +520,7 @@ final class MeshCoreDataStore {
         defer { nodeDatabaseMutationLock.unlock() }
 
         context.performAndWait {
-            let request = NSFetchRequest<NSManagedObject>(entityName: "MHNodeEntity")
-            request.fetchLimit = 1
-            request.predicate = NSPredicate(format: "nodeNum == %lld", Int64(nodeId))
-            guard let object = try? context.fetch(request).first,
+            guard let object = fetchFirst("MHNodeEntity", "nodeNum == %lld", nodeId, in: context),
                   object.value(forKey: "isInNodeDatabase") as? Bool != false
             else { return }
             object.setValue(false, forKey: "isInNodeDatabase")
@@ -701,11 +662,8 @@ final class MeshCoreDataStore {
                   writeNumber > self.lastNodeWrites[node.id, default: 0] else { return }
             self.lastNodeWrites[node.id] = writeNumber
 
-            let request = NSFetchRequest<NSManagedObject>(entityName: "MHNodeEntity")
-            request.fetchLimit = 1
-            request.predicate = NSPredicate(format: "nodeNum == %lld", Int64(node.id))
-
-            let object = (try? context.fetch(request).first) ?? NSEntityDescription.insertNewObject(forEntityName: "MHNodeEntity", into: context)
+            let object = self.fetchFirst("MHNodeEntity", "nodeNum == %lld", node.id, in: context)
+                ?? NSEntityDescription.insertNewObject(forEntityName: "MHNodeEntity", into: context)
 
             object.setValue(Int64(node.id), forKey: "nodeNum")
             object.setValue(node.nodeId, forKey: "nodeId")
@@ -1079,11 +1037,8 @@ final class MeshCoreDataStore {
         colorHex: String,
         markUnread: Bool
     ) {
-        let request = NSFetchRequest<NSManagedObject>(entityName: "MHConversationEntity")
-        request.fetchLimit = 1
-        request.predicate = NSPredicate(format: "partnerNodeId == %lld", Int64(partnerNodeId))
-
-        let object = (try? context.fetch(request).first) ?? NSEntityDescription.insertNewObject(forEntityName: "MHConversationEntity", into: context)
+        let object = fetchFirst("MHConversationEntity", "partnerNodeId == %lld", partnerNodeId, in: context)
+            ?? NSEntityDescription.insertNewObject(forEntityName: "MHConversationEntity", into: context)
 
         object.setValue(Int64(partnerNodeId), forKey: "partnerNodeId")
         object.setValue(nodeName, forKey: "nodeName")
@@ -1658,71 +1613,36 @@ final class MeshCoreDataStore {
     /// Updates only the color and note for a specific node, without overwriting
     /// other fields. Creates the entity if it doesn't exist yet.
     func updateNodeCustomization(nodeId: UInt32, colorHex: String, note: String) {
-        let context = persistenceController.newBackgroundContext()
-        context.perform {
-            let request = NSFetchRequest<NSManagedObject>(entityName: "MHNodeEntity")
-            request.fetchLimit = 1
-            request.predicate = NSPredicate(format: "nodeNum == %lld", Int64(nodeId))
-
-            let existing = try? context.fetch(request).first
-            let object = existing
-                ?? NSEntityDescription.insertNewObject(forEntityName: "MHNodeEntity", into: context)
-
-            // Ensure nodeNum is set for new entities
-            if (object.value(forKey: "nodeNum") as? Int64 ?? 0) == 0 {
-                object.setValue(Int64(nodeId), forKey: "nodeNum")
-                object.setValue(String(format: "!%08x", nodeId), forKey: "nodeId")
-                object.setValue(false, forKey: "isInNodeDatabase")
-            }
+        updateNode(nodeId, label: "node-customization") { object in
             object.setValue(colorHex, forKey: "colorHex")
             object.setValue(note, forKey: "note")
-
-            self.save(context: context, label: "node-customization")
         }
     }
 
     /// Updates only the pin state for a specific node.
     func updateNodePinState(nodeId: UInt32, isPinned: Bool) {
-        let context = persistenceController.newBackgroundContext()
-        context.perform {
-            let request = NSFetchRequest<NSManagedObject>(entityName: "MHNodeEntity")
-            request.fetchLimit = 1
-            request.predicate = NSPredicate(format: "nodeNum == %lld", Int64(nodeId))
-
-            let existing = try? context.fetch(request).first
-            let object = existing
-                ?? NSEntityDescription.insertNewObject(forEntityName: "MHNodeEntity", into: context)
-
-            if (object.value(forKey: "nodeNum") as? Int64 ?? 0) == 0 {
-                object.setValue(Int64(nodeId), forKey: "nodeNum")
-                object.setValue(String(format: "!%08x", nodeId), forKey: "nodeId")
-                object.setValue(false, forKey: "isInNodeDatabase")
-            }
-            object.setValue(isPinned, forKey: "isPinned")
-
-            self.save(context: context, label: "node-pin")
-        }
+        updateNode(nodeId, label: "node-pin") { $0.setValue(isPinned, forKey: "isPinned") }
     }
 
     /// Persists the most recent successful route length without replacing node metadata.
     func updateNodeTracerouteHopCount(nodeId: UInt32, hopCount: Int) {
+        updateNode(nodeId, label: "node-traceroute-hop-count") {
+            $0.setValue(Int32(clamping: hopCount), forKey: "lastTracerouteHopCount")
+        }
+    }
+
+    private func updateNode(_ nodeId: UInt32, label: String, _ change: @escaping (NSManagedObject) -> Void) {
         let context = persistenceController.newBackgroundContext()
         context.perform {
-            let request = NSFetchRequest<NSManagedObject>(entityName: "MHNodeEntity")
-            request.fetchLimit = 1
-            request.predicate = NSPredicate(format: "nodeNum == %lld", Int64(nodeId))
-
-            let existing = try? context.fetch(request).first
-            let object = existing
+            let object = self.fetchFirst("MHNodeEntity", "nodeNum == %lld", nodeId, in: context)
                 ?? NSEntityDescription.insertNewObject(forEntityName: "MHNodeEntity", into: context)
-
             if (object.value(forKey: "nodeNum") as? Int64 ?? 0) == 0 {
                 object.setValue(Int64(nodeId), forKey: "nodeNum")
                 object.setValue(String(format: "!%08x", nodeId), forKey: "nodeId")
                 object.setValue(false, forKey: "isInNodeDatabase")
             }
-            object.setValue(Int32(clamping: hopCount), forKey: "lastTracerouteHopCount")
-            self.save(context: context, label: "node-traceroute-hop-count")
+            change(object)
+            self.save(context: context, label: label)
         }
     }
 

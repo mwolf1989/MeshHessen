@@ -60,6 +60,11 @@ enum RetentionPeriod: Int, CaseIterable, Codable, Identifiable, Sendable {
         case .days365: return String(localized: "365 days")
         }
     }
+
+    func cutoffDate(relativeTo referenceDate: Date) -> Date? {
+        guard rawValue > 0 else { return nil }
+        return Calendar.current.date(byAdding: .day, value: -rawValue, to: referenceDate)
+    }
 }
 
 enum NodeKeyMismatchPolicy: Int, CaseIterable, Codable, Identifiable, Sendable {

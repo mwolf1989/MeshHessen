@@ -330,11 +330,7 @@ struct MapView: View {
         .task(id: meshRfLinkLoadKey) {
             await loadMeshRfLinks(for: meshRfLinkLoadKey)
         }
-        .alert("Map Error", isPresented: errorAlertBinding) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .errorAlert("Map Error", message: $errorMessage)
     }
 
     // MARK: - Environment overlay
@@ -441,7 +437,7 @@ struct MapView: View {
         }
         while !Task.isCancelled {
             let window: TimeInterval = key.permanent ? 30 * 86_400 : 86_400
-            let rows = await TelemetryDatabaseService.shared.meshRfLinkRows(since: Date().addingTimeInterval(-window))
+            let rows = await TelemetryDatabaseService.shared.rfLinkSnrRows(since: Date().addingTimeInterval(-window))
             guard !Task.isCancelled else { return }
             meshRfLinkRows = rows
             do {
@@ -601,13 +597,6 @@ struct MapView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
-    }
-
-    private var errorAlertBinding: Binding<Bool> {
-        Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )
     }
 }
 
@@ -1988,9 +1977,7 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
             let origin = CLLocation(latitude: ownCoordinate.latitude, longitude: ownCoordinate.longitude)
             let destination = CLLocation(latitude: node.coordinate.latitude, longitude: node.coordinate.longitude)
             let distance = origin.distance(from: destination)
-            let formatted = distance < 1_000
-                ? String(format: "%.0f m", distance)
-                : String(format: "%.1f km", distance / 1_000)
+            let formatted = GeoMath.formattedDistance(distance)
             let nodeID = parent.appState.node(forId: node.nodeId)?.nodeId ?? ""
             node.subtitle = "\(nodeID) · \(formatted) \(String(localized: "away"))"
         }

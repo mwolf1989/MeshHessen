@@ -48,7 +48,7 @@ struct RequestEchoIndicator: View {
             Toggle("Quiet mode", isOn: $settings.funkEchoQuiet)
             Button("Open journal", action: openJournal)
         }
-        .popover(isPresented: popoverBinding, arrowEdge: .bottom) {
+        .popover(isPresented: $popoverMessage.isPresent(), arrowEdge: .bottom) {
             Text(popoverMessage ?? "")
                 .font(.callout)
                 .padding(10)
@@ -79,13 +79,6 @@ struct RequestEchoIndicator: View {
         }
     }
 
-    private var popoverBinding: Binding<Bool> {
-        Binding(
-            get: { popoverMessage != nil },
-            set: { if !$0 { popoverMessage = nil } }
-        )
-    }
-
     // MARK: - Actions
 
     private func openJournal() {
@@ -99,7 +92,7 @@ struct RequestEchoIndicator: View {
         guard settings.funkEchoEnabled, !settings.funkEchoQuiet else { return }
         let message = RequestEchoText.message(
             type: event.type,
-            from: nodeLabel(event.fromId),
+            from: RequestEchoNodeLabels(nodes: appState.nodes).shortLabel(event.fromId),
             detail: event.detail,
             tone: settings.funkEchoToneValue
         )
@@ -157,15 +150,5 @@ struct RequestEchoIndicator: View {
             guard !Task.isCancelled else { return }
             popoverMessage = nil
         }
-    }
-
-    private func nodeLabel(_ nodeId: UInt32) -> String {
-        if let node = appState.node(forId: nodeId) {
-            let short = node.shortName.trimmingCharacters(in: .whitespaces)
-            if !short.isEmpty { return short }
-            let name = node.name.trimmingCharacters(in: .whitespaces)
-            if !name.isEmpty { return name }
-        }
-        return String(format: "!%08x", nodeId)
     }
 }

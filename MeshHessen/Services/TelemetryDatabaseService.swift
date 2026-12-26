@@ -35,7 +35,7 @@ enum TelemetryDatabaseError: LocalizedError, Sendable {
 final class TelemetryDatabaseService: @unchecked Sendable {
     static let shared = TelemetryDatabaseService(
         databaseURL: TelemetryDatabaseService.defaultDatabaseURL(),
-        retentionDays: SettingsService.shared.telemetryRetentionDays
+        retentionDays: SettingsService.shared.telemetryRetention.rawValue
     )
 
     enum SQLiteBinding {
@@ -1660,29 +1660,9 @@ final class TelemetryDatabaseService: @unchecked Sendable {
 
     /// Raw `rf_links` rows with a known SNR confirmed since `cutoff` (path-loss
     /// self-calibration against links whose both ends have positions). Windows
-    /// `GetRfLinkSnrRows`.
+    /// `GetRfLinkSnrRows`. Newest first, so the first row of a node pair is its latest
+    /// observation (map layer "All RF links"; Windows relies on an unordered read).
     func rfLinkSnrRows(since cutoff: Date) async -> [RfLinkSnrRow] {
-        await read(default: []) { service, db in
-            var rows: [RfLinkSnrRow] = []
-            service.forEachRow(
-                "SELECT observer, neighbor, snr FROM rf_links WHERE snr IS NOT NULL AND last_seen >= ?",
-                on: db,
-                bind: { sqlite3_bind_double($0, 1, cutoff.timeIntervalSince1970) },
-                row: { statement in
-                    rows.append(RfLinkSnrRow(
-                        observer: UInt32(truncatingIfNeeded: sqlite3_column_int64(statement, 0)),
-                        neighbor: UInt32(truncatingIfNeeded: sqlite3_column_int64(statement, 1)),
-                        snr: sqlite3_column_double(statement, 2)
-                    ))
-                }
-            )
-            return rows
-        }
-    }
-
-    /// The same rows as `rfLinkSnrRows`, newest first, so the first row of a node pair is
-    /// its latest observation (map layer "All RF links"; Windows relies on an unordered read).
-    func meshRfLinkRows(since cutoff: Date) async -> [RfLinkSnrRow] {
         await read(default: []) { service, db in
             var rows: [RfLinkSnrRow] = []
             service.forEachRow(

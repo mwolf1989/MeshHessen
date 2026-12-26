@@ -10,16 +10,12 @@ final class PersistenceController {
     /// the session is stored, so the user has to know.
     private(set) var loadError: Error?
 
-    init(inMemory: Bool = false) {
+    init() {
         container = NSPersistentContainer(name: "MeshHessen")
         container.persistentStoreDescriptions.forEach {
             $0.shouldMigrateStoreAutomatically = true
             $0.shouldInferMappingModelAutomatically = true
         }
-        if inMemory {
-            container.persistentStoreDescriptions.first?.url = URL(fileURLWithPath: "/dev/null")
-        }
-
         container.loadPersistentStores { [weak self] _, error in
             guard let self else { return }
 

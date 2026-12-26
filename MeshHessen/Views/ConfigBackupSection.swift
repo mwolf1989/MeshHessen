@@ -13,7 +13,7 @@ struct ConfigBackupSection: View {
     @State private var statusMessage: String?
     @State private var errorMessage: String?
 
-    @State private var exportDocument: ConfigBackupDocument?
+    @State private var exportDocument: JSONDocument?
     @State private var exportFileName = ""
     @State private var showExporter = false
 
@@ -93,20 +93,7 @@ struct ConfigBackupSection: View {
                 pendingRestore = nil
             }
         }
-        .alert("Configuration Backup", isPresented: errorPresented) {
-            Button("OK", role: .cancel) { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? String(localized: "Unknown error"))
-        }
-    }
-
-    private var errorPresented: Binding<Bool> {
-        Binding(
-            get: { errorMessage != nil },
-            set: { presented in
-                if !presented { errorMessage = nil }
-            }
-        )
+        .errorAlert("Configuration Backup", message: $errorMessage)
     }
 
     // MARK: - Actions
@@ -121,7 +108,7 @@ struct ConfigBackupSection: View {
         }
         do {
             let file = try await coordinator.exportConfigurationBackup { progress = $0 }
-            exportDocument = ConfigBackupDocument(data: try file.jsonData())
+            exportDocument = JSONDocument(data: try file.jsonData())
             exportFileName = file.defaultFileBaseName()
             showExporter = true
         } catch is CancellationError {

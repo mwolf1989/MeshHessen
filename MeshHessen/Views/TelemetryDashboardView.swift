@@ -16,7 +16,7 @@ struct TelemetryDashboardView: View {
     @State private var dashboardName = ""
     @State private var dashboardAction: DashboardNameAction?
     @State private var dashboardPendingDeletion: TelemetryDashboard?
-    @State private var exportDocument = TelemetryCSVDocument(text: "")
+    @State private var exportDocument = CsvDocument(csvData: "")
     @State private var isExporting = false
     @State private var isShowingPolling = false
 
@@ -42,7 +42,7 @@ struct TelemetryDashboardView: View {
         }
         .alert(
             dashboardAction?.title ?? String(localized: "Dashboard"),
-            isPresented: dashboardNameAlertBinding
+            isPresented: $dashboardAction.isPresent()
         ) {
             TextField("Name", text: $dashboardName)
             Button("Abbrechen", role: .cancel) { dashboardAction = nil }
@@ -51,7 +51,7 @@ struct TelemetryDashboardView: View {
         }
         .confirmationDialog(
             "Dashboard löschen?",
-            isPresented: dashboardDeletionBinding,
+            isPresented: $dashboardPendingDeletion.isPresent(),
             titleVisibility: .visible
         ) {
             Button("Löschen", role: .destructive, action: deletePendingDashboard)
@@ -211,20 +211,6 @@ struct TelemetryDashboardView: View {
         )
     }
 
-    private var dashboardNameAlertBinding: Binding<Bool> {
-        Binding(
-            get: { dashboardAction != nil },
-            set: { if !$0 { dashboardAction = nil } }
-        )
-    }
-
-    private var dashboardDeletionBinding: Binding<Bool> {
-        Binding(
-            get: { dashboardPendingDeletion != nil },
-            set: { if !$0 { dashboardPendingDeletion = nil } }
-        )
-    }
-
     private func beginAddWidget() {
         editorRequest = TelemetryWidgetEditorRequest(mode: .add)
     }
@@ -296,8 +282,8 @@ struct TelemetryDashboardView: View {
         snapshot: TelemetryDashboardSnapshot
     ) {
         let loader = TelemetryDashboardDataLoader(database: database)
-        exportDocument = TelemetryCSVDocument(
-            text: loader.csv(widget: widget, snapshot: snapshot, nodeNames: nodeNames)
+        exportDocument = CsvDocument(
+            csvData: loader.csv(widget: widget, snapshot: snapshot, nodeNames: nodeNames)
         )
         isExporting = true
     }
@@ -812,24 +798,5 @@ private struct TelemetryDashboardFlowLayout: Layout {
     private struct LayoutResult {
         let items: [LayoutItem]
         let size: CGSize
-    }
-}
-
-private struct TelemetryCSVDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.commaSeparatedText] }
-
-    let text: String
-
-    init(text: String) {
-        self.text = text
-    }
-
-    init(configuration: ReadConfiguration) throws {
-        self.text = configuration.file.regularFileContents
-            .flatMap { String(data: $0, encoding: .utf8) } ?? ""
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: Data(text.utf8))
     }
 }

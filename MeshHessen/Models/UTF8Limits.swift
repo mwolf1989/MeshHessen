@@ -17,24 +17,8 @@ enum UTF8Limits {
     /// Long-name byte limit for a firmware version string such as `2.8.1.abc`.
     /// Unknown or unparsable versions fall back to the legacy limit.
     static func longNameBytes(firmwareVersion: String?) -> Int {
-        guard let version = firmwareVersion,
-              let (major, minor) = leadingMajorMinor(version)
-        else { return longNameBytesLegacy }
-        return (major, minor) >= (2, 8) ? longNameBytesV28 : longNameBytesLegacy
-    }
-
-    /// Parses the leading `^(\d+)\.(\d+)` of a version string.
-    private static func leadingMajorMinor(_ version: String) -> (Int, Int)? {
-        let parts = version.split(separator: ".", maxSplits: 2, omittingEmptySubsequences: false)
-        guard parts.count >= 2 else { return nil }
-        let minorDigits = parts[1].prefix { $0.isASCII && $0.isNumber }
-        guard !parts[0].isEmpty,
-              parts[0].allSatisfy({ $0.isASCII && $0.isNumber }),
-              !minorDigits.isEmpty,
-              let major = Int(parts[0]),
-              let minor = Int(minorDigits)
-        else { return nil }
-        return (major, minor)
+        guard let version = FirmwareVersion(firmwareVersion) else { return longNameBytesLegacy }
+        return version >= FirmwareVersion(major: 2, minor: 8) ? longNameBytesV28 : longNameBytesLegacy
     }
 
     /// Truncates at a Character boundary so a composed grapheme or emoji is

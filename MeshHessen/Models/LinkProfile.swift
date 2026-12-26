@@ -91,17 +91,6 @@ enum LinkProfile {
         299.792458 / frequencyMHz
     }
 
-    /// Haversine distance in kilometres.
-    static func haversineKm(_ latitude1: Double, _ longitude1: Double, _ latitude2: Double, _ longitude2: Double) -> Double {
-        let radius = 6_371.0
-        let deltaLatitude = (latitude2 - latitude1) * .pi / 180
-        let deltaLongitude = (longitude2 - longitude1) * .pi / 180
-        let a = sin(deltaLatitude / 2) * sin(deltaLatitude / 2)
-            + cos(latitude1 * .pi / 180) * cos(latitude2 * .pi / 180)
-            * sin(deltaLongitude / 2) * sin(deltaLongitude / 2)
-        return radius * 2 * atan2(sqrt(a), sqrt(1 - a))
-    }
-
     // MARK: - Knife edge / Fresnel (port of TriangulationService.cs)
 
     /// Knife-edge diffraction loss in dB for Fresnel parameter v (ITU-R P.526
@@ -186,7 +175,10 @@ enum LinkProfile {
         samples: Int = drawingSamples,
         frequencyMHz: Double = frequencyMHz
     ) -> LinkProfileResult {
-        let distance = haversineKm(start.latitude, start.longitude, end.latitude, end.longitude) * 1_000
+        let distance = GeoMath.distanceMeters(
+            from: (start.latitude, start.longitude),
+            to: (end.latitude, end.longitude)
+        )
         guard let elevation,
               let startGround = elevation(start.latitude, start.longitude),
               let endGround = elevation(end.latitude, end.longitude) else {
@@ -274,7 +266,10 @@ enum LinkProfile {
         ) {
             guard let startGround = elevation(start.latitude, start.longitude),
                   let endGround = elevation(end.latitude, end.longitude) else { return nil }
-            let distance = LinkProfile.haversineKm(start.latitude, start.longitude, end.latitude, end.longitude) * 1_000
+            let distance = GeoMath.distanceMeters(
+                from: (start.latitude, start.longitude),
+                to: (end.latitude, end.longitude)
+            )
             guard distance >= 50 else { return nil }   // effectively co-located
             self.start = start
             self.end = end

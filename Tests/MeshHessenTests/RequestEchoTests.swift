@@ -143,22 +143,6 @@ struct RequestEchoClassifierTests {
         #expect(event?.route == [0x10, 0x20])
         #expect(event?.routeText == "!00000010,!00000020")
     }
-
-    @Test("Hop count follows the packet_rx rule")
-    func hopCount() {
-        #expect(RequestEchoClassifier.hops(of: makePacket(
-            from: 1, to: me, port: .positionApp, wantResponse: true, hopStart: 3, hopLimit: 1
-        )) == 2)
-        #expect(RequestEchoClassifier.hops(of: makePacket(
-            from: 1, to: me, port: .positionApp, wantResponse: true, hopStart: 0, hopLimit: 0
-        )) == nil)
-        #expect(RequestEchoClassifier.hops(of: makePacket(
-            from: 1, to: me, port: .positionApp, wantResponse: true, hopStart: 2, hopLimit: 3
-        )) == nil)
-        #expect(RequestEchoClassifier.hops(of: makePacket(
-            from: 1, to: me, port: .positionApp, wantResponse: true, hopStart: 3, hopLimit: 3
-        )) == 0)
-    }
 }
 
 @Suite("RequestEcho backlog")

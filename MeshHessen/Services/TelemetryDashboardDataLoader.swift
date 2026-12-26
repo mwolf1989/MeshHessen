@@ -83,19 +83,6 @@ struct TelemetryDashboardDataLoader: Sendable {
                     nodeIds: nodeIds,
                     days: widget.effectiveDays
                 )
-            case .heatmap:
-                if let nodeId = nodeIds.first {
-                    snapshot.series = database.getTimeSeries(
-                        nodeIds: [nodeId],
-                        metric: widget.metric,
-                        days: widget.effectiveDays
-                    )
-                    snapshot.heatmap = database.getHeatmapData(
-                        nodeId: nodeId,
-                        metric: widget.metric,
-                        days: widget.effectiveDays
-                    )
-                }
             case .stateline:
                 if let nodeId = nodeIds.first {
                     snapshot.series = database.getTimeSeries(
@@ -108,38 +95,29 @@ struct TelemetryDashboardDataLoader: Sendable {
                         days: widget.days > 0 ? widget.days : 14
                     )
                 }
-            case .histogram:
-                if let nodeId = nodeIds.first {
-                    snapshot.series = database.getTimeSeries(
-                        nodeIds: [nodeId],
-                        metric: widget.metric,
-                        days: widget.effectiveDays
-                    )
-                    snapshot.histogram = database.getHistogram(
-                        nodeId: nodeId,
-                        metric: widget.metric,
-                        days: widget.effectiveDays
-                    )
-                }
-            case .candlestick:
-                if let nodeId = nodeIds.first {
-                    snapshot.series = database.getTimeSeries(
-                        nodeIds: [nodeId],
-                        metric: widget.metric,
-                        days: widget.effectiveDays
-                    )
-                    snapshot.candles = database.getCandlestickData(
-                        nodeId: nodeId,
-                        metric: widget.metric,
-                        days: widget.effectiveDays
-                    )
-                }
             default:
                 snapshot.series = database.getTimeSeries(
                     nodeIds: nodeIds,
                     metric: widget.metric,
                     days: widget.effectiveDays
                 )
+                guard let nodeId = nodeIds.first else { break }
+                switch widget.type {
+                case .heatmap:
+                    snapshot.heatmap = database.getHeatmapData(
+                        nodeId: nodeId, metric: widget.metric, days: widget.effectiveDays
+                    )
+                case .histogram:
+                    snapshot.histogram = database.getHistogram(
+                        nodeId: nodeId, metric: widget.metric, days: widget.effectiveDays
+                    )
+                case .candlestick:
+                    snapshot.candles = database.getCandlestickData(
+                        nodeId: nodeId, metric: widget.metric, days: widget.effectiveDays
+                    )
+                default:
+                    break
+                }
             }
             if widget.type != .stateline {
                 snapshot.convertForDisplay(metric: widget.metric, radiationInSievert: radiationInSievert)
@@ -157,7 +135,7 @@ struct TelemetryDashboardDataLoader: Sendable {
         let formatter = ISO8601DateFormatter()
         for point in snapshot.series.sorted(by: { $0.timestamp < $1.timestamp }) {
             let nodeName = MeshExport.escapeCsv(
-                nodeNames[point.nodeId] ?? TelemetryDashboardNode.fallbackName(for: point.nodeId)
+                nodeNames.label(for: point.nodeId)
             )
             rows.append([
                 String(point.nodeId),

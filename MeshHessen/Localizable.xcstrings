@@ -22676,22 +22676,6 @@
         }
       }
     },
-    "Unknown error" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unbekannter Fehler"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unknown error"
-          }
-        }
-      }
-    },
     "Unknown feature" : {
 
     },

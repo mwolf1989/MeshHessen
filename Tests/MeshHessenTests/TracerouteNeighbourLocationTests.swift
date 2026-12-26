@@ -185,8 +185,8 @@ struct MeshRfLinkSegmentTests {
         #expect(segments == [MeshRfLinkSegment(start: positions[3]!, end: positions[4]!, snr: 2)])
     }
 
-    @Test("meshRfLinkRows returns measured links newest first within the cutoff")
-    func meshRfLinkRowsOrdering() async {
+    @Test("rfLinkSnrRows returns measured links newest first within the cutoff")
+    func rfLinkSnrRowsOrdering() async {
         let (db, directory) = makeDatabase()
         defer { try? FileManager.default.removeItem(at: directory) }
 
@@ -196,13 +196,13 @@ struct MeshRfLinkSegmentTests {
         db.upsertRfLink(observer: 6, neighbor: 7, snr: 3, source: .neighborInfo, timestamp: Self.now.addingTimeInterval(-3 * 86_400))
         db.upsertRfLink(observer: 8, neighbor: 9, snr: nil, source: .traceroute, timestamp: Self.now)
 
-        let rows = await db.meshRfLinkRows(since: Self.now.addingTimeInterval(-86_400))
+        let rows = await db.rfLinkSnrRows(since: Self.now.addingTimeInterval(-86_400))
         #expect(rows == [
             RfLinkSnrRow(observer: 3, neighbor: 2, snr: -2),
             RfLinkSnrRow(observer: 4, neighbor: 5, snr: 6),
             RfLinkSnrRow(observer: 2, neighbor: 3, snr: 4),
         ])
-        let older = await db.meshRfLinkRows(since: Self.now.addingTimeInterval(-30 * 86_400))
+        let older = await db.rfLinkSnrRows(since: Self.now.addingTimeInterval(-30 * 86_400))
         #expect(older.count == 4)
     }
 }
