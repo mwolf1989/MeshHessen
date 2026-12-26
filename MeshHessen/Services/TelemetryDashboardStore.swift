@@ -25,7 +25,6 @@ final class TelemetryDashboardStore {
 
     private(set) var dashboards: [TelemetryDashboard]
     private(set) var selectedDashboardID: UUID?
-    private(set) var lastPersistenceError: String?
 
     convenience init() {
         self.init(defaults: .standard)
@@ -140,27 +139,6 @@ final class TelemetryDashboardStore {
         if dashboards[index].widgets.count != oldCount { persist() }
     }
 
-    func resizeWidget(
-        id: UUID,
-        width: Double,
-        height: Double,
-        in dashboardID: UUID? = nil
-    ) {
-        guard let dashboardIndex = dashboardIndex(id: dashboardID),
-              let widgetIndex = dashboards[dashboardIndex].widgets.firstIndex(where: { $0.id == id }) else {
-            return
-        }
-        dashboards[dashboardIndex].widgets[widgetIndex].width = max(
-            TelemetryDashboardWidget.minimumWidth,
-            width
-        )
-        dashboards[dashboardIndex].widgets[widgetIndex].height = max(
-            TelemetryDashboardWidget.minimumHeight,
-            height
-        )
-        persist()
-    }
-
     func reorderWidget(sourceID: UUID, before targetID: UUID, in dashboardID: UUID? = nil) {
         guard sourceID != targetID,
               let dashboardIndex = dashboardIndex(id: dashboardID) else { return }
@@ -215,32 +193,6 @@ final class TelemetryDashboardStore {
         ))
     }
 
-    @discardableResult
-    func importState(_ data: Data) -> Bool {
-        do {
-            let decoded = try decoder.decode(PersistedState.self, from: data)
-            guard !decoded.dashboards.isEmpty else { return false }
-            var normalized = decoded.dashboards
-            for index in normalized.indices { normalized[index].normalize() }
-            dashboards = normalized
-            selectedDashboardID = decoded.selectedDashboardID.flatMap { selected in
-                normalized.contains(where: { $0.id == selected }) ? selected : nil
-            } ?? normalized.first?.id
-            persist()
-            return true
-        } catch {
-            lastPersistenceError = error.localizedDescription
-            return false
-        }
-    }
-
-    func reset() {
-        let dashboard = TelemetryDashboard(name: String(localized: "Overview"))
-        dashboards = [dashboard]
-        selectedDashboardID = dashboard.id
-        persist()
-    }
-
     // MARK: - Private
 
     private func dashboardIndex(id: UUID?) -> Int? {
@@ -253,9 +205,7 @@ final class TelemetryDashboardStore {
         do {
             let data = try encodedState()
             defaults.set(data, forKey: storageKey)
-            lastPersistenceError = nil
         } catch {
-            lastPersistenceError = error.localizedDescription
             AppLogger.shared.log("[TelemetryDashboard] Persist failed: \(error)")
         }
     }
@@ -265,7 +215,6 @@ struct AppNotification: Sendable {
     let identifier: String
     let title: String
     let body: String
-    let categoryIdentifier: String
 }
 
 protocol SystemNotificationDelivering: Sendable {
@@ -307,7 +256,6 @@ actor SystemNotificationService: SystemNotificationDelivering {
         content.title = notification.title
         content.body = notification.body
         content.sound = .default
-        content.categoryIdentifier = notification.categoryIdentifier
 
         do {
             try await center.add(UNNotificationRequest(
@@ -510,8 +458,7 @@ final class TelemetryAlarmService {
         return AppNotification(
             identifier: "telemetry-\(rule.persistenceKey)-\(timestamp.timeIntervalSince1970)",
             title: title,
-            body: String(localized: "\(nodeName): \(valueText) \(unit), \(condition)"),
-            categoryIdentifier: "TELEMETRY_ALARM"
+            body: String(localized: "\(nodeName): \(valueText) \(unit), \(condition)")
         )
     }
 

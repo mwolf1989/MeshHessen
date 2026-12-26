@@ -112,11 +112,6 @@ struct MeshtasticStreamFrameDecoder: Sendable {
         return payloads
     }
 
-    mutating func reset() {
-        buffer.removeAll(keepingCapacity: true)
-        bufferedByteCount = 0
-    }
-
     private func frameStartIndex() -> Int? {
         guard buffer.count >= 2 else { return nil }
         for index in 0..<(buffer.count - 1) {
@@ -149,7 +144,6 @@ struct BoundedDropOldestQueue<Element: Sendable>: Sendable {
     }
 
     var count: Int { elements.count }
-    var isEmpty: Bool { elements.isEmpty }
 
     @discardableResult
     mutating func enqueue(_ element: Element) -> Element? {

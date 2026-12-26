@@ -46,7 +46,6 @@ struct TriangulationLinkEvidence: Equatable, Sendable {
 /// Everything the anchor builder needs, collected from the database and `AppState`.
 struct TriangulationInput: Sendable {
     var targetId: UInt32
-    var myNodeId: UInt32
     var positions: [UInt32: TriangulationPosition]
     var links: [TriangulationLinkEvidence]
     var noiseFloors: [UInt32: Double]
@@ -141,7 +140,6 @@ struct NoTriangulationTerrain: TriangulationTerrainSource {
 struct TriangulationOutcome: Equatable, Sendable {
     let targetId: UInt32
     let anchors: [TriangulationAnchor]
-    let calibration: TriangulationService.Calibration
     let estimate: TriangulationService.EstimateResult
     let bandFactor: Double
     let usedTerrain: Bool
@@ -335,7 +333,6 @@ enum TriangulationDataProvider {
         return TriangulationOutcome(
             targetId: targetId,
             anchors: anchors,
-            calibration: calibration,
             estimate: estimate,
             bandFactor: TriangulationService.distanceFactor(calibration),
             usedTerrain: context != nil
@@ -404,7 +401,6 @@ enum TriangulationDataProvider {
         let links = await loadLinks(targetId: targetId, myNodeId: context.myNodeId, database: database, now: now)
         let input = TriangulationInput(
             targetId: targetId,
-            myNodeId: context.myNodeId,
             positions: context.positions,
             links: links,
             noiseFloors: context.noiseFloors,
@@ -620,8 +616,6 @@ final class TriangulationMapStore {
     private var nextRevision = 1
     private var colorIndex = 0
 
-    init() {}
-
     /// Adds the outcome as a layer, replacing an older one of the same target.
     func show(_ outcome: TriangulationOutcome, targetName: String) {
         let existingColor = layers.first { $0.targetId == outcome.targetId }?.colorHex
@@ -644,11 +638,6 @@ final class TriangulationMapStore {
 
     func remove(targetId: UInt32) {
         layers.removeAll { $0.targetId == targetId }
-    }
-
-    func clear() {
-        layers.removeAll()
-        focusRevision = nil
     }
 
     /// Called by a map after it fitted the requested layer into view.

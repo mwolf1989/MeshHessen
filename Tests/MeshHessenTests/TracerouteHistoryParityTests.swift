@@ -135,7 +135,6 @@ struct TracerouteHistoryParityTests {
         #expect(imported[0].id == legacy.id)
         #expect(imported[0].sourceNodeId == nil)
         #expect(imported[0].requestId == nil)
-        #expect(imported[0].hops[0].distanceToNext == nil)
         #expect(imported[0].returnHops == nil)
     }
 
@@ -322,8 +321,7 @@ struct TracerouteHistoryParityTests {
                     snr: 4.5,
                     latitude: 50.0,
                     longitude: 8.0,
-                    viaMqtt: mqtt,
-                    distanceToNext: 123
+                    viaMqtt: mqtt
                 ),
             ],
             responseTime: receivedAt

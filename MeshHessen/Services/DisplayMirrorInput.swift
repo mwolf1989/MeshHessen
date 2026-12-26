@@ -10,7 +10,6 @@ enum DisplayMirrorInput {
     // MARK: - Firmware input_broker_event codes (src/input/InputBroker.h)
 
     static let select: UInt32 = 10
-    static let selectLong: UInt32 = 11
     static let up: UInt32 = 17
     static let down: UInt32 = 18
     static let left: UInt32 = 19

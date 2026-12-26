@@ -327,9 +327,7 @@ final class FirmwareCatalogService: Sendable {
                 architecture: entry["architecture"] as? String ?? "",
                 activelySupported: bool(entry["activelySupported"]) ?? false,
                 displayName: entry["displayName"] as? String ?? "",
-                requiresDfu: bool(entry["requiresDfu"]),
-                requiresBootloaderUpgradeForOta: bool(entry["requiresBootloaderUpgradeForOta"]),
-                supportLevel: int(entry["supportLevel"])
+                requiresBootloaderUpgradeForOta: bool(entry["requiresBootloaderUpgradeForOta"])
             )
         }
     }

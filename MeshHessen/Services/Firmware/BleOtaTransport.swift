@@ -6,7 +6,6 @@ enum BleOtaError: LocalizedError, Equatable {
     case loaderNotFound
     case connectFailed(attempts: Int, reason: String)
     case serviceMissing
-    case notConnected
     case okBeforeLastChunk
     case timeout(String)
     case connectionLost(String)
@@ -20,8 +19,6 @@ enum BleOtaError: LocalizedError, Equatable {
             String(localized: "The device confirmed OTA mode, but the Bluetooth OTA service was unreachable after \(attempts) attempts (\(reason)). The device stays in OTA mode until it is restarted (reset button or a short power cycle) — then try again.")
         case .serviceMissing:
             String(localized: "Connected, but the device offers no OTA service (still in mesh mode, or a stale Bluetooth pairing).")
-        case .notConnected:
-            String(localized: "Not connected to the OTA loader.")
         case .okBeforeLastChunk:
             String(localized: "The OTA loader reported OK before the last chunk (size accounting mismatch).")
         case .timeout(let what):

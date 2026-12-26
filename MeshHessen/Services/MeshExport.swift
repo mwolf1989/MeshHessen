@@ -30,34 +30,6 @@ struct CsvDocument: FileDocument {
     }
 }
 
-// MARK: - Log Document
-
-/// A `FileDocument` wrapping plain-text log data for export.
-struct LogDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.plainText] }
-
-    var logFile: String
-
-    init(logFile: String) {
-        self.logFile = logFile
-    }
-
-    init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents,
-              let text = String(data: data, encoding: .utf8) else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        logFile = text
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        guard let data = logFile.data(using: .utf8) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        return FileWrapper(regularFileWithContents: data)
-    }
-}
-
 // MARK: - Config Backup Document
 
 /// A `FileDocument` wrapping the JSON bytes of a `ConfigBackupFile`.

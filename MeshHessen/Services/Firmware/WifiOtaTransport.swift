@@ -64,7 +64,7 @@ actor TcpOtaByteStream: OtaByteStream {
     private let port: UInt16
     private var connection: NWConnection?
     private var buffer = Data()
-    private var closedReason: String?
+    private var isClosed = false
 
     init(host: String, port: UInt16 = TcpOtaByteStream.defaultPort) {
         self.host = host
@@ -130,7 +130,7 @@ actor TcpOtaByteStream: OtaByteStream {
     }
 
     func send(_ data: Data) async throws {
-        guard let conn = connection, closedReason == nil else { throw WifiOtaError.connectionClosed }
+        guard let conn = connection, !isClosed else { throw WifiOtaError.connectionClosed }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             conn.send(content: data, completion: .contentProcessed { error in
                 if let error {
@@ -153,7 +153,7 @@ actor TcpOtaByteStream: OtaByteStream {
                 AppLogger.shared.log("[OTA/WiFi] < \(line)")
                 return line
             }
-            if closedReason != nil { throw WifiOtaError.connectionClosed }
+            if isClosed { throw WifiOtaError.connectionClosed }
             guard ContinuousClock.now < deadline else { throw WifiOtaError.timeout("\(timeout)") }
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -162,7 +162,7 @@ actor TcpOtaByteStream: OtaByteStream {
     func close() async {
         connection?.cancel()
         connection = nil
-        if closedReason == nil { closedReason = "closed" }
+        isClosed = true
     }
 
     // MARK: - Private
@@ -176,12 +176,9 @@ actor TcpOtaByteStream: OtaByteStream {
 
     private func handleReceive(conn: NWConnection, data: Data?, isComplete: Bool, error: NWError?) {
         if let data, !data.isEmpty { buffer.append(data) }
-        if let error {
-            closedReason = error.localizedDescription
-            return
-        }
-        if isComplete {
-            closedReason = "closed by device"
+        if let error { AppLogger.shared.log("[OTA/WiFi] Connection failed: \(error.localizedDescription)") }
+        if isComplete || error != nil {
+            isClosed = true
             return
         }
         guard connection === conn else { return }

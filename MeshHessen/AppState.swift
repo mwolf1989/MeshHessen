@@ -131,7 +131,6 @@ final class AppState {
 
     // MARK: - Alert Bell
     var activeAlertBell: MessageItem?
-    var showAlertBell: Bool = false
 
     // MARK: - Funk-Echo
     /// Requests from other stations since the journal was last opened.
@@ -153,7 +152,6 @@ final class AppState {
     }
 
     // MARK: - Map
-    var showMap: Bool = false
     /// Set to a node ID to have MapView center on that node's position.
     var mapFocusNodeId: UInt32?
     /// One-shot request from another view to toggle a node's position track.
@@ -353,24 +351,6 @@ final class AppState {
             conversation.hasUnread = true
             if isNewMessage { dmUnreadCounts[partnerId, default: 0] += 1 }
         }
-    }
-
-    /// Look up a message by its packet ID, searching channel messages first, then DMs.
-    func findMessageByPacketId(
-        _ packetId: UInt32,
-        context: MessageStorageContext? = nil
-    ) -> MessageItem? {
-        if let msg = allMessages.first(where: {
-            $0.packetId == packetId && (context == nil || context == .channel($0.channelIndex))
-        }) {
-            return msg
-        }
-        for conv in dmConversations.values where context == nil || context == .directMessage(partnerNodeId: conv.id) {
-            if let msg = conv.messages.first(where: { $0.packetId == packetId }) {
-                return msg
-            }
-        }
-        return nil
     }
 
     func addReaction(
@@ -869,8 +849,6 @@ final class AppState {
         copy.latitude = node.latitude
         copy.longitude = node.longitude
         copy.altitude = node.altitude
-        copy.groundSpeed = node.groundSpeed
-        copy.groundTrack = node.groundTrack
         copy.colorHex = node.colorHex
         copy.note = node.note
         copy.isPinned = node.isPinned
@@ -914,11 +892,8 @@ final class AppState {
         copy.airQualityIndex = node.airQualityIndex
         copy.pm25 = node.pm25
         copy.pm10 = node.pm10
-        copy.powerMetrics = node.powerMetrics
         copy.localStats = node.localStats
         copy.hostMetrics = node.hostMetrics
-        copy.healthMetrics = node.healthMetrics
-        copy.trafficStats = node.trafficStats
         copy.paxMetrics = node.paxMetrics
         return copy
     }
@@ -953,10 +928,7 @@ final class AppState {
         target.pm10 = target.pm10 ?? old.pm10
         target.localStats = target.localStats ?? old.localStats
         target.hostMetrics = target.hostMetrics ?? old.hostMetrics
-        target.healthMetrics = target.healthMetrics ?? old.healthMetrics
-        target.trafficStats = target.trafficStats ?? old.trafficStats
         target.paxMetrics = target.paxMetrics ?? old.paxMetrics
-        if target.powerMetrics.isEmpty { target.powerMetrics = old.powerMetrics }
         if target.status.isEmpty { target.status = old.status }
         if target.publicKey.isEmpty { target.publicKey = old.publicKey }
         if old.signsPackets { target.signsPackets = true }
@@ -1014,23 +986,6 @@ final class AppState {
         // Keep nodes, channels, and messages — they live in CoreData
         // and will be re-merged on next connect.
         activeAlertBell = nil
-        showAlertBell = false
-    }
-
-    /// Full reset: clears everything including in-memory caches.
-    /// Used after a "Clear All Data" action.
-    func resetAll() {
-        protocolReady = false
-        protocolStatusMessage = nil
-        myNodeInfo = nil
-        nodes.removeAll()
-        channels.removeAll()
-        channelMessages.removeAll()
-        allMessages.removeAll()
-        dmConversations.removeAll()
-        dmUnreadCounts.removeAll()
-        activeAlertBell = nil
-        showAlertBell = false
     }
 }
 
@@ -1062,35 +1017,6 @@ enum MessagesSidebarSelection: Hashable, Sendable {
     }
 }
 
-enum MainTab: String, CaseIterable, Identifiable {
-    case messages  = "Messages"
-    case nodes     = "Nodes"
-    case channels  = "Channels"
-    case map       = "Map"
-    case debug     = "Debug"
-    case info      = "Info"
-
-    var id: String { rawValue }
-
-    var label: LocalizedStringKey {
-        switch self {
-        case .messages: return "Messages"
-        case .nodes:    return "Nodes"
-        case .channels: return "Channels"
-        case .map:      return "Map"
-        case .debug:    return "Debug"
-        case .info:     return "Info"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .messages: return "envelope"
-        case .nodes:    return "wifi"
-        case .channels: return "antenna.radiowaves.left.and.right"
-        case .map:      return "map"
-        case .debug:    return "ladybug"
-        case .info:     return "info.circle"
-        }
-    }
+enum MainTab {
+    case messages, nodes, channels, map, debug, info
 }

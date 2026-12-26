@@ -1,6 +1,5 @@
 import AppKit
 import CoreBluetooth
-import CoreData
 import Foundation
 import SwiftUI
 
@@ -14,9 +13,7 @@ final class AppCoordinator {
     let protocol_: MeshtasticProtocolService
     /// Banner under the connection status: device notices, refused requests.
     let deviceNotices = DeviceNoticeCenter()
-    let persistenceController: PersistenceController
     let coreDataStore: MeshCoreDataStore
-    let backgroundContext: NSManagedObjectContext
     @ObservationIgnored let virtualNodeService = VirtualNodeService()
     @ObservationIgnored let mqttProxyService = MqttProxyService()
     /// Scheduled telemetry requests; runs only while the radio link is ready.
@@ -37,9 +34,6 @@ final class AppCoordinator {
     var availableSerialPorts: [String] = []
 
     // MARK: - Reconnection state
-
-    /// Whether auto-reconnect is enabled (user-configurable)
-    var autoReconnectEnabled: Bool = true
 
     /// The last connection target, stored so we can reconnect to the same device
     private var lastConnectionType: ConnectionType?
@@ -102,16 +96,13 @@ final class AppCoordinator {
     /// Link memory restored on connect, kept for nodes inserted later in the session.
     @ObservationIgnored private var linkEvidence: [UInt32: NodeLinkEvidence] = [:]
     private let coreDataMigrationVersionKey = "coreDataMigrationVersion"
-    private let coreDataMigrationDateKey = "coreDataMigrationDate"
     private let currentCoreDataMigrationVersion = 2
 
     init(persistenceController: PersistenceController = .shared) {
-        self.persistenceController = persistenceController
         self.coreDataStore = MeshCoreDataStore(
             persistenceController: persistenceController,
             isMessageHistoryEnabled: { SettingsService.shared.messageHistoryEnabled }
         )
-        self.backgroundContext = persistenceController.newBackgroundContext()
         appState = AppState()
         router = Router()
         router.appState = appState
@@ -802,37 +793,6 @@ final class AppCoordinator {
 
     // MARK: - Device Configuration
 
-    func requestDeviceConfig() async throws -> MeshtasticProtocolService.DeviceConfigSnapshot {
-        try await protocol_.requestAllDeviceConfigs()
-    }
-
-    func saveDeviceConfig(
-        _ snapshot: MeshtasticProtocolService.DeviceConfigSnapshot,
-        replacing original: MeshtasticProtocolService.DeviceConfigSnapshot
-    ) async throws -> Bool {
-        guard snapshot != original else { return false }
-
-        expectSettingsWriteDisconnect()
-        do {
-            let didWrite = try await protocol_.saveDeviceConfigs(snapshot, replacing: original)
-            guard didWrite else {
-                clearExpectedSettingsWriteDisconnect()
-                return false
-            }
-
-            let changedCategories = MeshtasticProtocolService.changedDeviceConfigCategories(
-                snapshot,
-                replacing: original
-            )
-            try await verifyDeviceConfig(snapshot, categories: changedCategories)
-            clearExpectedSettingsWriteDisconnect()
-            return true
-        } catch {
-            clearExpectedSettingsWriteDisconnect()
-            throw error
-        }
-    }
-
     /// Full-schema configuration entry point used by the native local and
     /// remote administration views.
     func requestCompleteConfiguration(
@@ -975,13 +935,12 @@ final class AppCoordinator {
 
     // MARK: - Channel management
 
-    @discardableResult
     func addChannel(
         name: String,
         pskBase64: String,
         uplinkEnabled: Bool,
         downlinkEnabled: Bool
-    ) async throws -> Bool {
+    ) async throws {
         let validatedPSK = try ChannelPSKValidator.validate(pskBase64)
         let idx = try protocol_.freeSecondaryChannelSlot()
         AppLogger.shared.log("[Coordinator] Adding channel '\(name)' (index: \(idx))", debug: true)
@@ -996,7 +955,6 @@ final class AppCoordinator {
             clearExpectedSettingsWriteDisconnect()
             throw MeshtasticProtocolService.DeviceConfigError.writeFailed(String(localized: "Channel"))
         }
-        return true
     }
 
     func deleteChannel(at index: Int) async {
@@ -1309,7 +1267,6 @@ final class AppCoordinator {
         }
 
         defaults.set(currentCoreDataMigrationVersion, forKey: coreDataMigrationVersionKey)
-        defaults.set(Date(), forKey: coreDataMigrationDateKey)
 
         AppLogger.shared.log(
             "[Migration] Completed migration to version \(currentCoreDataMigrationVersion)",
@@ -1612,7 +1569,7 @@ final class AppCoordinator {
             // A changed session means the transport noticed by itself or the user reconnected.
             guard let self, self.connectionSession == session,
                   let current = self.activeConnection, current === connection,
-                  !self.userRequestedDisconnect, !self.firmwareUpdateInProgress, self.autoReconnectEnabled
+                  !self.userRequestedDisconnect, !self.firmwareUpdateInProgress
             else { return }
             AppLogger.shared.log("[Coordinator] Node restarts after an admin write — reconnecting on \(connection.type.rawValue)")
             // Same teardown order as `handleLinkStale`.
@@ -1663,8 +1620,7 @@ final class AppCoordinator {
 
         // During a firmware update the device reboots on purpose; reconnecting would grab the
         // loader or bootloader. The assistant reconnects itself afterwards.
-        guard autoReconnectEnabled,
-              !firmwareUpdateInProgress,
+        guard !firmwareUpdateInProgress,
               lastConnectionType != nil,
               lastConnectionParameters != nil
         else {
@@ -1730,49 +1686,6 @@ final class AppCoordinator {
         )
     }
 
-    private func verifyDeviceConfig(
-        _ expected: MeshtasticProtocolService.DeviceConfigSnapshot,
-        categories: [String]
-    ) async throws {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(60))
-        var lastMismatches: [String] = []
-
-        // Give the firmware time to apply the commit or begin its reboot.
-        try await Task.sleep(for: .seconds(1))
-
-        while clock.now < deadline {
-            try Task.checkCancellation()
-
-            guard appState.protocolReady, protocol_.connectionService?.isConnected == true else {
-                try await Task.sleep(for: .milliseconds(250))
-                continue
-            }
-
-            do {
-                let actual = try await protocol_.requestAllDeviceConfigs(timeout: .seconds(10))
-                let mismatches = MeshtasticProtocolService.mismatchedDeviceConfigCategories(
-                    actual: actual,
-                    expected: expected,
-                    categories: categories
-                )
-                if mismatches.isEmpty { return }
-                lastMismatches = mismatches
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                // A reboot can interrupt the readback. Wait for reconnection and retry.
-            }
-
-            try await Task.sleep(for: .milliseconds(500))
-        }
-
-        if !lastMismatches.isEmpty {
-            throw MeshtasticProtocolService.DeviceConfigError.verificationFailed(lastMismatches)
-        }
-        throw MeshtasticProtocolService.DeviceConfigError.verificationTimedOut
-    }
-
     private func verifyCompleteConfiguration(
         _ expected: MeshConfigurationSnapshot,
         changedLabels: Set<String>,
@@ -1820,7 +1733,6 @@ final class AppCoordinator {
     /// up after `ReconnectBackoff.maxAttempts`. `recentDrops` only affects the first attempt.
     private func scheduleReconnect(recentDrops: Int = 0) {
         guard !userRequestedDisconnect,
-              autoReconnectEnabled,
               let type = lastConnectionType,
               let params = lastConnectionParameters
         else { return }

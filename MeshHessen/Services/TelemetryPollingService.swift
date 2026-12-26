@@ -102,7 +102,6 @@ final class TelemetryPollingService {
     static let tickInterval: Duration = .seconds(60)
 
     private(set) var plan: TelemetryPollPlan
-    private(set) var isRunning = false
 
     @ObservationIgnored private let fileURL: URL
     @ObservationIgnored private var lastRequestAt: Date?
@@ -173,7 +172,6 @@ final class TelemetryPollingService {
     /// Starts the 60-second loop. Call when the radio link is ready.
     func start(send: @escaping RequestSender) {
         stop()
-        isRunning = true
         loopTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.tickInterval)
@@ -186,7 +184,6 @@ final class TelemetryPollingService {
     func stop() {
         loopTask?.cancel()
         loopTask = nil
-        isRunning = false
     }
 
     /// Sends at most one due request. The entry is marked sent even if sending

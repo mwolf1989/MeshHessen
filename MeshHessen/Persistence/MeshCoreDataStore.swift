@@ -7,8 +7,6 @@ struct CoreDataHydrationStats {
     var channelMessages: Int = 0
     var directMessages: Int = 0
     var conversationsWithUnread: Int = 0
-    var migratedColors: Int = 0
-    var migratedNotes: Int = 0
 }
 
 enum ChannelMessageSearchScope: Equatable, Sendable {

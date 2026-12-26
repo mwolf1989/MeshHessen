@@ -11,7 +11,7 @@ struct NavigationState: Hashable {
 
     // MARK: - Tab
 
-    enum Tab: String, Hashable, CaseIterable, Identifiable {
+    enum Tab: String, Hashable {
         case messages
         case nodes
         case channels
@@ -19,8 +19,6 @@ struct NavigationState: Hashable {
         case settings
         case debug
         case info
-
-        var id: String { rawValue }
     }
 
     var selectedTab: Tab = .messages
@@ -69,48 +67,4 @@ enum SettingsNavigationState: String, Hashable, CaseIterable, Identifiable {
     case appFiles
 
     var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .about:       return String(localized: "About")
-        case .appSettings: return String(localized: "App Settings")
-        case .lora:        return String(localized: "LoRa")
-        case .channels:    return String(localized: "Channels")
-        case .user:        return String(localized: "User")
-        case .bluetooth:   return String(localized: "Bluetooth")
-        case .device:      return String(localized: "Device")
-        case .display:     return String(localized: "Display")
-        case .network:     return String(localized: "Network")
-        case .position:    return String(localized: "Position")
-        case .power:       return String(localized: "Power")
-        case .mqtt:        return String(localized: "MQTT")
-        case .serial:      return String(localized: "Serial")
-        case .security:    return String(localized: "Security")
-        case .telemetry:   return String(localized: "Telemetry")
-        case .debugLogs:   return String(localized: "Debug Logs")
-        case .appFiles:    return String(localized: "App Files")
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .about:       return "info.circle"
-        case .appSettings: return "gear"
-        case .lora:        return "antenna.radiowaves.left.and.right"
-        case .channels:    return "fibrechannel"
-        case .user:        return "person"
-        case .bluetooth:   return "bluetooth"
-        case .device:      return "laptopcomputer"
-        case .display:     return "display"
-        case .network:     return "network"
-        case .position:    return "location"
-        case .power:       return "bolt"
-        case .mqtt:        return "cloud"
-        case .serial:      return "cable.connector"
-        case .security:    return "lock.shield"
-        case .telemetry:   return "chart.bar"
-        case .debugLogs:   return "ladybug"
-        case .appFiles:    return "folder"
-        }
-    }
 }

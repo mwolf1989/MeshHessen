@@ -5,8 +5,6 @@ import Foundation
 /// Upload-time surface shared by the Secure (FE59) and Legacy (1530) bootloader transports. Both work on
 /// an already connected `DfuGattLink`; `prepare()` discovers and subscribes.
 protocol DfuTransport: AnyObject {
-    /// True once prepared if the bootloader only takes 20-byte packets (no larger MTU) — slow path.
-    var isLowSpeedTransfer: Bool { get }
     /// Discovers the DFU service, subscribes to the control point. Throws `DfuError.connection` for
     /// link problems, other `DfuError`s for a bootloader that cannot be used.
     func prepare() async throws
@@ -59,8 +57,6 @@ final class LegacyDfuTransport: DfuTransport {
         self.prnInterval = min(max(prnInterval, 1), 10)
         self.sleep = sleep
     }
-
-    var isLowSpeedTransfer: Bool { streamPacketSize <= Self.legacyPacketSize }
 
     /// Negotiated payload clamped to 20…244, rounded down to a multiple of 4 (the Adafruit bootloader
     /// rejects writes that are not a multiple of 4).

@@ -24,11 +24,6 @@ struct NavigationStateTests {
         #expect(NavigationState.Tab.info.rawValue == "info")
     }
 
-    @Test("Tab CaseIterable contains all 7 tabs")
-    func tabCaseIterable() {
-        #expect(NavigationState.Tab.allCases.count == 7)
-    }
-
     @Test("NavigationState conforms to Hashable")
     func hashable() {
         var state1 = NavigationState()
@@ -73,20 +68,6 @@ struct NavigationStateTests {
     @Test("SettingsNavigationState allCases covers all pages")
     func settingsAllCases() {
         #expect(SettingsNavigationState.allCases.count == 17)
-    }
-
-    @Test("SettingsNavigationState label is non-empty")
-    func settingsLabels() {
-        for setting in SettingsNavigationState.allCases {
-            #expect(!setting.label.isEmpty, "Label should not be empty for \(setting)")
-        }
-    }
-
-    @Test("SettingsNavigationState systemImage is non-empty")
-    func settingsSystemImages() {
-        for setting in SettingsNavigationState.allCases {
-            #expect(!setting.systemImage.isEmpty, "systemImage should not be empty for \(setting)")
-        }
     }
 }
 
@@ -338,37 +319,6 @@ struct ModelTests {
 
 @Suite("Routing Error")
 struct RoutingErrorTests {
-
-    @Test("RoutingError none is delivered")
-    func routingNone() {
-        let err = RoutingError.none
-        #expect(err.rawValue == 0)
-        #expect(!err.display.isEmpty)
-    }
-
-    @Test("RoutingError canRetry for retriable errors")
-    func retriableErrors() {
-        #expect(RoutingError.noRoute.canRetry)
-        #expect(RoutingError.timeout.canRetry)
-        #expect(RoutingError.noResponse.canRetry)
-        #expect(RoutingError.maxRetransmit.canRetry)
-    }
-
-    @Test("RoutingError canRetry is false for permanent errors")
-    func permanentErrors() {
-        #expect(!RoutingError.none.canRetry)
-        #expect(!RoutingError.noChannel.canRetry)
-        #expect(!RoutingError.tooLarge.canRetry)
-        #expect(!RoutingError.notAuthorized.canRetry)
-        #expect(!RoutingError.pkiFailed.canRetry)
-    }
-
-    @Test("RoutingError all cases have non-empty display")
-    func allDisplayStrings() {
-        for error in RoutingError.allCases {
-            #expect(!error.display.isEmpty, "Display should not be empty for \(error)")
-        }
-    }
 
     @Test("MessageDeliveryState equality")
     func deliveryStateEquality() {

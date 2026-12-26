@@ -182,7 +182,6 @@ final class TelemetryDatabaseService: @unchecked Sendable {
 
         execute("PRAGMA journal_mode=WAL")
         execute("PRAGMA synchronous=NORMAL")
-        execute("PRAGMA foreign_keys=ON")
         execute("PRAGMA busy_timeout=5000")
         AppLogger.shared.log("[TelemetryDB] Database opened at \(databasePath)", debug: true)
     }
@@ -386,7 +385,6 @@ final class TelemetryDatabaseService: @unchecked Sendable {
                 source_node INTEGER NOT NULL,
                 dest_node INTEGER NOT NULL,
                 timestamp REAL NOT NULL,
-                rf_only INTEGER NOT NULL DEFAULT 0,
                 answered_at REAL,
                 PRIMARY KEY (request_id, source_node)
             );
@@ -607,31 +605,6 @@ final class TelemetryDatabaseService: @unchecked Sendable {
     func insertPacketRx(
         nodeId: UInt32,
         packetId: UInt32,
-        snr: Float,
-        rssi: Int32,
-        hopCount: Int?,
-        viaMqtt: Bool = false,
-        wantAck: Bool,
-        latitude: Double = 0,
-        longitude: Double = 0
-    ) {
-        insertPacketRx(
-            nodeId: nodeId,
-            packetId: packetId,
-            timestamp: clock(),
-            snr: snr,
-            rssi: rssi,
-            hopCount: hopCount,
-            viaMqtt: viaMqtt,
-            wantAck: wantAck,
-            latitude: latitude,
-            longitude: longitude
-        )
-    }
-
-    func insertPacketRx(
-        nodeId: UInt32,
-        packetId: UInt32,
         timestamp: Date,
         snr: Float,
         rssi: Int32,
@@ -758,29 +731,6 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         }
     }
 
-    func insertDeviceTelemetry(
-        nodeId: UInt32,
-        batteryPercent: UInt32,
-        voltage: Float,
-        channelUtilization: Float,
-        airUtilTx: Float,
-        uptimeSeconds: UInt32,
-        latitude: Double = 0,
-        longitude: Double = 0
-    ) {
-        insertDeviceTelemetrySample(
-            nodeId: nodeId,
-            timestamp: clock(),
-            batteryPercent: Double(batteryPercent),
-            voltage: Double(voltage),
-            channelUtilization: Double(channelUtilization),
-            airUtilTx: Double(airUtilTx),
-            uptimeSeconds: Double(uptimeSeconds),
-            latitude: latitude,
-            longitude: longitude
-        )
-    }
-
     func insertDeviceTelemetrySample(
         nodeId: UInt32,
         timestamp: Date = Date(),
@@ -838,29 +788,6 @@ final class TelemetryDatabaseService: @unchecked Sendable {
     }
 
     // MARK: - Telemetry Variant Inserts
-
-    func insertEnvironmentTelemetry(
-        nodeId: UInt32,
-        temperature: Float,
-        relativeHumidity: Float,
-        barometricPressure: Float,
-        iaq: UInt32,
-        latitude: Double = 0,
-        longitude: Double = 0
-    ) {
-        insertEnvironmentTelemetrySample(
-            nodeId: nodeId,
-            timestamp: clock(),
-            sample: EnvironmentTelemetrySample(
-                temperature: Double(temperature),
-                relativeHumidity: Double(relativeHumidity),
-                barometricPressure: Double(barometricPressure),
-                iaq: Double(iaq)
-            ),
-            latitude: latitude,
-            longitude: longitude
-        )
-    }
 
     func insertEnvironmentTelemetrySample(
         nodeId: UInt32,
@@ -2534,17 +2461,6 @@ final class TelemetryDatabaseService: @unchecked Sendable {
             rates.append((current.0, delta / hours))
         }
         return rates
-    }
-
-    func getLatestValues(
-        nodeIds: [UInt32],
-        metric: TelemetrySeriesMetric,
-        days: Int
-    ) -> [UInt32: TelemetrySeriesPoint] {
-        Dictionary(
-            grouping: getTimeSeries(nodeIds: nodeIds, metric: metric, days: days),
-            by: \.nodeId
-        ).compactMapValues { $0.max(by: { $0.timestamp < $1.timestamp }) }
     }
 
     func getHeatmapData(

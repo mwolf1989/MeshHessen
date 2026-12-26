@@ -154,7 +154,7 @@ private final class MeshHealthFixture {
     func request(_ requestId: UInt32, hoursAgo: Double, answered: Bool) {
         let time = Self.ago(hours: hoursAgo)
         database.noteTracerouteRequest(
-            requestId: requestId, sourceNodeId: Self.me, destNodeId: Self.d, rfOnly: false, at: time
+            requestId: requestId, sourceNodeId: Self.me, destNodeId: Self.d, at: time
         )
         guard answered else { return }
         database.noteTracerouteAnswered(

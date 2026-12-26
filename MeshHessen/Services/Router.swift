@@ -18,13 +18,6 @@ final class Router {
     /// Weak reference to AppState for applying tab changes.
     weak var appState: AppState?
 
-    // MARK: - Tab shortcuts
-
-    var selectedTab: NavigationState.Tab {
-        get { navigationState.selectedTab }
-        set { navigationState.selectedTab = newValue }
-    }
-
     /// Maps NavigationState.Tab → MainTab for AppState.selectedTab synchronization.
     private func syncTabToAppState() {
         guard let appState else { return }

@@ -12,17 +12,6 @@ import SwiftProtobuf
 @Observable
 @MainActor
 final class MeshtasticProtocolService {
-    struct DeviceConfigSnapshot: Equatable {
-        var device: Meshtastic_Config.DeviceConfig
-        var position: Meshtastic_Config.PositionConfig
-        var lora: Meshtastic_Config.LoRaConfig
-        var bluetooth: Meshtastic_Config.BluetoothConfig
-        var network: Meshtastic_Config.NetworkConfig
-        var display: Meshtastic_Config.DisplayConfig
-        var power: Meshtastic_Config.PowerConfig
-        var mqtt: Meshtastic_ModuleConfig.MQTTConfig
-    }
-
     enum DeviceConfigError: LocalizedError {
         case notConnected
         case missingSessionKey
@@ -231,7 +220,6 @@ final class MeshtasticProtocolService {
         case device, position, power, network, display, lora, bluetooth, security, session, deviceUI
     }
     var receivedConfigs: [ConfigCategory: Meshtastic_Config] = [:]
-    var receivedModuleConfigs: [String: Meshtastic_ModuleConfig] = [:]
 
     /// Modem preset of the local node; nil before the LoRa config arrived or when the
     /// node uses custom modem parameters instead of a preset.
@@ -1910,7 +1898,7 @@ final class MeshtasticProtocolService {
         )
         if matchedAdminRequest, routingError != .none {
             AppLogger.shared.log(
-                "[Admin] Routing NACK correlated with packetID=\(data.requestID): \(routingError.display)",
+                "[Admin] Routing NACK correlated with packetID=\(data.requestID): \(routingError.wireName)",
                 debug: true
             )
         }
@@ -1964,7 +1952,7 @@ final class MeshtasticProtocolService {
         } else {
             AppLogger.shared.log(
                 "[ACK] Routing NACK for requestId=\(data.requestID) from \(String(format: "!%08x", packet.from)): "
-                    + "\(routingError.wireName) (canRetry=\(routingError.canRetry))",
+                    + routingError.wireName,
                 debug: SettingsService.shared.debugMessages
             )
         }
@@ -2017,8 +2005,6 @@ final class MeshtasticProtocolService {
             node.latitude = lat
             node.longitude = lon
             node.altitude = alt
-            node.groundSpeed = pos.groundSpeed
-            node.groundTrack = pos.groundTrack
             appState?.recalculateDistance(for: packet.from)
         } else {
             bufferPendingPosition(nodeId: packet.from, latitude: lat, longitude: lon, altitude: alt)
@@ -2211,8 +2197,6 @@ final class MeshtasticProtocolService {
             node.latitude = Double(position.latitudeI) / 1e7
             node.longitude = Double(position.longitudeI) / 1e7
             node.altitude = Int(position.altitude)
-            node.groundSpeed = position.groundSpeed
-            node.groundTrack = position.groundTrack
         }
 
         // Apply telemetry
@@ -2438,48 +2422,8 @@ final class MeshtasticProtocolService {
     }
 
     private func handleModuleConfig(_ moduleConfig: Meshtastic_ModuleConfig) {
-        switch moduleConfig.payloadVariant {
-        case .mqtt:
-            receivedModuleConfigs["mqtt"] = moduleConfig
-            onMqttConfigurationReceived?(moduleConfig.mqtt)
-            AppLogger.shared.log("[Protocol] ModuleConfig: MQTT", debug: SettingsService.shared.debugDevice)
-        case .serial:
-            receivedModuleConfigs["serial"] = moduleConfig
-            AppLogger.shared.log("[Protocol] ModuleConfig: Serial", debug: SettingsService.shared.debugDevice)
-        case .telemetry:
-            receivedModuleConfigs["telemetry"] = moduleConfig
-            AppLogger.shared.log("[Protocol] ModuleConfig: Telemetry", debug: SettingsService.shared.debugDevice)
-        case .externalNotification:
-            receivedModuleConfigs[MeshModuleConfigCategory.externalNotification.rawValue] = moduleConfig
-        case .storeForward:
-            receivedModuleConfigs[MeshModuleConfigCategory.storeForward.rawValue] = moduleConfig
-        case .rangeTest:
-            receivedModuleConfigs[MeshModuleConfigCategory.rangeTest.rawValue] = moduleConfig
-        case .cannedMessage:
-            receivedModuleConfigs[MeshModuleConfigCategory.cannedMessage.rawValue] = moduleConfig
-        case .audio:
-            receivedModuleConfigs[MeshModuleConfigCategory.audio.rawValue] = moduleConfig
-        case .remoteHardware:
-            receivedModuleConfigs[MeshModuleConfigCategory.remoteHardware.rawValue] = moduleConfig
-        case .neighborInfo:
-            receivedModuleConfigs[MeshModuleConfigCategory.neighborInfo.rawValue] = moduleConfig
-        case .ambientLighting:
-            receivedModuleConfigs[MeshModuleConfigCategory.ambientLighting.rawValue] = moduleConfig
-        case .detectionSensor:
-            receivedModuleConfigs[MeshModuleConfigCategory.detectionSensor.rawValue] = moduleConfig
-        case .paxcounter:
-            receivedModuleConfigs[MeshModuleConfigCategory.paxcounter.rawValue] = moduleConfig
-        case .statusmessage:
-            receivedModuleConfigs[MeshModuleConfigCategory.statusMessage.rawValue] = moduleConfig
-        case .trafficManagement:
-            receivedModuleConfigs[MeshModuleConfigCategory.trafficManagement.rawValue] = moduleConfig
-        case .tak:
-            receivedModuleConfigs[MeshModuleConfigCategory.tak.rawValue] = moduleConfig
-        case .meshBeacon:
-            receivedModuleConfigs[MeshModuleConfigCategory.meshBeacon.rawValue] = moduleConfig
-        case nil:
-            AppLogger.shared.log("[Protocol] ModuleConfig received (empty)", debug: SettingsService.shared.debugDevice)
-        }
+        if case .mqtt(let mqtt)? = moduleConfig.payloadVariant { onMqttConfigurationReceived?(mqtt) }
+        AppLogger.shared.log("[Protocol] ModuleConfig received", debug: SettingsService.shared.debugDevice)
     }
 
     // MARK: - Admin
@@ -2597,8 +2541,6 @@ final class MeshtasticProtocolService {
         if meta.hwModel != .unset {
             info.hardwareModelRaw = meta.hwModel.rawValue
         }
-        info.hasWifi = meta.hasWifi_p
-        info.hasBluetooth = meta.hasBluetooth_p
     }
 
     private func clearDeviceInfoCache() {
@@ -3297,14 +3239,8 @@ final class MeshtasticProtocolService {
     func sendTraceroute(to targetNodeId: UInt32, rfOnly: Bool = false) async -> Bool {
         let packetId = UInt32.random(in: UInt32(UInt8.max)..<UInt32.max)
 
-        let routeDiscovery = Meshtastic_RouteDiscovery()
-        _ = routeDiscovery // empty request
-
-        guard let payload = try? routeDiscovery.serializedData() else { return false }
-
         var data = Meshtastic_Data()
         data.portnum = .tracerouteApp
-        data.payload = payload
         data.wantResponse = true
 
         var packet: Meshtastic_MeshPacket
@@ -3344,7 +3280,7 @@ final class MeshtasticProtocolService {
             return false
         }
         telemetryDatabase.noteTracerouteRequest(
-            requestId: packetId, sourceNodeId: myNodeId, destNodeId: targetNodeId, rfOnly: isRFOnlyPacket
+            requestId: packetId, sourceNodeId: myNodeId, destNodeId: targetNodeId
         )
 
         let mode = isRFOnlyPacket ? " (RF only, ok_to_mqtt=0)" : ""
@@ -3394,100 +3330,6 @@ final class MeshtasticProtocolService {
         return packet
     }
 
-    // MARK: - Device Config (admin requests)
-
-    /// Request all device configs from the connected node via admin messages.
-    /// Config request field numbers: 0=Device, 1=Position, 2=Power, 3=Network, 4=Display, 5=LoRa, 6=Bluetooth
-    /// Module config request field numbers: 0=MQTT
-    func requestAllDeviceConfigs(timeout: Duration = .seconds(10)) async throws -> DeviceConfigSnapshot {
-        guard connectionService?.isConnected == true else {
-            throw DeviceConfigError.notConnected
-        }
-        await ensureSessionKey()
-        guard !sessionPasskey.isEmpty else {
-            AppLogger.shared.log("[Protocol] requestAllDeviceConfigs aborted: no session key", debug: true)
-            throw DeviceConfigError.missingSessionKey
-        }
-
-        receivedConfigs.removeAll()
-        receivedModuleConfigs.removeValue(forKey: "mqtt")
-
-        // Request each config type
-        let configTypes: [Meshtastic_AdminMessage.ConfigType] = [
-            .deviceConfig, .positionConfig, .powerConfig,
-            .networkConfig, .displayConfig, .loraConfig, .bluetoothConfig
-        ]
-        for configType in configTypes {
-            var admin = Meshtastic_AdminMessage()
-            admin.getConfigRequest = configType
-            admin.sessionPasskey = sessionPasskey
-            guard await sendAdminMessage(admin) else {
-                throw DeviceConfigError.requestFailed
-            }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        // Request MQTT module config
-        var mqttAdmin = Meshtastic_AdminMessage()
-        mqttAdmin.getModuleConfigRequest = .mqttConfig
-        mqttAdmin.sessionPasskey = sessionPasskey
-        guard await sendAdminMessage(mqttAdmin) else {
-            throw DeviceConfigError.requestFailed
-        }
-        AppLogger.shared.log("[Protocol] Requested all device configs", debug: SettingsService.shared.debugDevice)
-
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: timeout)
-        while clock.now < deadline {
-            try Task.checkCancellation()
-            if let snapshot = currentDeviceConfigSnapshot {
-                return snapshot
-            }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-
-        throw DeviceConfigError.incompleteResponse(missingDeviceConfigCategories)
-    }
-
-    /// Save only changed device configs back to the node.
-    /// Returns `true` when a commit was sent and the node is expected to reboot.
-    func saveDeviceConfigs(_ snapshot: DeviceConfigSnapshot, replacing original: DeviceConfigSnapshot) async throws -> Bool {
-        guard snapshot != original else { return false }
-        guard connectionService?.isConnected == true else {
-            throw DeviceConfigError.notConnected
-        }
-        await ensureSessionKey()
-        guard !sessionPasskey.isEmpty else {
-            AppLogger.shared.log("[Protocol] saveDeviceConfigs aborted: no session key", debug: true)
-            throw DeviceConfigError.missingSessionKey
-        }
-
-        // Begin edit settings session
-        var beginEdit = Meshtastic_AdminMessage()
-        beginEdit.beginEditSettings = true
-        beginEdit.sessionPasskey = sessionPasskey
-        guard await sendAdminMessage(beginEdit) else {
-            throw DeviceConfigError.writeFailed("Begin Edit")
-        }
-
-        do {
-            try await writeChangedDeviceConfigs(snapshot, replacing: original)
-        } catch {
-            await closeEditTransaction(passkey: sessionPasskey)
-            throw error
-        }
-
-        // Commit edit settings
-        var commitEdit = Meshtastic_AdminMessage()
-        commitEdit.commitEditSettings = true
-        commitEdit.sessionPasskey = sessionPasskey
-        guard await sendAdminMessage(commitEdit) else {
-            throw DeviceConfigError.writeFailed("Commit")
-        }
-
-        AppLogger.shared.log("[Protocol] Changed device configs saved", debug: SettingsService.shared.debugDevice)
-        return true
-    }
-
     /// Commits after a failed local save. While the edit stays open, the node keeps every
     /// later change only in memory, and all of them are lost with the next restart. The
     /// remote save commits after a refused section as well. Runs even when the save was cancelled.
@@ -3498,108 +3340,6 @@ final class MeshtasticProtocolService {
         let message = commit
         let isClosed = await Task { await self.sendAdminMessage(message) }.value
         AppLogger.shared.log("[Protocol] Save failed, open edit closed: \(isClosed)")
-    }
-
-    private func writeChangedDeviceConfigs(
-        _ snapshot: DeviceConfigSnapshot,
-        replacing original: DeviceConfigSnapshot
-    ) async throws {
-        // Avoid writing unchanged categories. Besides being faster, this prevents a
-        // partial load from overwriting valid device settings with default values.
-        let configs: [(String, Meshtastic_Config.OneOf_PayloadVariant)] = [
-            ("Device", .device(snapshot.device)),
-            ("Position", .position(snapshot.position)),
-            ("Power", .power(snapshot.power)),
-            ("Network", .network(snapshot.network)),
-            ("Display", .display(snapshot.display)),
-            ("LoRa", .lora(snapshot.lora)),
-            ("Bluetooth", .bluetooth(snapshot.bluetooth)),
-        ]
-        let changedCategories = Set(Self.changedDeviceConfigCategories(snapshot, replacing: original))
-
-        for entry in configs where changedCategories.contains(entry.0) {
-            var config = Meshtastic_Config()
-            config.payloadVariant = entry.1
-            var admin = Meshtastic_AdminMessage()
-            admin.setConfig = config
-            admin.sessionPasskey = sessionPasskey
-            guard await sendAdminMessage(admin) else {
-                throw DeviceConfigError.writeFailed(entry.0)
-            }
-            try await Task.sleep(for: .milliseconds(300))
-        }
-
-        if snapshot.mqtt != original.mqtt {
-            var moduleConfig = Meshtastic_ModuleConfig()
-            moduleConfig.mqtt = snapshot.mqtt
-            var mqttAdmin = Meshtastic_AdminMessage()
-            mqttAdmin.setModuleConfig = moduleConfig
-            mqttAdmin.sessionPasskey = sessionPasskey
-            guard await sendAdminMessage(mqttAdmin) else {
-                throw DeviceConfigError.writeFailed("MQTT")
-            }
-            try await Task.sleep(for: .milliseconds(300))
-        }
-    }
-
-    nonisolated static func changedDeviceConfigCategories(
-        _ snapshot: DeviceConfigSnapshot,
-        replacing original: DeviceConfigSnapshot
-    ) -> [String] {
-        var categories: [String] = []
-        if snapshot.device != original.device { categories.append("Device") }
-        if snapshot.position != original.position { categories.append("Position") }
-        if snapshot.power != original.power { categories.append("Power") }
-        if snapshot.network != original.network { categories.append("Network") }
-        if snapshot.display != original.display { categories.append("Display") }
-        if snapshot.lora != original.lora { categories.append("LoRa") }
-        if snapshot.bluetooth != original.bluetooth { categories.append("Bluetooth") }
-        if snapshot.mqtt != original.mqtt { categories.append("MQTT") }
-        return categories
-    }
-
-    nonisolated static func mismatchedDeviceConfigCategories(
-        actual: DeviceConfigSnapshot,
-        expected: DeviceConfigSnapshot,
-        categories: [String]
-    ) -> [String] {
-        let differences = Set(changedDeviceConfigCategories(actual, replacing: expected))
-        return categories.filter(differences.contains)
-    }
-
-    private var currentDeviceConfigSnapshot: DeviceConfigSnapshot? {
-        guard let device = receivedConfigs[.device]?.device,
-              let position = receivedConfigs[.position]?.position,
-              let lora = receivedConfigs[.lora]?.lora,
-              let bluetooth = receivedConfigs[.bluetooth]?.bluetooth,
-              let network = receivedConfigs[.network]?.network,
-              let display = receivedConfigs[.display]?.display,
-              let power = receivedConfigs[.power]?.power,
-              let mqtt = receivedModuleConfigs["mqtt"]?.mqtt
-        else { return nil }
-
-        return DeviceConfigSnapshot(
-            device: device,
-            position: position,
-            lora: lora,
-            bluetooth: bluetooth,
-            network: network,
-            display: display,
-            power: power,
-            mqtt: mqtt
-        )
-    }
-
-    private var missingDeviceConfigCategories: [String] {
-        var missing: [String] = []
-        let expected: [(ConfigCategory, String)] = [
-            (.device, "Device"), (.position, "Position"), (.lora, "LoRa"),
-            (.bluetooth, "Bluetooth"), (.network, "Network"),
-            (.display, "Display"), (.power, "Power"),
-        ]
-        missing.append(contentsOf: expected.compactMap { receivedConfigs[$0.0] == nil ? $0.1 : nil })
-        if receivedModuleConfigs["mqtt"] == nil { missing.append("MQTT") }
-        return missing
     }
 
     // MARK: - Complete Local / Remote Administration
@@ -4638,20 +4378,6 @@ final class MeshtasticProtocolService {
             )
 
         case .powerMetrics(let power):
-            let channels: [(Int, Float, Float, Bool)] = [
-                (1, power.ch1Voltage, power.ch1Current, power.hasCh1Voltage || power.hasCh1Current),
-                (2, power.ch2Voltage, power.ch2Current, power.hasCh2Voltage || power.hasCh2Current),
-                (3, power.ch3Voltage, power.ch3Current, power.hasCh3Voltage || power.hasCh3Current),
-                (4, power.ch4Voltage, power.ch4Current, power.hasCh4Voltage || power.hasCh4Current),
-                (5, power.ch5Voltage, power.ch5Current, power.hasCh5Voltage || power.hasCh5Current),
-                (6, power.ch6Voltage, power.ch6Current, power.hasCh6Voltage || power.hasCh6Current),
-                (7, power.ch7Voltage, power.ch7Current, power.hasCh7Voltage || power.hasCh7Current),
-                (8, power.ch8Voltage, power.ch8Current, power.hasCh8Voltage || power.hasCh8Current)
-            ]
-            node.powerMetrics = channels.compactMap { channel, voltage, current, isPresent in
-                guard isPresent else { return nil }
-                return PowerChannelMetric(channel: channel, voltage: voltage, current: current)
-            }
             telemetryDatabase.insertPowerTelemetry(
                 nodeId: packet.from,
                 timestamp: timestamp,
@@ -4671,21 +4397,9 @@ final class MeshtasticProtocolService {
 
         case .localStats(let stats):
             node.localStats = NodeLocalStats(
-                uptimeSeconds: stats.uptimeSeconds,
-                channelUtilization: stats.channelUtilization,
-                airUtilTx: stats.airUtilTx,
                 packetsTx: stats.numPacketsTx,
                 packetsRx: stats.numPacketsRx,
-                packetsRxBad: stats.numPacketsRxBad,
-                onlineNodes: stats.numOnlineNodes,
-                totalNodes: stats.numTotalNodes,
-                duplicatePackets: stats.numRxDupe,
-                relayedPackets: stats.numTxRelay,
-                canceledRelays: stats.numTxRelayCanceled,
-                heapTotalBytes: stats.heapTotalBytes,
-                heapFreeBytes: stats.heapFreeBytes,
-                droppedTransmissions: stats.numTxDropped,
-                noiseFloor: stats.noiseFloor
+                packetsRxBad: stats.numPacketsRxBad
             )
             telemetryDatabase.insertLocalStatsTelemetry(
                 nodeId: packet.from,
@@ -4712,11 +4426,6 @@ final class MeshtasticProtocolService {
             )
 
         case .healthMetrics(let health):
-            node.healthMetrics = NodeHealthMetrics(
-                heartRateBPM: health.heartBpm,
-                oxygenSaturation: health.spO2,
-                temperature: health.temperature
-            )
             telemetryDatabase.insertHealthTelemetry(
                 nodeId: packet.from,
                 timestamp: timestamp,
@@ -4731,13 +4440,9 @@ final class MeshtasticProtocolService {
 
         case .hostMetrics(let host):
             node.hostMetrics = NodeHostMetrics(
-                uptimeSeconds: host.uptimeSeconds,
-                freeMemoryBytes: host.freememBytes,
-                diskFreeBytes: host.diskfree1Bytes,
                 load1: host.load1,
                 load5: host.load5,
-                load15: host.load15,
-                userString: host.userString
+                load15: host.load15
             )
             telemetryDatabase.insertHostTelemetry(
                 nodeId: packet.from,
@@ -4758,15 +4463,6 @@ final class MeshtasticProtocolService {
             )
 
         case .trafficManagementStats(let stats):
-            node.trafficStats = NodeTrafficStats(
-                packetsInspected: stats.packetsInspected,
-                positionDedupDrops: stats.positionDedupDrops,
-                nodeInfoCacheHits: stats.nodeinfoCacheHits,
-                rateLimitDrops: stats.rateLimitDrops,
-                unknownPacketDrops: stats.unknownPacketDrops,
-                hopExhaustedPackets: stats.hopExhaustedPackets,
-                routerHopsPreserved: stats.routerHopsPreserved
-            )
             telemetryDatabase.insertTrafficTelemetry(
                 nodeId: packet.from,
                 timestamp: timestamp,
@@ -5590,35 +5286,6 @@ final class MeshtasticProtocolService {
     }
 
     @discardableResult
-    func setFixedPosition(latitude: Double, longitude: Double, altitude: Int) async -> Bool {
-        await ensureSessionKey()
-        guard !sessionPasskey.isEmpty,
-              (-90...90).contains(latitude),
-              (-180...180).contains(longitude) else { return false }
-
-        var position = Meshtastic_Position()
-        position.latitudeI = Int32((latitude * 1e7).rounded())
-        position.longitudeI = Int32((longitude * 1e7).rounded())
-        position.altitude = Int32(clamping: altitude)
-        position.time = UInt32(clamping: Int(Date().timeIntervalSince1970))
-
-        var admin = Meshtastic_AdminMessage()
-        admin.setFixedPosition = position
-        admin.sessionPasskey = sessionPasskey
-        return await sendAdminMessage(admin)
-    }
-
-    @discardableResult
-    func removeFixedPosition() async -> Bool {
-        await ensureSessionKey()
-        guard !sessionPasskey.isEmpty else { return false }
-        var admin = Meshtastic_AdminMessage()
-        admin.removeFixedPosition = true
-        admin.sessionPasskey = sessionPasskey
-        return await sendAdminMessage(admin)
-    }
-
-    @discardableResult
     func setChannel(index: Int, name: String, psk: Data, isSecondary: Bool,
                     uplinkEnabled: Bool, downlinkEnabled: Bool) async -> Bool {
         await ensureSessionKey()
@@ -6266,8 +5933,6 @@ final class MeshtasticProtocolService {
 
     private func triggerAlertBell(_ msg: MessageItem) {
         appState?.activeAlertBell = msg
-        appState?.showAlertBell = true
-        NotificationCenter.default.post(name: .alertBellTriggered, object: msg)
     }
 
     // MARK: - Helpers
@@ -6648,7 +6313,6 @@ final class MeshtasticProtocolService {
 }
 
 extension Notification.Name {
-    static let alertBellTriggered = Notification.Name("MeshHessen.alertBellTriggered")
     static let incomingDirectMessage = Notification.Name("MeshHessen.incomingDirectMessage")
 }
 

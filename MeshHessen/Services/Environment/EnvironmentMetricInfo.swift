@@ -5,9 +5,6 @@ struct EnvironmentRGB: Equatable, Hashable, Sendable {
     let r: UInt8
     let g: UInt8
     let b: UInt8
-
-    /// "r,g,b" — the form the vector map's `rgb(...)` CSS expects.
-    var cssComponents: String { "\(r),\(g),\(b)" }
 }
 
 /// One environmental metric the map overlay understands.
@@ -218,13 +215,6 @@ enum EnvironmentMetricInfo {
         )
         let unit = metric.displayUnit(radiationInSievert: radiationInSievert)
         return unit.isEmpty ? number : "\(number) \(unit)"
-    }
-
-    static func format(_ key: String, storedValue: Double, radiationInSievert: Bool = false) -> String {
-        guard let metric = metric(forKey: key) else {
-            return storedValue.formatted(.number.precision(.fractionLength(0...1)))
-        }
-        return format(metric, storedValue: storedValue, radiationInSievert: radiationInSievert)
     }
 
     private static func rounded(_ value: Double) -> Double {

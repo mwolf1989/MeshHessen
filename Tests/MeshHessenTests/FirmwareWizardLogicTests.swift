@@ -11,9 +11,7 @@ private func hardware(_ architecture: String, supported: Bool = true, target: St
         architecture: architecture,
         activelySupported: supported,
         displayName: target,
-        requiresDfu: nil,
-        requiresBootloaderUpgradeForOta: nil,
-        supportLevel: nil
+        requiresBootloaderUpgradeForOta: nil
     )
 }
 
@@ -159,9 +157,7 @@ struct FirmwareWizardLogicTests {
         architecture: "nrf52840",
         activelySupported: true,
         displayName: "T-Echo",
-        requiresDfu: true,
-        requiresBootloaderUpgradeForOta: true,
-        supportLevel: nil
+        requiresBootloaderUpgradeForOta: true
     )
 
     @Test("Bootloader-upgrade warning only for flagged hardware and Bluetooth DFU")

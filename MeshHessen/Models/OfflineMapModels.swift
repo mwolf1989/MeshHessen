@@ -122,15 +122,6 @@ struct MapBounds: Codable, Equatable, Sendable {
 
     var crossesAntimeridian: Bool { east < west }
 
-    var centerLatitude: Double { (north + south) / 2 }
-
-    var centerLongitude: Double {
-        guard crossesAntimeridian else { return (east + west) / 2 }
-        let shiftedEast = east + 360
-        let center = (shiftedEast + west) / 2
-        return center > 180 ? center - 360 : center
-    }
-
     func contains(latitude: Double, longitude: Double) -> Bool {
         guard latitude >= south, latitude <= north else { return false }
         if crossesAntimeridian {
@@ -223,14 +214,6 @@ struct OfflineMapDownloadRequest: Equatable, Sendable {
     var bounds: MapBounds
     var minimumZoom: Int
     var maximumZoom: Int
-
-    var estimatedTileCount: Int {
-        TileCoordinateCalculator.estimatedTileCount(
-            bounds: bounds,
-            minimumZoom: minimumZoom,
-            maximumZoom: maximumZoom
-        )
-    }
 }
 
 struct OfflineMapProgress: Equatable, Sendable {

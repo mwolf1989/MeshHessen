@@ -38,22 +38,6 @@ final class CachingTileOverlay: MKTileOverlay {
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
-    convenience override init(urlTemplate URLTemplate: String?) {
-        let fileManager = FileManager.default
-        let caches = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
-            ?? fileManager.temporaryDirectory
-        let descriptor = MapTileSourceDescriptor(
-            source: .osm,
-            urlTemplate: URLTemplate ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        )
-        self.init(
-            configuration: .init(
-                descriptor: descriptor,
-                liveCacheDirectory: caches.appendingPathComponent("MeshHessen/TileCache", isDirectory: true)
-            )
-        )
-    }
-
     init(configuration: MapTileOverlayConfiguration) {
         self.configuration = configuration
         let sessionConfiguration = URLSessionConfiguration.default

@@ -109,11 +109,6 @@ final class GattNotificationQueue: @unchecked Sendable {
         resume?.resume(throwing: FirmwareBleError.disconnected)
     }
 
-    /// Drops buffered notifications (e.g. a stale answer from an earlier attempt).
-    func drain() {
-        lock.withLock { buffer.removeAll() }
-    }
-
     func next(timeout: Duration) async throws -> Data? {
         let id = UUID()
         let deadline = ContinuousClock.now.advanced(by: timeout)
@@ -171,7 +166,6 @@ enum FirmwareBleError: LocalizedError, Equatable {
     case connectFailed(String)
     case disconnected
     case timeout(String)
-    case serviceMissing(String)
     case characteristicMissing(String)
     case operationFailed(String)
 
@@ -187,8 +181,6 @@ enum FirmwareBleError: LocalizedError, Equatable {
             String(localized: "The Bluetooth connection was lost.")
         case .timeout(let what):
             String(localized: "Bluetooth operation timed out (\(what)).")
-        case .serviceMissing(let uuid):
-            String(localized: "The device does not offer the Bluetooth service \(uuid).")
         case .characteristicMissing(let uuid):
             String(localized: "The device does not offer the Bluetooth characteristic \(uuid).")
         case .operationFailed(let reason):

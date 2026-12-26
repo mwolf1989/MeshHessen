@@ -2648,13 +2648,6 @@ private enum AdministrationSection: Hashable {
     case module(MeshModuleConfigCategory)
     case actions
 
-    var isProtobufEditor: Bool {
-        switch self {
-        case .config, .module: return true
-        default: return false
-        }
-    }
-
     var title: String {
         switch self {
         case .overview: return String(localized: "Overview")

@@ -23,7 +23,6 @@ enum VectorResourceType: String, CaseIterable, Sendable {
 
 struct VectorResourceResponse: Sendable, Equatable {
     let statusCode: Int
-    let reasonPhrase: String
     let headers: [String: String]
     let body: Data?
 
@@ -35,7 +34,6 @@ struct VectorResourceResponse: Sendable, Equatable {
 struct VectorHTTPClientResponse: Sendable {
     let data: Data
     let statusCode: Int
-    let reasonPhrase: String
     let headers: [String: String]
 
     func value(forHTTPHeaderField name: String) -> String? {
@@ -63,7 +61,6 @@ private struct URLSessionVectorTileHTTPClient: VectorTileHTTPClient {
         return VectorHTTPClientResponse(
             data: data,
             statusCode: http.statusCode,
-            reasonPhrase: HTTPURLResponse.localizedString(forStatusCode: http.statusCode),
             headers: headers
         )
     }
@@ -84,7 +81,6 @@ enum VectorTileCacheError: LocalizedError, Equatable {
 /// offline-package downloads.
 actor VectorTileCacheService {
     static let shared = VectorTileCacheService()
-    static let attribution = "© OpenMapTiles © OpenStreetMap contributors"
 
     private let cacheBaseDirectory: URL
     private let httpClient: any VectorTileHTTPClient
@@ -138,7 +134,7 @@ actor VectorTileCacheService {
 
         if offlineOnly {
             return cachedResponse(for: remoteURL, cacheURL: cacheURL, missingURL: missingURL)
-                ?? Self.response(statusCode: 404, reasonPhrase: "Not Found (offline)")
+                ?? Self.response(statusCode: 404)
         }
 
         if !networkFirst,
@@ -158,22 +154,19 @@ actor VectorTileCacheService {
 
             if result.statusCode == 204 {
                 markMissing(at: missingURL)
-                return Self.response(statusCode: 204, reasonPhrase: "No Content")
+                return Self.response(statusCode: 204)
             }
             // Only 204 means "this tile is empty". The server answers 404 for a source it does
             // not serve (yet), e.g. while its data is rebuilt, so that is never remembered.
             if result.statusCode == 404 {
                 try? FileManager.default.removeItem(at: missingURL)
                 return cachedResponse(for: remoteURL, cacheURL: cacheURL, missingURL: missingURL)
-                    ?? Self.response(statusCode: 204, reasonPhrase: "No Content")
+                    ?? Self.response(statusCode: 204)
             }
 
             guard (200...299).contains(result.statusCode), !result.data.isEmpty else {
                 return cachedResponse(for: remoteURL, cacheURL: cacheURL, missingURL: missingURL)
-                    ?? Self.response(
-                        statusCode: result.statusCode,
-                        reasonPhrase: result.reasonPhrase.isEmpty ? "Upstream Error" : result.reasonPhrase
-                    )
+                    ?? Self.response(statusCode: result.statusCode)
             }
 
             persist(result.data, at: cacheURL)
@@ -185,7 +178,6 @@ actor VectorTileCacheService {
             )
             return Self.response(
                 statusCode: 200,
-                reasonPhrase: "OK",
                 body: result.data,
                 contentType: contentType
             )
@@ -196,7 +188,7 @@ actor VectorTileCacheService {
                 throw CancellationError()
             }
             return cachedResponse(for: remoteURL, cacheURL: cacheURL, missingURL: missingURL)
-                ?? Self.response(statusCode: 504, reasonPhrase: "Gateway Timeout")
+                ?? Self.response(statusCode: 504)
         }
     }
 
@@ -316,14 +308,13 @@ actor VectorTileCacheService {
         missingURL: URL
     ) -> VectorResourceResponse? {
         if FileManager.default.fileExists(atPath: missingURL.path) {
-            return Self.response(statusCode: 204, reasonPhrase: "No Content")
+            return Self.response(statusCode: 204)
         }
         guard let data = try? Data(contentsOf: cacheURL, options: .mappedIfSafe) else {
             return nil
         }
         return Self.response(
             statusCode: 200,
-            reasonPhrase: "OK",
             body: data,
             contentType: Self.contentType(for: remoteURL, data: data)
         )
@@ -362,7 +353,6 @@ actor VectorTileCacheService {
 
     private nonisolated static func response(
         statusCode: Int,
-        reasonPhrase: String,
         body: Data? = nil,
         contentType: String? = nil
     ) -> VectorResourceResponse {
@@ -373,7 +363,6 @@ actor VectorTileCacheService {
         if let contentType { headers["Content-Type"] = contentType }
         return VectorResourceResponse(
             statusCode: statusCode,
-            reasonPhrase: reasonPhrase,
             headers: headers,
             body: body
         )

@@ -10,7 +10,6 @@ struct MQTT311Codec: Sendable {
         case publish(topic: String, payload: Data, retained: Bool)
         case subAck(packetID: UInt16, returnCodes: [UInt8])
         case pingResponse
-        case disconnect
         case other(type: UInt8, flags: UInt8, payload: Data)
     }
 
@@ -144,10 +143,6 @@ struct MQTT311Codec: Sendable {
         case 13: // PINGRESP
             guard flags == 0, body.isEmpty else { throw CodecError.malformedPacket }
             return .pingResponse
-
-        case 14: // DISCONNECT
-            guard flags == 0, body.isEmpty else { throw CodecError.malformedPacket }
-            return .disconnect
 
         default:
             return .other(type: type, flags: flags, payload: Data(body))

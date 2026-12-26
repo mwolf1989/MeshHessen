@@ -1540,7 +1540,6 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
                     CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
                 }
                 let polyline = NodePathPolyline(coordinates: coordinates, count: coordinates.count)
-                polyline.nodeId = nodeId
                 polyline.colorHex = parent.nodes.first(where: { $0.id == nodeId })?.colorHex ?? ""
                 map.addOverlay(polyline)
             }
@@ -1567,7 +1566,6 @@ private struct MeshMapViewRepresentable: NSViewRepresentable {
                     CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
                 ]
                 let polyline = NeighborPolyline(coordinates: coordinates, count: 2)
-                polyline.nodeId = contact.nodeId
                 polyline.snr = contact.snr
                 polyline.timestamp = contact.timestamp
                 polyline.colorHex = node?.colorHex ?? ""
@@ -2335,12 +2333,10 @@ private final class EnvironmentSurfaceRenderer: MKOverlayRenderer {
 }
 
 private final class NodePathPolyline: MKPolyline {
-    var nodeId: UInt32 = 0
     var colorHex = ""
 }
 
 private final class NeighborPolyline: MKPolyline {
-    var nodeId: UInt32 = 0
     var snr: Float?
     var timestamp = Date()
     var colorHex = ""

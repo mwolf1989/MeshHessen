@@ -87,7 +87,6 @@ struct FirmwareDeviceFacts: Equatable, Sendable {
     /// Wi-Fi enabled with an SSID in the device's network config, or the link itself is TCP.
     var wifiConfigured = false
     var connectionType: ConnectionType?
-    var tcpHost: String?
     /// `DeviceMetadata.bootloader_version` (firmware 2.8.4, nRF52): `major << 16 | minor << 8 | patch`,
     /// 0 = not reported.
     var bootloaderVersion: UInt32 = 0
@@ -109,8 +108,6 @@ enum FirmwareBootloaderNotice: Equatable, Sendable {
 enum FirmwareMethodAvailability: Equatable, Sendable {
     case available
     case unavailable(String)
-    /// Implemented by a later version of the assistant (Bluetooth methods, plan 026).
-    case laterVersion
 
     var isAvailable: Bool { self == .available }
 
@@ -118,7 +115,6 @@ enum FirmwareMethodAvailability: Equatable, Sendable {
         switch self {
         case .available: nil
         case .unavailable(let reason): reason
-        case .laterVersion: String(localized: "Available in a later version.")
         }
     }
 }
@@ -438,7 +434,6 @@ extension AppCoordinator: FirmwareUpdateHost {
         var facts = FirmwareDeviceFacts()
         let target = firmwareUpdateConnectionTarget
         facts.connectionType = target?.type
-        if case .tcp(let host, _)? = target?.parameters { facts.tcpHost = host }
         guard appState.connectionState.isConnected, let info = appState.myNodeInfo else { return facts }
         facts.isConnected = true
         let version = info.firmwareVersion.isEmpty ? protocol_.deviceMetadata?.firmwareVersion : info.firmwareVersion
@@ -488,7 +483,6 @@ enum FirmwareUpdateError: LocalizedError, Equatable {
     case notConnected
     case dfuRequestNotSent
     case fileChanged
-    case methodNotSupported
     case backupFailed(String)
     case bluetoothTargetUnknown
 
@@ -499,7 +493,6 @@ enum FirmwareUpdateError: LocalizedError, Equatable {
         case .notConnected: String(localized: "The device is not connected.")
         case .dfuRequestNotSent: String(localized: "The bootloader request could not be sent to the device.")
         case .fileChanged: String(localized: "The firmware file changed after the check. Run the check again.")
-        case .methodNotSupported: String(localized: "This update method is not available in this version.")
         case .backupFailed(let reason): String(localized: "The configuration backup failed, nothing was sent to the device: \(reason)")
         }
     }
@@ -614,8 +607,10 @@ final class FirmwareUpdateSession {
     }
 
     var methodAvailability: FirmwareMethodAvailability {
-        guard let method else { return .unavailable(String(localized: "No method selected.")) }
-        return methodOptions.first { $0.method == method }?.availability ?? .laterVersion
+        guard let method, let option = methodOptions.first(where: { $0.method == method }) else {
+            return .unavailable(String(localized: "No method selected."))
+        }
+        return option.availability
     }
 
     var releases: [FirmwareRelease] {

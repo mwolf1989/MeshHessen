@@ -1,5 +1,4 @@
 import AppKit
-import CoreData
 import SwiftUI
 import TipKit
 import UserNotifications
@@ -51,7 +50,6 @@ struct MeshHessenApp: App {
                 .environment(\.locale, settings.appLocale)
                 .preferredColorScheme(settings.preferredColorScheme)
                 .environment(\.appState, coordinator.appState)
-                .environment(\.managedObjectContext, persistenceController.container.viewContext)
                 .environment(\.persistenceController, persistenceController)
                 .environment(coordinator)
                 .environment(\.dynamicTypeSize, settings.dynamicTypeSize)
@@ -118,7 +116,6 @@ struct MeshHessenApp: App {
                 .environment(\.locale, settings.appLocale)
                 .preferredColorScheme(settings.preferredColorScheme)
                 .environment(\.appState, coordinator.appState)
-                .environment(\.managedObjectContext, persistenceController.container.viewContext)
                 .environment(\.persistenceController, persistenceController)
                 .environment(coordinator)
         }
@@ -132,7 +129,6 @@ struct MeshHessenApp: App {
                 .environment(\.locale, settings.appLocale)
                 .preferredColorScheme(settings.preferredColorScheme)
                 .environment(\.appState, coordinator.appState)
-                .environment(\.managedObjectContext, persistenceController.container.viewContext)
                 .environment(\.persistenceController, persistenceController)
                 .environment(coordinator)
         }
@@ -160,7 +156,6 @@ struct MeshHessenApp: App {
                 .environment(\.locale, settings.appLocale)
                 .preferredColorScheme(settings.preferredColorScheme)
                 .environment(\.appState, coordinator.appState)
-                .environment(\.managedObjectContext, persistenceController.container.viewContext)
                 .environment(\.persistenceController, persistenceController)
                 .environment(coordinator)
                 .environment(\.dynamicTypeSize, settings.dynamicTypeSize)
@@ -189,7 +184,6 @@ struct MeshHessenApp: App {
                 .environment(\.locale, settings.appLocale)
                 .preferredColorScheme(settings.preferredColorScheme)
                 .environment(\.appState, coordinator.appState)
-                .environment(\.managedObjectContext, persistenceController.container.viewContext)
                 .environment(\.persistenceController, persistenceController)
                 .environment(coordinator)
                 .environment(\.dynamicTypeSize, settings.dynamicTypeSize)
@@ -205,7 +199,6 @@ struct MeshHessenApp: App {
                 .environment(\.locale, settings.appLocale)
                 .preferredColorScheme(settings.preferredColorScheme)
                 .environment(\.appState, coordinator.appState)
-                .environment(\.managedObjectContext, persistenceController.container.viewContext)
                 .environment(\.persistenceController, persistenceController)
                 .environment(coordinator)
                 .environment(\.dynamicTypeSize, settings.dynamicTypeSize)
@@ -239,7 +232,6 @@ struct MeshHessenApp: App {
                 .environment(\.locale, settings.appLocale)
                 .preferredColorScheme(settings.preferredColorScheme)
                 .environment(\.appState, coordinator.appState)
-                .environment(\.managedObjectContext, persistenceController.container.viewContext)
                 .environment(\.persistenceController, persistenceController)
                 .environment(coordinator)
         }

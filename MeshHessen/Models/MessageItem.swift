@@ -313,17 +313,6 @@ struct MessageItem: Identifiable, Sendable {
         }
     }
 
-    /// Remove a reaction from a sender
-    mutating func removeReaction(emoji: String, from senderId: UInt32) {
-        reactionsByEmoji[emoji]?.removeAll { $0 == senderId }
-        if reactionsByEmoji[emoji]?.isEmpty == true {
-            reactionsByEmoji.removeValue(forKey: emoji)
-        }
-    }
-
-    /// Whether this message has any reactions
-    var hasReactions: Bool { !reactionsByEmoji.isEmpty }
-
     // MARK: - Time
 
     /// Bubble label derived from `createdAt` (Windows `FormatTime`): `HH:mm` today,

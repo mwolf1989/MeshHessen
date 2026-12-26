@@ -17,13 +17,13 @@ struct FirmwareRetrieverTests {
     )
     private static let heltec = DeviceHardware(
         hwModel: 43, hwModelSlug: "HELTEC_V3", platformioTarget: "heltec-v3", architecture: "esp32-s3",
-        activelySupported: true, displayName: "Heltec V3", requiresDfu: nil,
-        requiresBootloaderUpgradeForOta: nil, supportLevel: nil
+        activelySupported: true, displayName: "Heltec V3",
+        requiresBootloaderUpgradeForOta: nil
     )
     private static let rak = DeviceHardware(
         hwModel: 9, hwModelSlug: "RAK4631", platformioTarget: "rak4631", architecture: "nrf52840",
-        activelySupported: true, displayName: "RAK", requiresDfu: nil,
-        requiresBootloaderUpgradeForOta: nil, supportLevel: nil
+        activelySupported: true, displayName: "RAK",
+        requiresBootloaderUpgradeForOta: nil
     )
     private static let base = "https://release.meshtastic.org/2.7.26.54e0d8d/"
 

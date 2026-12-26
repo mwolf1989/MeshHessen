@@ -25,8 +25,6 @@ final class SecureDfuTransport: DfuTransport {
         self.sleep = sleep
     }
 
-    var isLowSpeedTransfer: Bool { link.maxWriteLength <= 20 }
-
     // MARK: Prepare
 
     func prepare() async throws {

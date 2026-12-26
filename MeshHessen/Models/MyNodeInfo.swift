@@ -11,8 +11,6 @@ struct MyNodeInfo {
     var pioEnv: String = ""
     /// Raw `HardwareModel` enum value (0 = unset).
     var hardwareModelRaw: Int = 0
-    var hasWifi = false
-    var hasBluetooth = false
 
     /// "!xxxxxxxx" format (Meshtastic standard address)
     var nodeIdHex: String {

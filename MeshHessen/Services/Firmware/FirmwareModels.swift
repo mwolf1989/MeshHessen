@@ -8,8 +8,6 @@ import Foundation
 enum FirmwareChannel: String, Sendable, Codable {
     case stable
     case alpha
-    /// A file the user picked locally — no release metadata available.
-    case local
 }
 
 /// One entry of api.meshtastic.org `github/firmware/list`.
@@ -24,15 +22,6 @@ struct FirmwareRelease: Equatable, Hashable, Sendable {
     /// Version as used in artifact paths and file names ("2.7.26.54e0d8d" for id "v2.7.26.54e0d8d").
     var version: String {
         id.hasPrefix("v") ? String(id.dropFirst()) : id
-    }
-
-    /// Numeric `major.minor.patch` prefix (hash suffix dropped), or nil when the id is malformed.
-    var numericVersion: FirmwareVersion? {
-        FirmwareVersion(version)
-    }
-
-    static func localFile(named fileName: String) -> FirmwareRelease {
-        FirmwareRelease(id: "local", title: fileName, pageURL: "", zipURL: "", releaseNotes: "", channel: .local)
     }
 }
 
@@ -143,9 +132,7 @@ struct DeviceHardware: Equatable, Hashable, Sendable {
     let architecture: String
     let activelySupported: Bool
     let displayName: String
-    let requiresDfu: Bool?
     let requiresBootloaderUpgradeForOta: Bool?
-    let supportLevel: Int?
 
     var firmwareArchitecture: FirmwareArchitecture {
         FirmwareArchitecture(catalogValue: architecture)
@@ -170,9 +157,7 @@ struct DeviceHardware: Equatable, Hashable, Sendable {
             architecture: architectureGuess,
             activelySupported: false,
             displayName: hwModelName,
-            requiresDfu: nil,
-            requiresBootloaderUpgradeForOta: nil,
-            supportLevel: nil
+            requiresBootloaderUpgradeForOta: nil
         )
     }
 }
@@ -242,7 +227,6 @@ struct FirmwareArtifact: Equatable, Sendable {
 /// One `files[]` entry of a per-target `.mt.json` manifest (published since firmware 2.7.17).
 struct FirmwareManifestFile: Equatable, Sendable {
     let name: String
-    let partName: String
     /// Lower- or upper-case hex MD5; empty when the manifest carries none.
     let md5: String
     /// Expected size in bytes; 0 when unknown.

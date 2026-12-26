@@ -163,7 +163,7 @@ struct MapOfflineParityTests {
         let package = try await service.download(request) { _ in }
 
         #expect(package.tileCount == 1)
-        #expect(package.missingTileCount == request.estimatedTileCount - 1)
+        #expect(package.missingTileCount == 1)
         #expect(try await service.packages().first?.missingTileCount == package.missingTileCount)
     }
 

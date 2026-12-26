@@ -126,8 +126,6 @@ final class NodeInfo: Identifiable {
     var latitude: Double?
     var longitude: Double?
     var altitude: Int?
-    var groundSpeed: UInt32 = 0
-    var groundTrack: UInt32 = 0
 
     // User customization
     var colorHex: String = ""   // "#RRGGBB" or empty
@@ -217,17 +215,9 @@ final class NodeInfo: Identifiable {
     var airQualityIndex: UInt32?
     var pm25: UInt32?
     var pm10: UInt32?
-    var powerMetrics: [PowerChannelMetric] = []
     var localStats: NodeLocalStats?
     var hostMetrics: NodeHostMetrics?
-    var healthMetrics: NodeHealthMetrics?
-    var trafficStats: NodeTrafficStats?
     var paxMetrics: NodePaxMetrics?
-
-    var paxCount: UInt32? {
-        guard let paxMetrics else { return nil }
-        return paxMetrics.wifi + paxMetrics.ble
-    }
 
     init(id: UInt32, nodeId: String, shortName: String, longName: String) {
         self.id = id
@@ -330,56 +320,16 @@ final class NodeInfo: Identifiable {
     }
 }
 
-struct PowerChannelMetric: Identifiable, Codable, Equatable, Sendable {
-    let channel: Int
-    var voltage: Float
-    var current: Float
-
-    var id: Int { channel }
-}
-
 struct NodeLocalStats: Codable, Equatable, Sendable {
-    var uptimeSeconds: UInt32
-    var channelUtilization: Float
-    var airUtilTx: Float
     var packetsTx: UInt32
     var packetsRx: UInt32
     var packetsRxBad: UInt32
-    var onlineNodes: UInt32
-    var totalNodes: UInt32
-    var duplicatePackets: UInt32
-    var relayedPackets: UInt32
-    var canceledRelays: UInt32
-    var heapTotalBytes: UInt32
-    var heapFreeBytes: UInt32
-    var droppedTransmissions: UInt32
-    var noiseFloor: Int32
 }
 
 struct NodeHostMetrics: Codable, Equatable, Sendable {
-    var uptimeSeconds: UInt32
-    var freeMemoryBytes: UInt64
-    var diskFreeBytes: UInt64
     var load1: UInt32
     var load5: UInt32
     var load15: UInt32
-    var userString: String
-}
-
-struct NodeHealthMetrics: Codable, Equatable, Sendable {
-    var heartRateBPM: UInt32
-    var oxygenSaturation: UInt32
-    var temperature: Float
-}
-
-struct NodeTrafficStats: Codable, Equatable, Sendable {
-    var packetsInspected: UInt32
-    var positionDedupDrops: UInt32
-    var nodeInfoCacheHits: UInt32
-    var rateLimitDrops: UInt32
-    var unknownPacketDrops: UInt32
-    var hopExhaustedPackets: UInt32
-    var routerHopsPreserved: UInt32
 }
 
 struct NodePaxMetrics: Codable, Equatable, Sendable {

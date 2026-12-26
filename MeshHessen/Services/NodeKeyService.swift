@@ -266,16 +266,6 @@ final class NodeKeyService: @unchecked Sendable {
         value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// Whether a public key is known for the given node.
-    func hasKey(for nodeId: UInt32) -> Bool {
-        lock.withLock { entries[nodeId] != nil }
-    }
-
-    /// Number of stored keys.
-    var count: Int {
-        lock.withLock { entries.count }
-    }
-
     enum KeyUpdateResult: Equatable {
         case ignored, known, newEntry, mismatchWarned, mismatchOverwritten
         case mismatchPending(NodeKeyMismatch)

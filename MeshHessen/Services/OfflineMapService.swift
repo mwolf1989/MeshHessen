@@ -197,7 +197,7 @@ actor OfflineMapService {
                 attribution: request.descriptor.attribution,
                 missingTileCount: failures
             )
-            _ = try writeManifest(package, in: stagingDirectory)
+            try writeManifest(package, in: stagingDirectory)
             try fileManager.moveItem(at: stagingDirectory, to: finalDirectory)
             await progress(.init(phase: .finished, completed: downloaded, total: downloaded, status: package.name))
             return package
@@ -233,12 +233,11 @@ actor OfflineMapService {
             var package = try importedMetadata(in: staging, fallbackName: sourceURL.deletingPathExtension().lastPathComponent)
             package.id = identifier
             package.createdAt = Date()
-            package.byteCount = try directorySize(staging)
             try normalizeImportedTiles(in: staging, source: package.source)
             package.tileCount = try countTiles(in: staging, source: package.source)
             guard package.tileCount > 0 else { throw OfflineMapError.noTiles }
             package.byteCount = try directorySize(staging)
-            _ = try writeManifest(package, in: staging)
+            try writeManifest(package, in: staging)
             try fileManager.moveItem(at: staging, to: finalDirectory)
             await progress(.init(phase: .finished, completed: 1, total: 1, status: package.name))
             return package
@@ -325,14 +324,12 @@ actor OfflineMapService {
         packagesDirectory.appendingPathComponent(package.id.uuidString, isDirectory: true)
     }
 
-    @discardableResult
-    private func writeManifest(_ package: OfflineMapPackage, in directory: URL) throws -> Int {
+    private func writeManifest(_ package: OfflineMapPackage, in directory: URL) throws {
         let data = try encoder.encode(package)
         try data.write(
             to: directory.appendingPathComponent(OfflineMapPackage.manifestFilename),
             options: .atomic
         )
-        return data.count
     }
 
     private func directorySize(_ directory: URL) throws -> Int64 {
