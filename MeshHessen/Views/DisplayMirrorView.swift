@@ -302,7 +302,7 @@ struct DisplayMirrorView: View {
     }
 
     /// Left click = tap (`userPress`), right click = long press (`select` with
-    /// coordinates, as Windows does; not `selectLong`).
+    /// coordinates, as Windows does; not the firmware's `INPUT_BROKER_SELECT_LONG`, 11).
     private func handleClick(at point: CGPoint, in size: CGSize, secondary: Bool) {
         guard remoteOn, touchCapable, model.image != nil,
               let panel = DisplayMirrorInput.toPanel(

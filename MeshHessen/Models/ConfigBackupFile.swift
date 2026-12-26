@@ -26,7 +26,6 @@ struct ConfigBackupSummary: Equatable, Sendable {
     var backupFirmware: String
     var deviceFirmware: String
     var ownerLongName: String?
-    var ownerShortName: String?
     var configTitles: [String]
     var moduleTitles: [String]
     var channelNames: [String]
@@ -37,10 +36,6 @@ struct ConfigBackupSummary: Equatable, Sendable {
 
     /// Keys stay on the device when the backup belongs to another node.
     var securitySkipped: Bool { containsSecurity && !isSameNode }
-
-    var sectionCount: Int {
-        configTitles.count + moduleTitles.count + channelNames.count + (ownerLongName == nil ? 0 : 1)
-    }
 }
 
 /// Device configuration backup in the Windows client's JSON layout, so files
@@ -208,7 +203,6 @@ struct ConfigBackupFile: Equatable, Sendable {
             backupFirmware: firmwareVersion,
             deviceFirmware: connectedFirmware,
             ownerLongName: owner?.longName,
-            ownerShortName: owner?.shortName,
             configTitles: configCategories.map(\.title),
             moduleTitles: moduleConfigs.compactMap(MeshModuleConfigCategory.init(moduleConfig:)).map(\.title),
             channelNames: channels

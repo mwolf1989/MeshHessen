@@ -105,10 +105,6 @@ final class BleLinkStats: @unchecked Sendable {
         }
     }
 
-    func setConnectRssi(_ dbm: Int?) {
-        lock.withLock { connectRssiDbm = dbm }
-    }
-
     func countRead(_ outcome: BleReadOutcome, bytes: Int) {
         lock.withLock {
             readsTotal += 1

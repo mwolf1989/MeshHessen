@@ -129,18 +129,6 @@ final class LocationLogger {
             return UInt32(hex, radix: 16)
         }
     }
-
-    /// Export a node's location log as CSV data.
-    func exportCSV(for nodeId: UInt32) -> Data? {
-        let fileURL = logFileURL(for: nodeId)
-        return try? Data(contentsOf: fileURL)
-    }
-
-    /// Delete a node's location log.
-    func deleteLog(for nodeId: UInt32) {
-        let fileURL = logFileURL(for: nodeId)
-        try? fileManager.removeItem(at: fileURL)
-    }
 }
 
 /// A single location log entry parsed from CSV.

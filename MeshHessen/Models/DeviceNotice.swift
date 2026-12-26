@@ -17,17 +17,15 @@ struct DeviceNotice: Equatable, Sendable {
     let type: NoticeType
     let level: Meshtastic_LogRecord.Level
     let message: String
-    let replyID: UInt32
 
-    init(type: NoticeType, level: Meshtastic_LogRecord.Level, message: String, replyID: UInt32 = 0) {
+    init(type: NoticeType, level: Meshtastic_LogRecord.Level, message: String) {
         self.type = type
         self.level = level
         self.message = message
-        self.replyID = replyID
     }
 
     init(_ note: Meshtastic_ClientNotification) {
-        self.init(type: note.type, level: note.level, message: note.message, replyID: note.replyID)
+        self.init(type: note.type, level: note.level, message: note.message)
     }
 
     // MARK: - Classification

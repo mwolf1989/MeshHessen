@@ -88,10 +88,8 @@ struct FirmwareCatalogTests {
         #expect(hardware.count == 4)
         #expect(hardware[0].isEsp32)
         #expect(hardware[0].firmwareArchitecture == .esp32s3)
-        #expect(hardware[0].supportLevel == 1)
         #expect(hardware[0].requiresBootloaderUpgradeForOta == nil)
         #expect(hardware[1].isNrf52)
-        #expect(hardware[1].requiresDfu == true)
         #expect(hardware[3].activelySupported == false)
         #expect(hardware[3].firmwareArchitecture == .esp32)
 
@@ -99,7 +97,6 @@ struct FirmwareCatalogTests {
         #expect(releases.count == 2)
         #expect(releases[0].channel == .stable)
         #expect(releases[0].version == "2.7.26.54e0d8d")
-        #expect(releases[0].numericVersion == FirmwareVersion(major: 2, minor: 7, patch: 26))
         #expect(releases[0].pageURL.hasSuffix("v2.7.26.54e0d8d"))
         #expect(releases[1].channel == .alpha)
 

@@ -70,7 +70,6 @@ struct DebugView: View {
 
     private func logColor(_ line: String) -> Color {
         if line.contains("[ERROR]") || line.contains("failed") || line.contains("error") { return .red }
-        if line.contains("[WARN]")  { return .orange }
         if line.contains("[BLE]") || line.contains("[Bluetooth]") { return .blue }
         if line.contains("[TCP]") || line.contains("[Coordinator]") { return .cyan }
         if line.contains("[SRL]") || line.contains("[SERIAL]") || line.contains("[Serial]") { return .green }

@@ -81,7 +81,6 @@ struct SemanticVersion: Comparable, CustomStringConvertible, Equatable, Sendable
 struct UpdateAvailability: Equatable, Sendable {
     let version: SemanticVersion
     let releaseURL: URL
-    let publishedAt: Date?
 }
 
 struct UpdateHTTPResponse: Sendable {
@@ -132,14 +131,12 @@ actor UpdateChecker {
         let htmlURL: URL
         let draft: Bool
         let prerelease: Bool
-        let publishedAt: Date?
 
         enum CodingKeys: String, CodingKey {
             case tagName = "tag_name"
             case htmlURL = "html_url"
             case draft
             case prerelease
-            case publishedAt = "published_at"
         }
     }
 
@@ -177,9 +174,7 @@ actor UpdateChecker {
         let response = try await httpClient.get(request)
         guard response.statusCode == 200 else { throw UpdateCheckError.unexpectedStatus(response.statusCode) }
 
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let release = try decoder.decode(GitHubRelease.self, from: response.data)
+        let release = try JSONDecoder().decode(GitHubRelease.self, from: response.data)
         guard !release.draft,
               !release.prerelease,
               release.htmlURL.scheme == "https",
@@ -192,8 +187,7 @@ actor UpdateChecker {
 
         return UpdateAvailability(
             version: availableVersion,
-            releaseURL: release.htmlURL,
-            publishedAt: release.publishedAt
+            releaseURL: release.htmlURL
         )
     }
 }

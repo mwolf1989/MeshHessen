@@ -12,7 +12,6 @@ struct FirmwarePrefetchSheet: View {
     @State private var selectedRelease: FirmwareRelease?
     @State private var filter = ""
     @State private var selectedHardware: Set<DeviceHardware> = []
-    @State private var isLoading = false
     @State private var progress: Double?
     @State private var status = ""
     @State private var log: [String] = []
@@ -131,10 +130,8 @@ struct FirmwarePrefetchSheet: View {
         if let initialCatalog, !initialCatalog.isEmpty {
             catalog = initialCatalog
         } else {
-            isLoading = true
             status = String(localized: "Loading firmware catalog…")
             catalog = await catalogService.load()
-            isLoading = false
         }
         guard let catalog, !catalog.isEmpty else {
             status = String(localized: "Device catalog not available — downloading in advance needs an internet connection.")

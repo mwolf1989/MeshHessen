@@ -60,13 +60,11 @@ struct VectorTileCacheServiceTests {
             .success(.init(
                 data: Data([0x1A, 0x02, 0x08, 0x01]),
                 statusCode: 200,
-                reasonPhrase: "OK",
                 headers: ["Content-Type": "application/vnd.mapbox-vector-tile"]
             )),
             .success(.init(
                 data: Data("unexpected".utf8),
                 statusCode: 200,
-                reasonPhrase: "OK",
                 headers: [:]
             )),
         ])
@@ -119,7 +117,6 @@ struct VectorTileCacheServiceTests {
             .success(.init(
                 data: original,
                 statusCode: 200,
-                reasonPhrase: "OK",
                 headers: ["Content-Type": "application/json"]
             )),
             .failure(StubVectorHTTPError.offline),
@@ -143,7 +140,6 @@ struct VectorTileCacheServiceTests {
             .success(.init(
                 data: Data([0x89, 0x50, 0x4E, 0x47]),
                 statusCode: 200,
-                reasonPhrase: "OK",
                 headers: [:]
             )),
         ])
@@ -169,9 +165,9 @@ struct VectorTileCacheServiceTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let tile = Data([0x1A, 0x02, 0x08, 0x01])
         let client = QueueVectorHTTPClient(responses: [
-            .success(.init(data: Data(), statusCode: 204, reasonPhrase: "No Content", headers: [:])),
-            .success(.init(data: Data(), statusCode: 404, reasonPhrase: "Not Found", headers: [:])),
-            .success(.init(data: tile, statusCode: 200, reasonPhrase: "OK", headers: [:])),
+            .success(.init(data: Data(), statusCode: 204, headers: [:])),
+            .success(.init(data: Data(), statusCode: 404, headers: [:])),
+            .success(.init(data: tile, statusCode: 200, headers: [:])),
         ])
         let service = VectorTileCacheService(cacheBaseDirectory: directory, httpClient: client)
         let noContentURL = try #require(URL(string: "https://example.test/basemap/10/1/1"))
@@ -201,8 +197,8 @@ struct VectorTileCacheServiceTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let tile = Data([0x1A, 0x02, 0x08, 0x01])
         let client = QueueVectorHTTPClient(responses: [
-            .success(.init(data: Data(), statusCode: 204, reasonPhrase: "No Content", headers: [:])),
-            .success(.init(data: tile, statusCode: 200, reasonPhrase: "OK", headers: [:])),
+            .success(.init(data: Data(), statusCode: 204, headers: [:])),
+            .success(.init(data: tile, statusCode: 200, headers: [:])),
         ])
         let service = VectorTileCacheService(cacheBaseDirectory: directory, httpClient: client)
         let url = try #require(URL(string: "https://example.test/basemap/10/1/1"))
@@ -248,7 +244,6 @@ struct VectorTileCacheServiceTests {
         .init(
             data: Data(value.utf8),
             statusCode: 200,
-            reasonPhrase: "OK",
             headers: ["Content-Type": "application/json"]
         )
     }
@@ -322,7 +317,7 @@ private actor DelayedVectorHTTPClient: VectorTileHTTPClient {
     func data(for request: URLRequest) async throws -> VectorHTTPClientResponse {
         requestCount += 1
         try await Task.sleep(for: .seconds(10))
-        return .init(data: Data([0x01]), statusCode: 200, reasonPhrase: "OK", headers: [:])
+        return .init(data: Data([0x01]), statusCode: 200, headers: [:])
     }
 }
 

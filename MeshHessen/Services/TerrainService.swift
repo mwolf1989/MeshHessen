@@ -323,11 +323,6 @@ actor TerrainService {
         return grid
     }
 
-    /// Drops the in-memory grids (the disk cache is untouched).
-    func clearMemory() {
-        recentGrids.removeAll()
-    }
-
     // MARK: - Private
 
     private func load(_ range: TerrainTileMath.TileRange) async -> TerrainGrid? {

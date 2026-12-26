@@ -75,7 +75,7 @@ extension TelemetryDatabaseService {
 
     /// Remembers a traceroute this client asked for, so that unanswered ones count too.
     func noteTracerouteRequest(
-        requestId: UInt32, sourceNodeId: UInt32, destNodeId: UInt32, rfOnly: Bool, at date: Date? = nil
+        requestId: UInt32, sourceNodeId: UInt32, destNodeId: UInt32, at date: Date? = nil
     ) {
         guard requestId != 0, sourceNodeId != 0 else { return }
         let ts = (date ?? clock()).timeIntervalSince1970
@@ -83,12 +83,12 @@ extension TelemetryDatabaseService {
             service.run(
                 """
                 INSERT OR IGNORE INTO traceroute_requests
-                    (request_id, source_node, dest_node, timestamp, rf_only)
-                VALUES (?, ?, ?, ?, ?)
+                    (request_id, source_node, dest_node, timestamp)
+                VALUES (?, ?, ?, ?)
                 """,
                 bindings: [
                     .integer(Int64(requestId)), .integer(Int64(sourceNodeId)),
-                    .integer(Int64(destNodeId)), .double(ts), .integer(rfOnly ? 1 : 0),
+                    .integer(Int64(destNodeId)), .double(ts),
                 ],
                 on: db
             )

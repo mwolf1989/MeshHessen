@@ -181,7 +181,6 @@ enum TelemetryZone: String, Codable, Hashable, Sendable {
     }
 
     var isAlarm: Bool { severity == 2 }
-    var isWarning: Bool { severity == 1 }
 }
 
 enum TelemetryAlarmEvaluator {

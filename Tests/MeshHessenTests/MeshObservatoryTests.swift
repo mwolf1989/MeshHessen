@@ -341,9 +341,9 @@ struct MeshObservatoryStoreTests {
         database.insertNodePosition(
             nodeId: r1, latitude: 50.2, longitude: 8.5, altitude: nil, groundSpeed: 0, groundTrack: 0, timestamp: recent
         )
-        database.noteTracerouteRequest(requestId: 1, sourceNodeId: me, destNodeId: x, rfOnly: false, at: recent)
+        database.noteTracerouteRequest(requestId: 1, sourceNodeId: me, destNodeId: x, at: recent)
         database.noteTracerouteRequest(
-            requestId: 2, sourceNodeId: me, destNodeId: r1, rfOnly: false, at: now.addingTimeInterval(-20)
+            requestId: 2, sourceNodeId: me, destNodeId: r1, at: now.addingTimeInterval(-20)
         )
         database.waitForPendingWrites()
 

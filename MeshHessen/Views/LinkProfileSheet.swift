@@ -12,29 +12,6 @@ struct LinkProfileRequest: Identifiable, Equatable {
     /// Both ends have a position (the menu entry is disabled otherwise).
     var isAvailable: Bool { start != nil && end != nil }
 
-    init(startName: String, start: LinkProfilePoint?, endName: String, end: LinkProfilePoint?) {
-        self.startName = startName
-        self.start = start
-        self.endName = endName
-        self.end = end
-    }
-
-    init(
-        startName: String,
-        startLatitude: Double?,
-        startLongitude: Double?,
-        endName: String,
-        endLatitude: Double?,
-        endLongitude: Double?
-    ) {
-        self.init(
-            startName: startName,
-            start: Self.point(startLatitude, startLongitude),
-            endName: endName,
-            end: Self.point(endLatitude, endLongitude)
-        )
-    }
-
     static func point(_ latitude: Double?, _ longitude: Double?) -> LinkProfilePoint? {
         guard let latitude, let longitude else { return nil }
         return LinkProfilePoint(latitude: latitude, longitude: longitude)

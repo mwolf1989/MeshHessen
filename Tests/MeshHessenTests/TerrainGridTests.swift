@@ -210,12 +210,11 @@ private actor TerrainStubHTTPClient: VectorTileHTTPClient {
             components.suffix(2) == [String($0.x), String($0.y)]
         } ?? false
         guard let tile, !isMissing else {
-            return VectorHTTPClientResponse(data: Data(), statusCode: 204, reasonPhrase: "No Content", headers: [:])
+            return VectorHTTPClientResponse(data: Data(), statusCode: 204, headers: [:])
         }
         return VectorHTTPClientResponse(
             data: tile,
             statusCode: 200,
-            reasonPhrase: "OK",
             headers: ["Content-Type": "image/png"]
         )
     }

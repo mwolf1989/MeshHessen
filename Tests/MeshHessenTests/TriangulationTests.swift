@@ -594,7 +594,6 @@ struct TriangulationDataProviderTests {
         positions[Self.target] = targetPosition
         return TriangulationInput(
             targetId: Self.target,
-            myNodeId: Self.me,
             positions: positions,
             links: links,
             noiseFloors: [0x300: -100],

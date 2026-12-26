@@ -139,7 +139,6 @@ final class FirmwareRetriever: Sendable {
             guard let name = file["name"] as? String, !name.isEmpty else { return nil }
             return FirmwareManifestFile(
                 name: name,
-                partName: "app0",
                 md5: file["md5"] as? String ?? "",
                 bytes: (file["bytes"] as? NSNumber)?.intValue ?? 0
             )

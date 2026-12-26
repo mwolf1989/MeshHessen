@@ -202,8 +202,6 @@ struct LinkWatchdogProtocolTests {
         var meta = Meshtastic_DeviceMetadata()
         meta.firmwareVersion = "2.8.2.abcdef"
         meta.hwModel = .heltecV3
-        meta.hasWifi_p = true
-        meta.hasBluetooth_p = true
         var fromRadio = Meshtastic_FromRadio()
         fromRadio.metadata = meta
         return fromRadio
@@ -261,8 +259,6 @@ struct LinkWatchdogProtocolTests {
         #expect(early.firmwareVersion == "2.8.2.abcdef")
         #expect(early.hardwareModelRaw == Meshtastic_HardwareModel.heltecV3.rawValue)
         #expect(early.pioEnv == "heltec-v3")
-        #expect(early.hasWifi)
-        #expect(early.hasBluetooth)
         #expect(harness.service.deviceMetadata?.firmwareVersion == "2.8.2.abcdef")
 
         try receiveFromDevice(ownNodeInfoFrame(), on: harness.service)
@@ -271,8 +267,6 @@ struct LinkWatchdogProtocolTests {
         #expect(full.firmwareVersion == "2.8.2.abcdef")
         #expect(full.hardwareModelRaw == Meshtastic_HardwareModel.heltecV3.rawValue)
         #expect(full.pioEnv == "heltec-v3")
-        #expect(full.hasWifi)
-        #expect(full.hasBluetooth)
     }
 
     @Test("Metadata after the own NodeInfo updates it in place")
@@ -289,7 +283,6 @@ struct LinkWatchdogProtocolTests {
         let info = try #require(harness.state.myNodeInfo)
         #expect(info.longName == "Mesh Hessen Test")
         #expect(info.firmwareVersion == "2.8.2.abcdef")
-        #expect(info.hasBluetooth)
     }
 
     @Test("Disconnect clears the cached device metadata")

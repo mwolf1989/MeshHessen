@@ -143,7 +143,6 @@ actor MqttProxyService {
 
     private var radioMessageHandler: RadioMessageHandler?
     private var stateHandler: StateHandler?
-    private var radioMessageContinuations: [UUID: AsyncStream<Meshtastic_MqttClientProxyMessage>.Continuation] = [:]
     private var stateContinuations: [UUID: AsyncStream<State>.Continuation] = [:]
 
     private(set) var state: State = .stopped
@@ -154,19 +153,6 @@ actor MqttProxyService {
 
     func setStateHandler(_ handler: StateHandler?) {
         stateHandler = handler
-    }
-
-    func radioMessages() -> AsyncStream<Meshtastic_MqttClientProxyMessage> {
-        let id = UUID()
-        let (stream, continuation) = AsyncStream.makeStream(
-            of: Meshtastic_MqttClientProxyMessage.self,
-            bufferingPolicy: .bufferingNewest(100)
-        )
-        radioMessageContinuations[id] = continuation
-        continuation.onTermination = { @Sendable [weak self] _ in
-            Task { await self?.removeRadioMessageContinuation(id) }
-        }
-        return stream
     }
 
     func states() -> AsyncStream<State> {
@@ -431,7 +417,6 @@ actor MqttProxyService {
     // MARK: - Events
 
     private func emitRadioMessage(_ message: Meshtastic_MqttClientProxyMessage) async {
-        radioMessageContinuations.values.forEach { $0.yield(message) }
         if let radioMessageHandler {
             await radioMessageHandler(message)
         }
@@ -444,10 +429,6 @@ actor MqttProxyService {
         if let stateHandler {
             await stateHandler(state)
         }
-    }
-
-    private func removeRadioMessageContinuation(_ id: UUID) {
-        radioMessageContinuations.removeValue(forKey: id)
     }
 
     private func removeStateContinuation(_ id: UUID) {

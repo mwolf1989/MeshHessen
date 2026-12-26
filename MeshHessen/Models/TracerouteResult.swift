@@ -81,9 +81,6 @@ struct TracerouteResult: Identifiable, Codable, Equatable, Sendable {
     /// Returns the distance from this hop to the following hop, if both positions are known.
     func distanceToNextHop(after index: Int) -> Double? {
         guard hops.indices.contains(index) else { return nil }
-        if let storedDistance = hops[index].distanceToNext {
-            return storedDistance
-        }
         let nextIndex = index + 1
         guard hops.indices.contains(nextIndex) else { return nil }
         return hops[index].distance(to: hops[nextIndex])
@@ -105,9 +102,6 @@ struct TracerouteHop: Identifiable, Codable, Equatable, Sendable {
     /// nothing about the node itself.
     let viaMqtt: Bool
 
-    /// Optional persisted distance to the next hop in metres.
-    var distanceToNext: Double?
-
     var isUnknown: Bool {
         nodeId == Self.unknownNodeId
     }
@@ -119,8 +113,7 @@ struct TracerouteHop: Identifiable, Codable, Equatable, Sendable {
         snr: Float? = nil,
         latitude: Double? = nil,
         longitude: Double? = nil,
-        viaMqtt: Bool = false,
-        distanceToNext: Double? = nil
+        viaMqtt: Bool = false
     ) {
         self.id = id
         self.nodeId = nodeId
@@ -129,7 +122,6 @@ struct TracerouteHop: Identifiable, Codable, Equatable, Sendable {
         self.latitude = latitude
         self.longitude = longitude
         self.viaMqtt = viaMqtt
-        self.distanceToNext = distanceToNext
     }
 
     /// Decodes the firmware's quarter-dB SNR representation. Both the unknown sentinel (-128)
@@ -533,14 +525,6 @@ final class TracerouteStore: @unchecked Sendable {
         }
     }
 
-    func delete(_ result: TracerouteResult) {
-        do {
-            try delete(ids: [result.id])
-        } catch {
-            AppLogger.shared.log("[TracerouteStore] Delete failed: \(error.localizedDescription)")
-        }
-    }
-
     func delete(ids: some Sequence<UUID>) throws {
         let urls = ids.map(storageURL(for:))
         do {
@@ -779,7 +763,6 @@ private struct WindowsTracerouteResult: Decodable {
     let requestId: UInt32
     let destinationNodeId: UInt32
     let sourceNodeId: UInt32
-    let isViaMqtt: Bool
     let receivedAt: Date
     let routeForward: [UInt32]
     let snrTowards: [Int]
@@ -791,7 +774,6 @@ private struct WindowsTracerouteResult: Decodable {
         case requestId = "RequestId"
         case destinationNodeId = "DestinationNodeId"
         case sourceNodeId = "SourceNodeId"
-        case isViaMqtt = "IsViaMqtt"
         case receivedAt = "ReceivedAt"
         case routeForward = "RouteForward"
         case snrTowards = "SnrTowards"

@@ -4441,16 +4441,6 @@
     "Available fields" : {
 
     },
-    "Available in a later version." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In einer späteren Version verfügbar."
-          }
-        }
-      }
-    },
     "available offline" : {
       "localizations" : {
         "de" : {
@@ -23061,16 +23051,6 @@
     },
     "This selection contains %lld tiles. Choose a smaller area or zoom range." : {
 
-    },
-    "This update method is not available in this version." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser Übertragungsweg ist in dieser Version nicht verfügbar."
-          }
-        }
-      }
     },
     "Threshold" : {
       "extractionState" : "stale",

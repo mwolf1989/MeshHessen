@@ -5,10 +5,8 @@ struct DMWindowView: View {
     @Environment(\.appState) private var appState
     @Environment(AppCoordinator.self) private var coordinator
     @State private var selectedNodeId: UInt32?
-    @State private var messageText = ""
     @State private var settings = SettingsService.shared
     @State private var pendingChatDeletion: UInt32?
-    @FocusState private var inputFocused: Bool
 
     /// Conversations without the hidden ones.
     private var conversations: [DirectMessageConversation] {
@@ -107,7 +105,6 @@ struct DMConversationView: View {
     @State private var messageText = ""
     @State private var showFormatToolbar = false
     @State private var isSending = false
-    @State private var isLoadingOlder = false
     @State private var hasMoreHistory = true
     @State private var suppressNextAutoScroll = false
     @State private var showDeleteConfirmation = false
@@ -160,15 +157,9 @@ struct DMConversationView: View {
                             Button {
                                 loadOlderHistory(using: proxy)
                             } label: {
-                                if isLoadingOlder {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                } else {
-                                    Label("Ältere Nachrichten laden", systemImage: "clock.arrow.circlepath")
-                                }
+                                Label("Ältere Nachrichten laden", systemImage: "clock.arrow.circlepath")
                             }
                             .buttonStyle(.borderless)
-                            .disabled(isLoadingOlder)
                             .frame(maxWidth: .infinity)
                             .padding(.bottom, 4)
                         }
@@ -332,13 +323,10 @@ struct DMConversationView: View {
     }
 
     private func loadOlderHistory(using proxy: ScrollViewProxy) {
-        guard !isLoadingOlder else { return }
         let previousFirstID = conversation.messages.first?.id
-        isLoadingOlder = true
         suppressNextAutoScroll = true
         let page = coordinator.loadOlderDirectMessages(for: conversation.id)
         hasMoreHistory = page.hasMore
-        isLoadingOlder = false
         if page.messages.isEmpty {
             suppressNextAutoScroll = false
         }

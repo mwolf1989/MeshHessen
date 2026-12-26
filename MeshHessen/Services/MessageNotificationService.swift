@@ -31,7 +31,6 @@ final class MessageNotificationService {
     static let shared = MessageNotificationService()
 
     nonisolated static let notificationIdentifier = "mh-messages"
-    nonisolated static let categoryIdentifier = "INCOMING_MESSAGE"
     /// `userInfo` key carrying `MessagesSidebarSelection.storageValue`.
     nonisolated static let targetUserInfoKey = "target"
     /// Messages older than this are backlog, never notified.
@@ -154,7 +153,6 @@ final class MessageNotificationService {
         content.subtitle = summary.subtitle
         content.body = summary.body
         content.sound = .default
-        content.categoryIdentifier = categoryIdentifier
         content.threadIdentifier = notificationIdentifier
         content.userInfo = [targetUserInfoKey: target.storageValue]
 

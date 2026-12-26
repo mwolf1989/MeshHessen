@@ -209,9 +209,6 @@ function updateCompassVis() {
   } catch (e) { }
 }
 
-function zoomIn()  { if (map) map.zoomIn(); }
-function zoomOut() { if (map) map.zoomOut(); }
-
 function fitBounds(w, s, e, n) {
   if (!map) return;
   if (w === e && s === n) { map.jumpTo({ center: [w, s], zoom: 13 }); return; }
@@ -475,15 +472,6 @@ function setLines(key, fc) {
   addLineLayers(key, fc);
 }
 
-function removeLines(key) {
-  lineData.delete(key);
-  removeLineLayers(key);
-}
-
-function clearLines() {
-  Array.from(lineData.keys()).forEach(removeLines);
-}
-
 function removeLineLayers(key) {
   if (!map) return;
   const src = 'ln-' + key;
@@ -605,9 +593,7 @@ function onMapClick(e) {
   // 1) Bridge circles (e.g. traceroute segment midpoints)
   const c = queryClickableCircleAt(e.point);
   if (c) {
-    const layerId = c.layer.id;                       // "ln-<key>-circle"
-    const key = layerId.substring(3, layerId.length - 7);
-    post('lineclick', { key: key, props: c.properties });
+    post('lineclick', { props: c.properties });
     return;
   }
   // 2) Emergency overlay features

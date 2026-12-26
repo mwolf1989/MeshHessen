@@ -10,7 +10,6 @@ struct ChannelChatView: View {
     @State private var messageText = ""
     @State private var showFormatToolbar = false
     @State private var isSending = false
-    @State private var isLoadingOlder = false
     @State private var hasMoreHistory = true
     @State private var suppressNextAutoScroll = false
     @State private var showDeleteConfirmation = false
@@ -88,15 +87,9 @@ struct ChannelChatView: View {
                             Button {
                                 loadOlderHistory(using: proxy)
                             } label: {
-                                if isLoadingOlder {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                } else {
-                                    Label("Ältere Nachrichten laden", systemImage: "clock.arrow.circlepath")
-                                }
+                                Label("Ältere Nachrichten laden", systemImage: "clock.arrow.circlepath")
                             }
                             .buttonStyle(.borderless)
-                            .disabled(isLoadingOlder)
                             .frame(maxWidth: .infinity)
                             .padding(.bottom, 4)
                         }
@@ -292,13 +285,10 @@ struct ChannelChatView: View {
     }
 
     private func loadOlderHistory(using proxy: ScrollViewProxy) {
-        guard !isLoadingOlder else { return }
         let previousFirstID = messages.first?.id
-        isLoadingOlder = true
         suppressNextAutoScroll = true
         let page = coordinator.loadOlderChannelMessages(channelIndex)
         hasMoreHistory = page.hasMore
-        isLoadingOlder = false
         if page.messages.isEmpty {
             suppressNextAutoScroll = false
         }

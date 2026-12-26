@@ -36,7 +36,6 @@ struct DfuPackage: Sendable {
     let applicationBinary: Data
     let initPacket: Data
     let binFileName: String
-    let datFileName: String
     /// Number of images the manifest declares; only the application is ever flashed.
     let imageCount: Int
 
@@ -93,7 +92,6 @@ struct DfuPackage: Sendable {
         self.applicationBinary = firmware
         self.initPacket = initPacket
         self.binFileName = bin
-        self.datFileName = dat
         self.imageCount = (["application"] + otherImages).filter { manifest[$0] != nil }.count
         if imageCount > 1 {
             AppLogger.shared.log("[DFU] Package declares \(imageCount) images; only the application (\(bin)) is flashed")

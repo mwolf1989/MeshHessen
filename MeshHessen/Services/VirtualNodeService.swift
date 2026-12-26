@@ -300,15 +300,7 @@ actor VirtualNodeService {
     private var physicalQueueIsFinished = true
     private var physicalSendTask: Task<Void, Never>?
 
-    private var eventContinuations: [UUID: AsyncStream<Event>.Continuation] = [:]
-    private var physicalFrameContinuations: [UUID: AsyncStream<Data>.Continuation] = [:]
-    private var localPacketContinuations: [UUID: AsyncStream<Data>.Continuation] = [:]
-
     private(set) var isRunning = false
-
-    init(physicalFrameHandler: PhysicalFrameHandler? = nil) {
-        self.physicalFrameHandler = physicalFrameHandler
-    }
 
     func setPhysicalFrameHandler(_ handler: PhysicalFrameHandler?) {
         physicalFrameHandler = handler
@@ -330,49 +322,6 @@ actor VirtualNodeService {
 
     func currentConfiguration() -> Configuration {
         configuration
-    }
-
-    func events() -> AsyncStream<Event> {
-        let id = UUID()
-        let (stream, continuation) = AsyncStream.makeStream(
-            of: Event.self,
-            bufferingPolicy: .bufferingNewest(100)
-        )
-        eventContinuations[id] = continuation
-        continuation.onTermination = { @Sendable [weak self] _ in
-            Task { await self?.removeEventContinuation(id) }
-        }
-        return stream
-    }
-
-    /// Every accepted, fully framed client message that is queued for the
-    /// physical connection. Local heartbeat/config/disconnect messages are omitted.
-    func framesForPhysical() -> AsyncStream<Data> {
-        let id = UUID()
-        let (stream, continuation) = AsyncStream.makeStream(
-            of: Data.self,
-            bufferingPolicy: .bufferingNewest(100)
-        )
-        physicalFrameContinuations[id] = continuation
-        continuation.onTermination = { @Sendable [weak self] _ in
-            Task { await self?.removePhysicalFrameContinuation(id) }
-        }
-        return stream
-    }
-
-    /// Outgoing client MeshPackets represented as raw FromRadio protobuf bytes,
-    /// allowing the host application to display them immediately.
-    func localPackets() -> AsyncStream<Data> {
-        let id = UUID()
-        let (stream, continuation) = AsyncStream.makeStream(
-            of: Data.self,
-            bufferingPolicy: .bufferingNewest(100)
-        )
-        localPacketContinuations[id] = continuation
-        continuation.onTermination = { @Sendable [weak self] _ in
-            Task { await self?.removeLocalPacketContinuation(id) }
-        }
-        return stream
     }
 
     func connectedClients() -> [ClientInfo] {
@@ -442,16 +391,6 @@ actor VirtualNodeService {
 
         if wasRunning {
             await emit(.stopped)
-        }
-    }
-
-    /// Accepts one complete framed FromRadio packet from the physical node,
-    /// updates replay state, and broadcasts it to all Virtual Node clients.
-    func ingestPhysicalFrame(_ frame: Data) async throws {
-        let payload = try MeshtasticStreamFrameCodec.payload(from: frame)
-        let shouldBroadcast = replayCache.ingest(fromRadioPayload: payload, framedData: frame)
-        if shouldBroadcast {
-            await broadcastFromPhysical(frame)
         }
     }
 
@@ -630,7 +569,6 @@ actor VirtualNodeService {
             var fromRadio = Meshtastic_FromRadio()
             fromRadio.packet = packet
             if let localPayload = try? fromRadio.serializedData() {
-                localPacketContinuations.values.forEach { $0.yield(localPayload) }
                 if let localPacketHandler {
                     await localPacketHandler(localPayload)
                 }
@@ -665,7 +603,6 @@ actor VirtualNodeService {
     // MARK: - Physical Queue
 
     private func enqueueForPhysical(_ frame: Data) async {
-        physicalFrameContinuations.values.forEach { $0.yield(frame) }
         if let waiter = physicalQueueWaiter {
             physicalQueueWaiter = nil
             waiter.resume(returning: frame)
@@ -759,21 +696,8 @@ actor VirtualNodeService {
     }
 
     private func emit(_ event: Event) async {
-        eventContinuations.values.forEach { $0.yield(event) }
         if let eventHandler {
             await eventHandler(event)
         }
-    }
-
-    private func removeEventContinuation(_ id: UUID) {
-        eventContinuations.removeValue(forKey: id)
-    }
-
-    private func removePhysicalFrameContinuation(_ id: UUID) {
-        physicalFrameContinuations.removeValue(forKey: id)
-    }
-
-    private func removeLocalPacketContinuation(_ id: UUID) {
-        localPacketContinuations.removeValue(forKey: id)
     }
 }

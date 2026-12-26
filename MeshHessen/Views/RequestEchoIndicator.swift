@@ -109,8 +109,7 @@ struct RequestEchoIndicator: View {
             let notification = AppNotification(
                 identifier: "funk-echo-\(event.id.uuidString)",
                 title: String(localized: "📡 Who's pinging us?"),
-                body: message,
-                categoryIdentifier: "FUNK_ECHO"
+                body: message
             )
             Task { await SystemNotificationService.shared.deliver(notification) }
         }

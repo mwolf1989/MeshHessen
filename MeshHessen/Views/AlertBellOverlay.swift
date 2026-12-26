@@ -11,7 +11,7 @@ struct AlertBellOverlay: View {
 
     var body: some View {
         ZStack {
-            if appState.showAlertBell {
+            if appState.activeAlertBell != nil {
                 // Blinking red border
                 RoundedRectangle(cornerRadius: 0)
                     .stroke(Color.red, lineWidth: 6)
@@ -132,7 +132,6 @@ struct AlertBellOverlay: View {
 
     private func dismissAlert() {
         cancelTimers()
-        appState.showAlertBell = false
         appState.activeAlertBell = nil
     }
 
