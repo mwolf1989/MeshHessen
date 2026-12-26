@@ -1,4 +1,4 @@
-# MeshHessen 1.7.4 – Mesh Observatory und neue Mesh-Gesundheit
+# MeshHessen 1.7.4 – Mesh Observatory und neue Bewertung des Netzes
 
 Release date: 2026-12-26
 
