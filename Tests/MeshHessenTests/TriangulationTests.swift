@@ -214,10 +214,12 @@ struct TriangulationTests {
             Anchor(lat: 50.0, lon: 8.14, distKm: 6.0),
         ]
         let terrain = Tri.TerrainContext(
+            elevationAt: { lat, _ in lat > 50.02 ? 400 : 100 },
             anchorHeightM: [2.5, 2.5],
             targetHeightM: 2.5
         )
         let estimate = try #require(Tri.estimate(anchors, terrain: terrain))
+        #expect(estimate.lat < 50.0, "estimate should be south of the anchor line, got \(estimate.lat)")
     }
 
     // MARK: - Link budget
@@ -280,6 +282,7 @@ struct TriangulationTests {
         let withoutError = try #require(Tri.estimate(build(0)))
         let errorWith = distKm(withError.lat, withError.lon, alsfeldTruth.lat, alsfeldTruth.lon)
         let errorWithout = distKm(withoutError.lat, withoutError.lon, alsfeldTruth.lat, alsfeldTruth.lon)
+        #expect(errorWith <= errorWithout + 0.3,
                 "dead zone should not worsen the estimate (\(errorWith) vs \(errorWithout) km)")
         #expect(errorWith < 2.5, "estimate off by \(errorWith) km despite dead zone")
     }
