@@ -7,14 +7,7 @@ import Testing
 struct FirmwareFileInspectorTests {
     // MARK: - Fixtures
 
-    private func makeTemporaryDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("FirmwareFileInspectorTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
-    private static func fakeEspAppImage(chipId: UInt16, version: String, project: String, descriptor: Bool = true) -> Data {
+    static func fakeEspAppImage(chipId: UInt16, version: String, project: String, descriptor: Bool = true) -> Data {
         var image = Data(count: 1024)
         image[0] = FirmwareFileInspector.espImageMagic
         image[1] = 3
@@ -28,7 +21,7 @@ struct FirmwareFileInspectorTests {
         return image
     }
 
-    private static func uf2Block(family: UInt32?) -> Data {
+    static func uf2Block(family: UInt32?) -> Data {
         var block = Data(count: 512)
         writeUInt32LE(FirmwareFileInspector.uf2MagicStart0, into: &block, at: 0)
         writeUInt32LE(FirmwareFileInspector.uf2MagicStart1, into: &block, at: 4)

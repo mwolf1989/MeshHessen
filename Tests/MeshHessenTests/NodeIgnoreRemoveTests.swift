@@ -15,31 +15,6 @@ struct NodeIgnoreRemoveTests {
 
     // MARK: - Harness
 
-    private struct Harness {
-        let service: MeshtasticProtocolService
-        let state: AppState
-        let directory: URL
-    }
-
-    private func makeHarness() throws -> Harness {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-NodeIgnoreTests-\(UUID().uuidString)", isDirectory: true)
-        let database = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0
-        )
-        let service = MeshtasticProtocolService(telemetryDatabase: database)
-        let state = AppState()
-        service.appState = state
-
-        var info = Meshtastic_MyNodeInfo()
-        info.myNodeNum = Self.me
-        var fromRadio = Meshtastic_FromRadio()
-        fromRadio.myInfo = info
-        service.onVirtualFromRadioPayload(try fromRadio.serializedData())
-        return Harness(service: service, state: state, directory: directory)
-    }
-
     /// A NodeDB row without a public key (a key would be written to the real `node_keys.csv`).
     private func ingestNodeDBRow(
         _ num: UInt32,
@@ -75,16 +50,14 @@ struct NodeIgnoreRemoveTests {
         packet.hopStart = 3
         packet.hopLimit = 3
         packet.decoded = data
-        var fromRadio = Meshtastic_FromRadio()
-        fromRadio.packet = packet
-        service.onVirtualFromRadioPayload(try fromRadio.serializedData())
+        try service.receive(packet)
     }
 
     // MARK: - Flags and builders
 
     @Test("Ignored and verified flags come from the NodeDB, not from User packets")
     func ignoredAndVerifiedFlagsComeFromNodeDB() throws {
-        let harness = try makeHarness()
+        let harness = IdentityTestHarness()
         defer { try? FileManager.default.removeItem(at: harness.directory) }
 
         try ingestNodeDBRow(Self.nodeA, ignored: true, verified: true, through: harness.service)
@@ -163,10 +136,7 @@ struct NodeIgnoreRemoveTests {
 
     @Test("Hiding one node keeps the other nodes and its local data; a later upsert shows it again")
     func hideSingleNodeFromMirror() async throws {
-        let store = MeshCoreDataStore(persistenceController: PersistenceController(
-            managedObjectModel: TestModelFactory.makeModel(),
-            inMemory: true
-        ))
+        let (store, _) = makeStore()
         let removed = NodeInfo(id: Self.nodeA, nodeId: "!000000a1", shortName: "DEL", longName: "Delete me")
         removed.colorHex = "#FF0000"
         removed.note = "keep me"
@@ -231,7 +201,7 @@ struct NodeIgnoreRemoveTests {
 
     @Test("Text and reactions from an ignored node are dropped")
     func textFromIgnoredNodeIsDropped() throws {
-        let harness = try makeHarness()
+        let harness = IdentityTestHarness()
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         let ignored = NodeInfo(id: Self.nodeA, nodeId: "!000000a1", shortName: "IGN", longName: "Ignored")
         ignored.isIgnored = true
@@ -254,7 +224,7 @@ struct NodeIgnoreRemoveTests {
 
     @Test("Ignore and remove refuse the own node and node 0 without sending")
     func managementRefusesOwnNode() async throws {
-        let harness = try makeHarness()
+        let harness = IdentityTestHarness()
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         let connection = RecordingConnection()
         harness.service.connectionService = connection

@@ -6,17 +6,6 @@ import Testing
 
 @Suite("Message Persistence Parity")
 struct MessagePersistenceParityTests {
-    private func makeStore(initialMessageLimit: Int = 10_000) -> (MeshCoreDataStore, PersistenceController) {
-        let controller = PersistenceController(
-            managedObjectModel: TestModelFactory.makeModel(),
-            inMemory: true
-        )
-        return (
-            MeshCoreDataStore(persistenceController: controller, initialMessageLimit: initialMessageLimit),
-            controller
-        )
-    }
-
     private func message(
         id: UUID = UUID(),
         packetId: UInt32? = 42,

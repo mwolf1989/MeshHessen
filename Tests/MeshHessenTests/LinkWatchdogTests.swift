@@ -161,27 +161,6 @@ struct LinkWatchdogTests {
 struct LinkWatchdogProtocolTests {
     private let myNodeID: UInt32 = 0x1234_ABCD
 
-    private func makeHarness() -> (service: MeshtasticProtocolService, state: AppState, directory: URL) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-LinkWatchdogTests-\(UUID().uuidString)", isDirectory: true)
-        let database = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0
-        )
-        let service = MeshtasticProtocolService(telemetryDatabase: database)
-        let state = AppState()
-        service.appState = state
-        return (service, state, directory)
-    }
-
-    /// Feeds a FromRadio as if it came from the physical device (serial/TCP framing).
-    private func receiveFromDevice(_ fromRadio: Meshtastic_FromRadio, on service: MeshtasticProtocolService) throws {
-        let payload = try fromRadio.serializedData()
-        var frame = Data([0x94, 0xC3, UInt8(payload.count >> 8), UInt8(payload.count & 0xFF)])
-        frame.append(payload)
-        service.onDataReceived(frame)
-    }
-
     private func myInfoFrame(pioEnv: String) -> Meshtastic_FromRadio {
         var info = Meshtastic_MyNodeInfo()
         info.myNodeNum = myNodeID
@@ -215,13 +194,13 @@ struct LinkWatchdogProtocolTests {
 
     @Test("Frames from the device feed the watchdog")
     func deviceFramesFeedWatchdog() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         #expect(harness.service.linkWatchdogState.lastFrameAt == nil)
 
         var queueStatus = Meshtastic_FromRadio()
         queueStatus.queueStatus = Meshtastic_QueueStatus()
-        try receiveFromDevice(queueStatus, on: harness.service)
+        try harness.service.receiveFromDevice(queueStatus)
 
         let lastFrame = try #require(harness.service.linkWatchdogState.lastFrameAt)
         #expect(Date().timeIntervalSince(lastFrame) < 5)
@@ -229,7 +208,7 @@ struct LinkWatchdogProtocolTests {
 
     @Test("Frames synthesised for Virtual Node clients do not count as link activity")
     func virtualFramesDoNotFeedWatchdog() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         var queueStatus = Meshtastic_FromRadio()
         queueStatus.queueStatus = Meshtastic_QueueStatus()
@@ -239,13 +218,13 @@ struct LinkWatchdogProtocolTests {
 
     @Test("Metadata arriving before the own NodeInfo is kept and survives its re-creation")
     func metadataBeforeNodeInfo() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
 
-        try receiveFromDevice(myInfoFrame(pioEnv: "heltec-v3"), on: harness.service)
+        try harness.service.receiveFromDevice(myInfoFrame(pioEnv: "heltec-v3"))
         #expect(harness.state.myNodeInfo == nil)
 
-        try receiveFromDevice(metadataFrame(), on: harness.service)
+        try harness.service.receiveFromDevice(metadataFrame())
         let early = try #require(harness.state.myNodeInfo)
         #expect(early.nodeId == myNodeID)
         #expect(early.shortName.isEmpty)
@@ -254,7 +233,7 @@ struct LinkWatchdogProtocolTests {
         #expect(early.pioEnv == "heltec-v3")
         #expect(harness.service.deviceMetadata?.firmwareVersion == "2.8.2.abcdef")
 
-        try receiveFromDevice(ownNodeInfoFrame(), on: harness.service)
+        try harness.service.receiveFromDevice(ownNodeInfoFrame())
         let full = try #require(harness.state.myNodeInfo)
         #expect(full.longName == "Mesh Hessen Test")
         #expect(full.firmwareVersion == "2.8.2.abcdef")
@@ -264,15 +243,15 @@ struct LinkWatchdogProtocolTests {
 
     @Test("Metadata after the own NodeInfo updates it in place")
     func metadataAfterNodeInfo() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
 
-        try receiveFromDevice(myInfoFrame(pioEnv: "rak4631"), on: harness.service)
-        try receiveFromDevice(ownNodeInfoFrame(), on: harness.service)
+        try harness.service.receiveFromDevice(myInfoFrame(pioEnv: "rak4631"))
+        try harness.service.receiveFromDevice(ownNodeInfoFrame())
         #expect(harness.state.myNodeInfo?.pioEnv == "rak4631")
         #expect(harness.state.myNodeInfo?.firmwareVersion == "")
 
-        try receiveFromDevice(metadataFrame(), on: harness.service)
+        try harness.service.receiveFromDevice(metadataFrame())
         let info = try #require(harness.state.myNodeInfo)
         #expect(info.longName == "Mesh Hessen Test")
         #expect(info.firmwareVersion == "2.8.2.abcdef")
@@ -280,10 +259,10 @@ struct LinkWatchdogProtocolTests {
 
     @Test("Disconnect clears the cached device metadata")
     func disconnectClearsMetadata() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
-        try receiveFromDevice(myInfoFrame(pioEnv: "heltec-v3"), on: harness.service)
-        try receiveFromDevice(metadataFrame(), on: harness.service)
+        try harness.service.receiveFromDevice(myInfoFrame(pioEnv: "heltec-v3"))
+        try harness.service.receiveFromDevice(metadataFrame())
         #expect(harness.service.deviceMetadata != nil)
 
         harness.service.disconnect()
@@ -292,7 +271,7 @@ struct LinkWatchdogProtocolTests {
 
     @Test("ClientNotification frames reach the callback")
     func clientNotificationCallback() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         var received: [String] = []
         harness.service.onClientNotification = { received.append($0.message) }
@@ -302,7 +281,7 @@ struct LinkWatchdogProtocolTests {
         note.level = .warning
         var fromRadio = Meshtastic_FromRadio()
         fromRadio.clientNotification = note
-        try receiveFromDevice(fromRadio, on: harness.service)
+        try harness.service.receiveFromDevice(fromRadio)
 
         #expect(received == ["Duty cycle limit reached"])
     }

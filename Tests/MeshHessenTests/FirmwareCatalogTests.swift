@@ -72,13 +72,6 @@ struct FirmwareCatalogTests {
          "otafixBase":"https://github.com/meshtastic/nRF52_Bootloader/releases/download/2.6.3","erase":{}}
         """
 
-    private func makeTemporaryDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("FirmwareCatalogTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     // MARK: - Parsing
 
     @Test("Hardware and release documents parse")

@@ -20,7 +20,7 @@ struct KioskSecurityTests {
     @Test("Kiosk credentials use 100,000 rounds and never store plaintext", .timeLimit(.minutes(1)))
     @MainActor
     func passwordStorage() async throws {
-        let defaults = try IsolatedKioskDefaults()
+        let defaults = try IsolatedDefaults()
         defer { defaults.cleanUp() }
         let settings = SettingsService(defaults: defaults.defaults)
         let store = InMemoryKioskCredentialStore()
@@ -43,7 +43,7 @@ struct KioskSecurityTests {
     @Test("An enabled kiosk station starts locked and verifies without timing-sensitive comparison")
     @MainActor
     func lockAndUnlock() async throws {
-        let defaults = try IsolatedKioskDefaults()
+        let defaults = try IsolatedDefaults()
         defer { defaults.cleanUp() }
         let settings = SettingsService(defaults: defaults.defaults)
         let store = InMemoryKioskCredentialStore()
@@ -75,7 +75,7 @@ struct KioskSecurityTests {
     @Test("A missing Keychain credential enters recoverable unlocked state")
     @MainActor
     func missingCredentialRecovery() throws {
-        let defaults = try IsolatedKioskDefaults()
+        let defaults = try IsolatedDefaults()
         defer { defaults.cleanUp() }
         let settings = SettingsService(defaults: defaults.defaults)
         settings.kioskModeEnabled = true
@@ -90,7 +90,7 @@ struct KioskSecurityTests {
     @Test("A Keychain that cannot be read keeps the kiosk locked")
     @MainActor
     func unreadableCredential() async throws {
-        let defaults = try IsolatedKioskDefaults()
+        let defaults = try IsolatedDefaults()
         defer { defaults.cleanUp() }
         let settings = SettingsService(defaults: defaults.defaults)
         settings.kioskModeEnabled = true
@@ -106,7 +106,7 @@ struct KioskSecurityTests {
     @Test("Repeated wrong passwords have to wait, then the right one works")
     @MainActor
     func attemptDelay() async throws {
-        let defaults = try IsolatedKioskDefaults()
+        let defaults = try IsolatedDefaults()
         defer { defaults.cleanUp() }
         let settings = SettingsService(defaults: defaults.defaults)
         var time = Date(timeIntervalSince1970: 1_800_000_000)
@@ -169,21 +169,6 @@ private final class RecordingKioskDeriver: KioskPasswordDeriving, @unchecked Sen
     ) throws -> Data {
         lock.withLock { recordedIterationCount = iterationCount }
         return Data(repeating: 0x5A, count: keyByteCount)
-    }
-}
-
-private struct IsolatedKioskDefaults {
-    let suiteName: String
-    let defaults: UserDefaults
-
-    init() throws {
-        suiteName = "KioskSecurityTests.\(UUID().uuidString)"
-        defaults = try #require(UserDefaults(suiteName: suiteName))
-        defaults.removePersistentDomain(forName: suiteName)
-    }
-
-    func cleanUp() {
-        defaults.removePersistentDomain(forName: suiteName)
     }
 }
 

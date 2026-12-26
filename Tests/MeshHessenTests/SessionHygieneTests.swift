@@ -7,7 +7,7 @@ import Testing
 
 /// Records every write; optionally suspends each write without honouring cancellation,
 /// like the continuation-based transport writes do.
-private final class SessionRecordingConnection: ConnectionService {
+final class SessionRecordingConnection: ConnectionService {
     let type: ConnectionType
     var isConnected = true
     var onDataReceived: ((Data) -> Void)?
@@ -33,13 +33,8 @@ private final class SessionRecordingConnection: ConnectionService {
 
 @MainActor
 private func makeProtocolService() -> (MeshtasticProtocolService, URL) {
-    let directory = FileManager.default.temporaryDirectory
-        .appendingPathComponent("MeshHessen-SessionHygiene-\(UUID().uuidString)", isDirectory: true)
-    let database = TelemetryDatabaseService(
-        databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-        retentionDays: 0
-    )
-    return (MeshtasticProtocolService(telemetryDatabase: database), directory)
+    let harness = IdentityTestHarness(myNodeNum: nil)
+    return (harness.service, harness.directory)
 }
 
 private func parseFramed(_ frame: Data) throws -> Meshtastic_ToRadio {

@@ -275,9 +275,7 @@ struct DeliveryStateWiringTests {
         packet.relayNode = relayNode
         packet.transportMechanism = transport
         packet.ackProofStatus = proof
-        var fromRadio = Meshtastic_FromRadio()
-        fromRadio.packet = packet
-        harness.service.onVirtualFromRadioPayload(try fromRadio.serializedData())
+        try harness.service.receive(packet)
     }
 
     private func ownDM(packetId: UInt32) -> MessageItem {
@@ -328,8 +326,7 @@ struct DeliveryStateWiringTests {
 
     @Test("\"unproven\" survives Core Data")
     func unprovenPersists() async throws {
-        let persistence = PersistenceController(managedObjectModel: TestModelFactory.makeModel(), inMemory: true)
-        let store = MeshCoreDataStore(persistenceController: persistence)
+        let (store, persistence) = makeStore()
         store.upsertMessage(ownDM(packetId: 901), isDirect: true, partnerNodeId: Self.peer, partnerName: "Peer")
         try await Task.sleep(for: .milliseconds(200))
         store.updateDeliveryState(
@@ -361,8 +358,7 @@ struct DeliveryStateWiringTests {
 
     @Test("\"forwarded\" survives Core Data and a later receipt uses the row's toId")
     func forwardedPersists() async throws {
-        let persistence = PersistenceController(managedObjectModel: TestModelFactory.makeModel(), inMemory: true)
-        let store = MeshCoreDataStore(persistenceController: persistence)
+        let (store, persistence) = makeStore()
         store.upsertMessage(ownDM(packetId: 900), isDirect: true, partnerNodeId: Self.peer, partnerName: "Peer")
         try await Task.sleep(for: .milliseconds(200))
 

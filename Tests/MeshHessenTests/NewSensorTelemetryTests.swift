@@ -13,14 +13,6 @@ struct NewSensorTelemetryTests {
             .appendingPathComponent("MeshHessen-NewSensorTests-\(UUID().uuidString)", isDirectory: true)
     }
 
-    private func makeDatabase(in directory: URL) -> TelemetryDatabaseService {
-        TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0,
-            clock: { Self.now }
-        )
-    }
-
     // MARK: - Metrics
 
     @Test("New metrics keep their stored key and ranges")
@@ -67,7 +59,7 @@ struct NewSensorTelemetryTests {
     func lightningRoundTrip() {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let database = makeDatabase(in: directory)
+        let (database, _) = makeDatabase(in: directory)
         let timestamp = Self.now.addingTimeInterval(-60)
 
         database.insertEnvironmentTelemetrySample(
@@ -92,7 +84,7 @@ struct NewSensorTelemetryTests {
     func soilWaterRoundTrip() {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let database = makeDatabase(in: directory)
+        let (database, _) = makeDatabase(in: directory)
 
         database.insertSoilWaterTelemetry(
             nodeId: 0x43,
@@ -133,7 +125,7 @@ struct NewSensorTelemetryTests {
         #expect(sqlite3_exec(legacy, legacySchema, nil, nil, nil) == SQLITE_OK)
         sqlite3_close(legacy)
 
-        let database = makeDatabase(in: directory)
+        let (database, _) = makeDatabase(in: directory)
         database.waitForPendingWrites()
         #expect(database.rowCount(in: "environment_telemetry") == 1)
 

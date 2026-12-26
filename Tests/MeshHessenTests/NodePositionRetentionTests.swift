@@ -113,7 +113,7 @@ struct NodePositionRetentionTests {
 
     @Test("A NodeInfo broadcast does not erase the persisted position")
     func nodeInfoBroadcastKeepsStoredPosition() async throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         let nodeID: UInt32 = 0x2001
 
@@ -132,7 +132,7 @@ struct NodePositionRetentionTests {
 
     @Test("A position received before the NodeInfo is applied once the node is known")
     func pendingPositionApplied() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         let nodeID: UInt32 = 0x2002
 
@@ -151,7 +151,7 @@ struct NodePositionRetentionTests {
 
     @Test("Valid positions are recorded in node_positions for known and unknown nodes")
     func positionsAreRecorded() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
 
         harness.state.upsertNode(makeNode(id: 0x2003))
@@ -168,7 +168,7 @@ struct NodePositionRetentionTests {
 
     @Test("Backfill restores stored positions without overwriting existing ones")
     func backfillRestoresMissingPositions() async throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
 
         harness.database.insertNodePosition(
@@ -280,43 +280,6 @@ struct NodePositionRetentionTests {
         NodeInfo(id: id, nodeId: String(format: "!%08x", id), shortName: "N", longName: longName)
     }
 
-    private func makeDatabase() -> (TelemetryDatabaseService, URL) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-PositionTests-\(UUID().uuidString)", isDirectory: true)
-        return (
-            TelemetryDatabaseService(
-                databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-                retentionDays: 0,
-                clock: { Self.now }
-            ),
-            directory
-        )
-    }
-
-    private func makeHarness() -> (
-        service: MeshtasticProtocolService,
-        state: AppState,
-        database: TelemetryDatabaseService,
-        persistence: PersistenceController,
-        directory: URL
-    ) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-PositionProtocolTests-\(UUID().uuidString)", isDirectory: true)
-        let database = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0
-        )
-        let persistence = PersistenceController(
-            managedObjectModel: TestModelFactory.makeModel(),
-            inMemory: true
-        )
-        let service = MeshtasticProtocolService(telemetryDatabase: database)
-        let state = AppState()
-        service.appState = state
-        service.coreDataStore = MeshCoreDataStore(persistenceController: persistence)
-        return (service, state, database, persistence, directory)
-    }
-
     private func user(longName: String) -> Meshtastic_User {
         var user = Meshtastic_User()
         user.longName = longName
@@ -347,9 +310,7 @@ struct NodePositionRetentionTests {
         packet.to = UInt32.max
         packet.id = packetID
         packet.decoded = data
-        var fromRadio = Meshtastic_FromRadio()
-        fromRadio.packet = packet
-        service.onVirtualFromRadioPayload(try fromRadio.serializedData())
+        try service.receive(packet)
     }
 
     /// Polls Core Data until the node row exists (writes run on a background context).

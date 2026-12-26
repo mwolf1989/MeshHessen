@@ -16,13 +16,6 @@ struct LinkEvidenceTests {
     private static let c: UInt32 = 0xC3
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private func makeDatabase() -> (TelemetryDatabaseService, URL) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-LinkEvidenceTests-\(UUID().uuidString)", isDirectory: true)
-        let url = directory.appendingPathComponent("telemetry.sqlite")
-        return (TelemetryDatabaseService(databaseURL: url, retentionDays: 0, clock: { Self.now }), directory)
-    }
-
     @Test("Evidence separates direct, RF, MQTT and heard-us")
     func evidenceSeparatesKinds() async throws {
         let (db, directory) = makeDatabase()

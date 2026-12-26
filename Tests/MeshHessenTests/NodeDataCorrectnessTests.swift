@@ -12,39 +12,6 @@ import Testing
 struct NodeDataCorrectnessTests {
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    // MARK: - Harness
-
-    private struct Harness {
-        let service: MeshtasticProtocolService
-        let state: AppState
-        let database: TelemetryDatabaseService
-        let directory: URL
-    }
-
-    private func makeHarness(myNodeId: UInt32 = 0) -> Harness {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-NodeDataTests-\(UUID().uuidString)", isDirectory: true)
-        let database = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0
-        )
-        let service = MeshtasticProtocolService(telemetryDatabase: database)
-        let state = AppState()
-        service.appState = state
-        return Harness(service: service, state: state, database: database, directory: directory)
-    }
-
-    private func makeTelemetryDatabase() -> (TelemetryDatabaseService, URL) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-NodeDataDB-\(UUID().uuidString)", isDirectory: true)
-        let database = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0,
-            clock: { Self.now }
-        )
-        return (database, directory)
-    }
-
     private func ingest(
         _ data: Meshtastic_Data,
         from senderID: UInt32,
@@ -67,9 +34,7 @@ struct NodeDataCorrectnessTests {
         packet.rxRssi = rssi
         packet.decoded = data
 
-        var fromRadio = Meshtastic_FromRadio()
-        fromRadio.packet = packet
-        service.onVirtualFromRadioPayload(try fromRadio.serializedData())
+        try service.receive(packet)
     }
 
     private func positionData() throws -> Meshtastic_Data {
@@ -91,7 +56,7 @@ struct NodeDataCorrectnessTests {
 
     @Test("A packet without hop_start is not a direct contact")
     func packetWithoutHopStartIsNotDirect() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         let senderID: UInt32 = 0x0000_1234
         harness.state.upsertNode(NodeInfo(id: senderID, nodeId: "!00001234", shortName: "AL", longName: "Alice"))
@@ -113,7 +78,7 @@ struct NodeDataCorrectnessTests {
 
     @Test("A packet_rx row with unknown hops is not a direct RSSI sample")
     func unknownHopsAreNotDirectRssi() async {
-        let (database, directory) = makeTelemetryDatabase()
+        let (database, directory) = makeDatabase()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         database.insertPacketRx(
@@ -144,11 +109,6 @@ struct NodeDataCorrectnessTests {
     }
 
     // MARK: - Names only from a real user
-
-    private func makeStore() -> (MeshCoreDataStore, PersistenceController) {
-        let controller = PersistenceController(managedObjectModel: TestModelFactory.makeModel(), inMemory: true)
-        return (MeshCoreDataStore(persistenceController: controller), controller)
-    }
 
     private func storedNode(_ id: UInt32, in controller: PersistenceController) throws -> NSManagedObject? {
         let request = NSFetchRequest<NSManagedObject>(entityName: "MHNodeEntity")
@@ -186,7 +146,7 @@ struct NodeDataCorrectnessTests {
 
     @Test("A User packet with empty names keeps the known name and role")
     func emptyUserPacketKeepsName() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         let senderID: UInt32 = 0x42
 
@@ -331,7 +291,7 @@ struct NodeDataCorrectnessTests {
 
     @Test("An older RF-link observation keeps last_seen and the SNR of the newer one")
     func rfLinkIsForwardOnly() async throws {
-        let (database, directory) = makeTelemetryDatabase()
+        let (database, directory) = makeDatabase()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         database.upsertRfLink(observer: 1, neighbor: 2, snr: 7.5, source: .rx, timestamp: Self.now)
@@ -344,7 +304,7 @@ struct NodeDataCorrectnessTests {
 
     @Test("Two packets in the same second both count")
     func packetCountSameSecond() {
-        let (database, directory) = makeTelemetryDatabase()
+        let (database, directory) = makeDatabase()
         defer { try? FileManager.default.removeItem(at: directory) }
         let second = Date(timeIntervalSince1970: (Self.now.timeIntervalSince1970 - 120).rounded(.down))
 
@@ -361,7 +321,7 @@ struct NodeDataCorrectnessTests {
 
     @Test("A replayed backlog packet stamps lastHeard with its rx_time and never moves it back")
     func lastHeardFollowsRxTimeForwardOnly() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         let senderID: UInt32 = 0x42
         harness.state.upsertNode(NodeInfo(id: senderID, nodeId: "!00000042", shortName: "AL", longName: "Alice"))
@@ -384,7 +344,7 @@ struct NodeDataCorrectnessTests {
 
     @Test("An older direct backlog packet does not replace the newer direct SNR")
     func olderDirectPacketKeepsNewerSnr() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         let senderID: UInt32 = 0x43
         harness.state.upsertNode(NodeInfo(id: senderID, nodeId: "!00000043", shortName: "BO", longName: "Bob"))

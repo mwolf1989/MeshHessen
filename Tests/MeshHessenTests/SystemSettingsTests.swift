@@ -143,18 +143,3 @@ private final class LockedFlag: @unchecked Sendable {
         lock.withLock { storage = true }
     }
 }
-
-private struct IsolatedDefaults {
-    let suiteName: String
-    let defaults: UserDefaults
-
-    init() throws {
-        suiteName = "SystemSettingsTests.\(UUID().uuidString)"
-        defaults = try #require(UserDefaults(suiteName: suiteName))
-        defaults.removePersistentDomain(forName: suiteName)
-    }
-
-    func cleanUp() {
-        defaults.removePersistentDomain(forName: suiteName)
-    }
-}

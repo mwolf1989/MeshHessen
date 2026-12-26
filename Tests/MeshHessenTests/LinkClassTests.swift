@@ -181,32 +181,13 @@ struct LinkClassTests {
 
     // MARK: - Live evidence
 
-    private struct Harness {
-        let service: MeshtasticProtocolService
-        let state: AppState
-        let directory: URL
-    }
-
     private static let me: UInt32 = 0x11
     private static let peer: UInt32 = 0xB2
 
-    private func makeHarness() throws -> Harness {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-LinkClassTests-\(UUID().uuidString)", isDirectory: true)
-        let database = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0
-        )
-        let service = MeshtasticProtocolService(telemetryDatabase: database)
-        let state = AppState()
-        service.appState = state
-        var info = Meshtastic_MyNodeInfo()
-        info.myNodeNum = Self.me
-        var fromRadio = Meshtastic_FromRadio()
-        fromRadio.myInfo = info
-        service.onVirtualFromRadioPayload(try fromRadio.serializedData())
-        state.upsertNode(NodeInfo(id: Self.peer, nodeId: "!000000b2", shortName: "B", longName: "Bravo"))
-        return Harness(service: service, state: state, directory: directory)
+    private func makeHarness() -> IdentityTestHarness {
+        let harness = IdentityTestHarness(myNodeNum: Self.me)
+        harness.state.upsertNode(NodeInfo(id: Self.peer, nodeId: "!000000b2", shortName: "B", longName: "Bravo"))
+        return harness
     }
 
     private func ingest(
@@ -232,9 +213,7 @@ struct LinkClassTests {
         packet.rxRssi = rssi
         packet.rxTime = rxTime
         packet.decoded = data
-        var fromRadio = Meshtastic_FromRadio()
-        fromRadio.packet = packet
-        service.onVirtualFromRadioPayload(try fromRadio.serializedData())
+        try service.receive(packet)
     }
 
     private func neighborInfo(from reporter: UInt32, listing neighbor: UInt32, snr: Float) throws -> Meshtastic_Data {
@@ -259,7 +238,7 @@ struct LinkClassTests {
 
     @Test("A packet without RSSI or via MQTT is no radio contact; a relayed one is RF")
     func liveEvidenceKinds() throws {
-        let harness = try makeHarness()
+        let harness = makeHarness()
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         let node = try #require(harness.state.node(forId: Self.peer))
 
@@ -290,7 +269,7 @@ struct LinkClassTests {
 
     @Test("A NeighborInfo listing us counts only for a node we hear over RF")
     func heardUsNeedsRf() throws {
-        let harness = try makeHarness()
+        let harness = makeHarness()
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         let node = try #require(harness.state.node(forId: Self.peer))
 
@@ -309,7 +288,7 @@ struct LinkClassTests {
 
     @Test("A traceroute leg out of us records that the receiver hears us")
     func tracerouteLegOutOfUs() throws {
-        let harness = try makeHarness()
+        let harness = makeHarness()
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         let node = try #require(harness.state.node(forId: Self.peer))
         try ingest(statusData(), id: 1, hopStart: 3, hopLimit: 1, through: harness.service)
@@ -330,9 +309,7 @@ struct LinkClassTests {
         packet.hopLimit = 1
         packet.rxRssi = -100
         packet.decoded = data
-        var fromRadio = Meshtastic_FromRadio()
-        fromRadio.packet = packet
-        harness.service.onVirtualFromRadioPayload(try fromRadio.serializedData())
+        try harness.service.receive(packet)
 
         #expect(node.heardUsDirectAt != nil)
         #expect(node.heardUsSnr == 5)

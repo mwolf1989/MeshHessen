@@ -13,13 +13,6 @@ struct Uf2InfoTests {
         Date: Dec 21 2021
         """
 
-    private func makeTemporaryDirectory() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-Uf2Tests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory
-    }
-
     @Test("INFO_UF2.TXT fields are parsed")
     func parseInfo() {
         let info = Uf2VolumeFlasher.parseInfoUf2(Self.infoText)

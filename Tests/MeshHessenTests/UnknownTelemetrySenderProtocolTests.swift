@@ -8,36 +8,9 @@ import Testing
 @Suite("Unknown Telemetry Senders")
 @MainActor
 struct UnknownTelemetrySenderProtocolTests {
-    private func makeHarness() -> (
-        service: MeshtasticProtocolService,
-        state: AppState,
-        database: TelemetryDatabaseService,
-        persistence: PersistenceController,
-        directory: URL
-    ) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "MeshHessen-UnknownTelemetryTests-\(UUID().uuidString)",
-                isDirectory: true
-            )
-        let database = TelemetryDatabaseService(
-            databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-            retentionDays: 0
-        )
-        let persistence = PersistenceController(
-            managedObjectModel: TestModelFactory.makeModel(),
-            inMemory: true
-        )
-        let service = MeshtasticProtocolService(telemetryDatabase: database)
-        let state = AppState()
-        service.appState = state
-        service.coreDataStore = MeshCoreDataStore(persistenceController: persistence)
-        return (service, state, database, persistence, directory)
-    }
-
     @Test("Environment telemetry creates and persists an unknown sender")
     func environmentTelemetry() async throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         let senderID: UInt32 = 0xDEADBEEF
 
@@ -75,7 +48,7 @@ struct UnknownTelemetrySenderProtocolTests {
 
     @Test("PAX telemetry creates an unknown sender and retains its counters")
     func paxTelemetry() throws {
-        let harness = makeHarness()
+        let harness = IdentityTestHarness(myNodeNum: nil)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         let senderID: UInt32 = 0x00ABCDEF
         var data = Meshtastic_Data()
@@ -114,8 +87,6 @@ struct UnknownTelemetrySenderProtocolTests {
         packet.id = packetID
         packet.decoded = data
 
-        var fromRadio = Meshtastic_FromRadio()
-        fromRadio.packet = packet
-        service.onVirtualFromRadioPayload(try fromRadio.serializedData())
+        try service.receive(packet)
     }
 }

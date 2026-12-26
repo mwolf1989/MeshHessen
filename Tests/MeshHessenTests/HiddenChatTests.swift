@@ -66,10 +66,7 @@ struct HiddenChatTests {
         let logsDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("MeshHessen-HiddenChat-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: logsDir) }
-        let store = MeshCoreDataStore(persistenceController: PersistenceController(
-            managedObjectModel: TestModelFactory.makeModel(),
-            inMemory: true
-        ))
+        let (store, _) = makeStore()
         let state = AppState()
         let partner: UInt32 = 0xA1, other: UInt32 = 0xB2, me: UInt32 = 0x11
         for (index, from) in [partner, other].enumerated() {
@@ -102,10 +99,7 @@ struct HiddenChatTests {
     func hideMarksRead() {
         let (settings, cleanUp) = settings()
         defer { cleanUp() }
-        let store = MeshCoreDataStore(persistenceController: PersistenceController(
-            managedObjectModel: TestModelFactory.makeModel(),
-            inMemory: true
-        ))
+        let (store, _) = makeStore()
         let state = AppState()
         let partner: UInt32 = 0xA1
         state.addOrUpdateDM(
@@ -170,10 +164,7 @@ struct HiddenChatTests {
         let (harness, settings, cleanUp) = try harness()
         defer { cleanUp() }
         let sender = PacketTestHarness.sender
-        let store = MeshCoreDataStore(persistenceController: PersistenceController(
-            managedObjectModel: TestModelFactory.makeModel(),
-            inMemory: true
-        ))
+        let (store, _) = makeStore()
         harness.service.coreDataStore = store
         store.upsertMessage(
             MessageItem(packetId: 0x701, time: "", from: "N", fromId: sender, toId: PacketTestHarness.me,

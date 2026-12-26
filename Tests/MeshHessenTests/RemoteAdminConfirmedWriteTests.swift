@@ -583,8 +583,6 @@ struct RemoteAdminHarness {
         packet.to = RemoteAdminHarness.me
         packet.id = UInt32.random(in: 1..<UInt32(Int32.max))
         packet.decoded = data
-        var fromRadio = Meshtastic_FromRadio()
-        fromRadio.packet = packet
-        service.onVirtualFromRadioPayload(try fromRadio.serializedData())
+        try service.receive(packet)
     }
 }

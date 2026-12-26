@@ -12,13 +12,6 @@ struct PersistenceTests {
 
     /// Creates an in-memory PersistenceController + MeshCoreDataStore for testing.
     /// The model is built programmatically so tests work in SPM (no .momd needed).
-    private func makeStore() -> (MeshCoreDataStore, PersistenceController) {
-        let model = TestModelFactory.makeModel()
-        let pc = PersistenceController(managedObjectModel: model, inMemory: true)
-        let store = MeshCoreDataStore(persistenceController: pc)
-        return (store, pc)
-    }
-
     private func sampleNode(id: UInt32 = 0xABCD0001) -> NodeInfo {
         let node = NodeInfo(id: id, nodeId: String(format: "!%08x", id), shortName: "TST", longName: "Test Node")
         node.latitude = 50.1

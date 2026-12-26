@@ -8,33 +8,6 @@ import Testing
 
 private let me: UInt32 = 0xAABB_CCDD
 
-private func packet(
-    from: UInt32,
-    to: UInt32,
-    port: Meshtastic_PortNum,
-    wantResponse: Bool,
-    requestId: UInt32 = 0,
-    hopStart: UInt32 = 3,
-    hopLimit: UInt32 = 3,
-    viaMqtt: Bool = false,
-    payload: Data = Data()
-) -> Meshtastic_MeshPacket {
-    var data = Meshtastic_Data()
-    data.portnum = port
-    data.wantResponse = wantResponse
-    data.requestID = requestId
-    data.payload = payload
-    var packet = Meshtastic_MeshPacket()
-    packet.from = from
-    packet.to = to
-    packet.id = 42
-    packet.hopStart = hopStart
-    packet.hopLimit = hopLimit
-    packet.viaMqtt = viaMqtt
-    packet.decoded = data
-    return packet
-}
-
 @Suite("RequestEcho classifier")
 struct RequestEchoClassifierTests {
     @Test("Directed want-response requests classify", arguments: [
@@ -46,7 +19,7 @@ struct RequestEchoClassifierTests {
     func directedRequests(port: Meshtastic_PortNum, expected: RequestEchoType) {
         let result = RequestEchoClassifier.type(
             myNodeId: me,
-            packet: packet(from: 0x111, to: me, port: port, wantResponse: true)
+            packet: makePacket(from: 0x111, to: me, port: port, wantResponse: true)
         )
         #expect(result == expected)
     }
@@ -55,7 +28,7 @@ struct RequestEchoClassifierTests {
     func adminWithoutWantResponse() {
         let result = RequestEchoClassifier.type(
             myNodeId: me,
-            packet: packet(from: 0x111, to: me, port: .adminApp, wantResponse: false)
+            packet: makePacket(from: 0x111, to: me, port: .adminApp, wantResponse: false)
         )
         #expect(result == .admin)
     }
@@ -64,11 +37,11 @@ struct RequestEchoClassifierTests {
     func broadcastsIgnored() {
         #expect(RequestEchoClassifier.type(
             myNodeId: me,
-            packet: packet(from: 0x111, to: 0xFFFF_FFFF, port: .nodeinfoApp, wantResponse: true)
+            packet: makePacket(from: 0x111, to: 0xFFFF_FFFF, port: .nodeinfoApp, wantResponse: true)
         ) == nil)
         #expect(RequestEchoClassifier.type(
             myNodeId: me,
-            packet: packet(from: 0x111, to: 0x222, port: .nodeinfoApp, wantResponse: true)
+            packet: makePacket(from: 0x111, to: 0x222, port: .nodeinfoApp, wantResponse: true)
         ) == nil)
     }
 
@@ -76,11 +49,11 @@ struct RequestEchoClassifierTests {
     func repliesIgnored() {
         #expect(RequestEchoClassifier.type(
             myNodeId: me,
-            packet: packet(from: 0x111, to: me, port: .nodeinfoApp, wantResponse: false, requestId: 99)
+            packet: makePacket(from: 0x111, to: me, port: .nodeinfoApp, wantResponse: false, requestId: 99)
         ) == nil)
         #expect(RequestEchoClassifier.type(
             myNodeId: me,
-            packet: packet(from: 0x111, to: me, port: .adminApp, wantResponse: false, requestId: 99)
+            packet: makePacket(from: 0x111, to: me, port: .adminApp, wantResponse: false, requestId: 99)
         ) == nil)
     }
 
@@ -88,11 +61,11 @@ struct RequestEchoClassifierTests {
     func plainPacketsIgnored() {
         #expect(RequestEchoClassifier.type(
             myNodeId: me,
-            packet: packet(from: 0x111, to: me, port: .nodeinfoApp, wantResponse: false)
+            packet: makePacket(from: 0x111, to: me, port: .nodeinfoApp, wantResponse: false)
         ) == nil)
         #expect(RequestEchoClassifier.type(
             myNodeId: me,
-            packet: packet(from: 0x111, to: me, port: .textMessageApp, wantResponse: true)
+            packet: makePacket(from: 0x111, to: me, port: .textMessageApp, wantResponse: true)
         ) == nil)
     }
 
@@ -100,15 +73,15 @@ struct RequestEchoClassifierTests {
     func ownPacketsIgnored() {
         #expect(RequestEchoClassifier.type(
             myNodeId: me,
-            packet: packet(from: me, to: me, port: .positionApp, wantResponse: true)
+            packet: makePacket(from: me, to: me, port: .positionApp, wantResponse: true)
         ) == nil)
         #expect(RequestEchoClassifier.type(
             myNodeId: me,
-            packet: packet(from: 0, to: me, port: .positionApp, wantResponse: true)
+            packet: makePacket(from: 0, to: me, port: .positionApp, wantResponse: true)
         ) == nil)
         #expect(RequestEchoClassifier.type(
             myNodeId: 0,
-            packet: packet(from: 0x111, to: 0, port: .positionApp, wantResponse: true)
+            packet: makePacket(from: 0x111, to: 0, port: .positionApp, wantResponse: true)
         ) == nil)
     }
 
@@ -126,9 +99,9 @@ struct RequestEchoClassifierTests {
         case "Host": telemetry.hostMetrics = Meshtastic_HostMetrics()
         default: Issue.record("unexpected variant \(variant)")
         }
-        let pkt = packet(
-            from: 0x111, to: me, port: .telemetryApp, wantResponse: true,
-            payload: try telemetry.serializedData()
+        let pkt = makePacket(
+            from: 0x111, to: me, port: .telemetryApp,
+            payload: try telemetry.serializedData(), wantResponse: true
         )
         #expect(RequestEchoClassifier.type(myNodeId: me, packet: pkt) == .telemetry)
         #expect(RequestEchoClassifier.telemetryVariant(of: pkt) == variant)
@@ -139,9 +112,9 @@ struct RequestEchoClassifierTests {
     func soilWaterIsEnvironment() throws {
         var telemetry = Meshtastic_Telemetry()
         telemetry.soilWaterMetrics = Meshtastic_SoilWaterMetrics()
-        let pkt = packet(
-            from: 0x111, to: me, port: .telemetryApp, wantResponse: true,
-            payload: try telemetry.serializedData()
+        let pkt = makePacket(
+            from: 0x111, to: me, port: .telemetryApp,
+            payload: try telemetry.serializedData(), wantResponse: true
         )
         #expect(RequestEchoClassifier.type(myNodeId: me, packet: pkt) == .telemetry)
         #expect(RequestEchoClassifier.telemetryVariant(of: pkt) == "Environment")
@@ -150,10 +123,10 @@ struct RequestEchoClassifierTests {
     @Test("Telemetry variant is nil for an empty or foreign payload")
     func telemetryVariantNil() {
         #expect(RequestEchoClassifier.telemetryVariant(
-            of: packet(from: 0x111, to: me, port: .telemetryApp, wantResponse: true)
+            of: makePacket(from: 0x111, to: me, port: .telemetryApp, wantResponse: true)
         ) == nil)
         #expect(RequestEchoClassifier.telemetryVariant(
-            of: packet(from: 0x111, to: me, port: .nodeinfoApp, wantResponse: true)
+            of: makePacket(from: 0x111, to: me, port: .nodeinfoApp, wantResponse: true)
         ) == nil)
     }
 
@@ -161,9 +134,9 @@ struct RequestEchoClassifierTests {
     func tracerouteRoute() throws {
         var discovery = Meshtastic_RouteDiscovery()
         discovery.route = [0x10, 0x20]
-        let pkt = packet(
-            from: 0x111, to: me, port: .tracerouteApp, wantResponse: true,
-            payload: try discovery.serializedData()
+        let pkt = makePacket(
+            from: 0x111, to: me, port: .tracerouteApp,
+            payload: try discovery.serializedData(), wantResponse: true
         )
         #expect(RequestEchoClassifier.route(of: pkt) == [0x10, 0x20])
         let event = RequestEchoClassifier.classify(myNodeId: me, packet: pkt)
@@ -173,16 +146,16 @@ struct RequestEchoClassifierTests {
 
     @Test("Hop count follows the packet_rx rule")
     func hopCount() {
-        #expect(RequestEchoClassifier.hops(of: packet(
+        #expect(RequestEchoClassifier.hops(of: makePacket(
             from: 1, to: me, port: .positionApp, wantResponse: true, hopStart: 3, hopLimit: 1
         )) == 2)
-        #expect(RequestEchoClassifier.hops(of: packet(
+        #expect(RequestEchoClassifier.hops(of: makePacket(
             from: 1, to: me, port: .positionApp, wantResponse: true, hopStart: 0, hopLimit: 0
         )) == nil)
-        #expect(RequestEchoClassifier.hops(of: packet(
+        #expect(RequestEchoClassifier.hops(of: makePacket(
             from: 1, to: me, port: .positionApp, wantResponse: true, hopStart: 2, hopLimit: 3
         )) == nil)
-        #expect(RequestEchoClassifier.hops(of: packet(
+        #expect(RequestEchoClassifier.hops(of: makePacket(
             from: 1, to: me, port: .positionApp, wantResponse: true, hopStart: 3, hopLimit: 3
         )) == 0)
     }
@@ -203,7 +176,7 @@ struct RequestEchoBacklogTests {
     @Test("The radio's receive time stamps a backlog request")
     func rxTimeStamp() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        var pkt = packet(from: 0x111, to: me, port: .positionApp, wantResponse: true)
+        var pkt = makePacket(from: 0x111, to: me, port: .positionApp, wantResponse: true)
         pkt.rxTime = 1_800_000_000 - 600
         let event = RequestEchoClassifier.classify(
             myNodeId: me,
@@ -320,19 +293,6 @@ struct RequestEchoExpectationTests {
 @MainActor
 struct RequestEchoAggregationTests {
     private nonisolated static let now = Date(timeIntervalSince1970: 1_800_000_000)
-
-    private func makeDatabase() -> (TelemetryDatabaseService, URL) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MeshHessen-RequestEchoTests-\(UUID().uuidString)", isDirectory: true)
-        return (
-            TelemetryDatabaseService(
-                databaseURL: directory.appendingPathComponent("telemetry.sqlite"),
-                retentionDays: 0,
-                clock: { Self.now }
-            ),
-            directory
-        )
-    }
 
     private func event(
         _ from: UInt32,
