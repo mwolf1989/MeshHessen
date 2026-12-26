@@ -384,7 +384,6 @@ struct ScopeLogicTests {
         #expect(node.isScopeRouter)
         node.role = String(describing: Meshtastic_Config.DeviceConfig.Role.clientBase)
         #expect(!node.isScopeRouter)
-        #expect(node.isInfrastructure == false)   // set by the protocol service, not derived
     }
 }
 

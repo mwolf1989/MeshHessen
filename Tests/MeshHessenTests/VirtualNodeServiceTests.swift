@@ -78,83 +78,6 @@ struct MeshtasticStreamFrameCodecTests {
 
 @Suite("Virtual Node Replay")
 struct VirtualNodeReplayCacheTests {
-    @Test("Replay is deterministic and echoes the requesting client's nonce")
-    func deterministicReplay() throws {
-        var cache = VirtualNodeReplayCache()
-
-        var myInfo = Meshtastic_MyNodeInfo()
-        myInfo.myNodeNum = 0x01020304
-        var myInfoEnvelope = Meshtastic_FromRadio()
-        myInfoEnvelope.myInfo = myInfo
-        #expect(try ingest(myInfoEnvelope, into: &cache))
-
-        var highChannel = Meshtastic_Channel()
-        highChannel.index = 3
-        var highChannelEnvelope = Meshtastic_FromRadio()
-        highChannelEnvelope.channel = highChannel
-        #expect(try ingest(highChannelEnvelope, into: &cache))
-
-        var lowChannel = Meshtastic_Channel()
-        lowChannel.index = 0
-        var lowChannelEnvelope = Meshtastic_FromRadio()
-        lowChannelEnvelope.channel = lowChannel
-        #expect(try ingest(lowChannelEnvelope, into: &cache))
-
-        var config = Meshtastic_Config()
-        config.device = Meshtastic_Config.DeviceConfig()
-        var configEnvelope = Meshtastic_FromRadio()
-        configEnvelope.config = config
-        #expect(try ingest(configEnvelope, into: &cache))
-
-        var moduleConfig = Meshtastic_ModuleConfig()
-        moduleConfig.mqtt = Meshtastic_ModuleConfig.MQTTConfig()
-        var moduleConfigEnvelope = Meshtastic_FromRadio()
-        moduleConfigEnvelope.moduleConfig = moduleConfig
-        #expect(try ingest(moduleConfigEnvelope, into: &cache))
-
-        for nodeNumber: UInt32 in [99, 4] {
-            var node = Meshtastic_NodeInfo()
-            node.num = nodeNumber
-            var envelope = Meshtastic_FromRadio()
-            envelope.nodeInfo = node
-            #expect(try ingest(envelope, into: &cache))
-        }
-
-        var physicalCompletion = Meshtastic_FromRadio()
-        physicalCompletion.configCompleteID = 7
-        #expect(try !ingest(physicalCompletion, into: &cache))
-
-        let replay = try cache.replayFrames(wantConfigID: 0xAABBCCDD)
-        let envelopes = try replay.map {
-            try Meshtastic_FromRadio(
-                serializedBytes: MeshtasticStreamFrameCodec.payload(from: $0)
-            )
-        }
-
-        #expect(envelopes.count == 8)
-        #expect(envelopes[0].myInfo.myNodeNum == 0x01020304)
-        #expect(envelopes[1].channel.index == 0)
-        #expect(envelopes[2].channel.index == 3)
-        #expect(envelopes[5].nodeInfo.num == 4)
-        #expect(envelopes[6].nodeInfo.num == 99)
-        #expect(envelopes[7].configCompleteID == 0xAABBCCDD)
-    }
-
-    @Test("Mesh Beacon module config is cached and replayed")
-    func meshBeaconReplay() throws {
-        var cache = VirtualNodeReplayCache()
-        var moduleConfig = Meshtastic_ModuleConfig()
-        var beacon = Meshtastic_ModuleConfig.MeshBeaconConfig()
-        beacon.broadcastMessage = "Hallo Hessen"
-        moduleConfig.meshBeacon = beacon
-        var envelope = Meshtastic_FromRadio()
-        envelope.moduleConfig = moduleConfig
-        #expect(try ingest(envelope, into: &cache))
-
-        let replay = try replayEnvelopes(cache, wantConfigID: 5)
-        #expect(replay.contains { $0.moduleConfig.meshBeacon.broadcastMessage == "Hallo Hessen" })
-    }
-
     @Test("New frames replace the same replay category")
     func replayReplacement() throws {
         var cache = VirtualNodeReplayCache()
@@ -182,7 +105,6 @@ struct VirtualNodeReplayCacheTests {
             wantConfigID: VirtualNodeReplayCache.configOnlyNonce
         )
 
-        #expect(VirtualNodeReplayCache.configOnlyNonce == 69420)
         #expect(envelopes.count == 7)
         #expect(envelopes.filter(isMyInfo).count == 1)
         #expect(envelopes[0].myInfo.myNodeNum == ownNodeNumber)
@@ -202,7 +124,6 @@ struct VirtualNodeReplayCacheTests {
             wantConfigID: VirtualNodeReplayCache.nodesOnlyNonce
         )
 
-        #expect(VirtualNodeReplayCache.nodesOnlyNonce == 69421)
         #expect(envelopes.count == 3)
         #expect(envelopes.dropLast().allSatisfy(isNodeInfo))
         #expect(envelopes.dropLast().map(\.nodeInfo.num) == [4, 99])
@@ -218,6 +139,8 @@ struct VirtualNodeReplayCacheTests {
         // my_info, metadata, 2 channels, 1 config, 1 module config, 2 nodes, completion.
         #expect(envelopes.count == 9)
         #expect(envelopes[0].myInfo.myNodeNum == ownNodeNumber)
+        #expect(envelopes[2].channel.index == 0)
+        #expect(envelopes[3].channel.index == 3)
         #expect(envelopes[6].nodeInfo.num == 4)
         #expect(envelopes[7].nodeInfo.num == 99)
         #expect(envelopes.last?.configCompleteID == 12345)

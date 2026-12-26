@@ -190,22 +190,6 @@ struct DisplayMirrorTests {
         #expect(Self.pixel(rgbaOther, 0) == Self.white)
     }
 
-    @Test("A bad palette continuation poisons until an offset-0 restart")
-    func paletteBadContinuationPoisonsUntilRestart() {
-        var assembler = DisplayMirrorAssembler()
-        let first = assembler.handlePaletteChunk(Self.paletteChunk(
-            signature: 9, offset: 0, total: 2, regions: [Self.region(width: 1, height: 1)]))
-        // Restarting offset 0 with total 2 restarts and stays incomplete.
-        let second = assembler.handlePaletteChunk(Self.paletteChunk(
-            signature: 9, offset: 0, total: 2, regions: [Self.region(width: 1, height: 1)]))
-        // …but an offset-0 restart with total 1 completes cleanly.
-        let restart = assembler.handlePaletteChunk(Self.paletteChunk(
-            signature: 10, offset: 0, total: 1, regions: [Self.region(width: 1, height: 1)]))
-        #expect(first == nil)
-        #expect(second == nil)
-        #expect(restart != nil)
-    }
-
     @Test("A palette chunk at the wrong offset is discarded")
     func paletteWrongOffsetIsDiscarded() {
         var assembler = DisplayMirrorAssembler()
@@ -218,6 +202,10 @@ struct DisplayMirrorTests {
         #expect(first == nil)
         #expect(gap == nil)
         #expect(late == nil) // poisoned: the gap dropped the partial palette
+
+        let restart = assembler.handlePaletteChunk(Self.paletteChunk(
+            signature: 10, offset: 0, total: 1, regions: [Self.region(width: 1, height: 1)]))
+        #expect(restart != nil)
     }
 
     @Test("RGB565 expansion uses bit replication")

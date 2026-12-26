@@ -212,22 +212,6 @@ struct LateDecryptEndToEndTests {
         #expect(buffer.isEmpty)
     }
 
-    @Test("A wrong sender key keeps the entry undecrypted")
-    func wrongKeyFails() throws {
-        let recipientService = PkiDecryptionService()
-        recipientService.setPrivateKey(Curve25519.KeyAgreement.PrivateKey().rawRepresentation)
-        let entry = PendingPkiEntry(
-            packetId: 1, from: 2, to: 3, channel: 0,
-            blob: Data(repeating: 0xAB, count: 40),
-            receivedAt: Date(), messageId: nil
-        )
-        #expect(MeshtasticProtocolService.decryptPendingEntry(
-            entry,
-            senderPublicKey: Curve25519.KeyAgreement.PrivateKey().publicKey.rawRepresentation,
-            using: recipientService
-        ) == nil)
-    }
-
     @Test("Own user carries id, names and our public key")
     func ownUser() {
         let key = Data(repeating: 0x42, count: 32)

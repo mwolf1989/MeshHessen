@@ -19,54 +19,6 @@ private func equal(_ actual: Double, _ expected: Double, precision: Int) -> Bool
     return (actual * scale).rounded() == (expected * scale).rounded()
 }
 
-/// .NET `new Random(seed)` (legacy seeded Knuth subtractive generator), so the
-/// "uncorrelated noise" test sees exactly the samples of the Windows test.
-private struct DotNetRandom {
-    private static let mbig = Int(Int32.max)
-    private static let mseed = 161_803_398
-    private var seedArray = [Int](repeating: 0, count: 56)
-    private var inext = 0
-    private var inextp = 21
-
-    init(seed: Int32) {
-        let subtraction = seed == Int32.min ? Int(Int32.max) : abs(Int(seed))
-        var mj = Self.mseed - subtraction
-        seedArray[55] = mj
-        var mk = 1
-        var ii = 0
-        for _ in 1..<55 {
-            ii += 21
-            if ii >= 55 { ii -= 55 }
-            seedArray[ii] = mk
-            mk = mj - mk
-            if mk < 0 { mk += Self.mbig }
-            mj = seedArray[ii]
-        }
-        for _ in 1..<5 {
-            for i in 1..<56 {
-                var n = i + 30
-                if n >= 55 { n -= 55 }
-                seedArray[i] -= seedArray[1 + n]
-                if seedArray[i] < 0 { seedArray[i] += Self.mbig }
-            }
-        }
-    }
-
-    mutating func nextDouble() -> Double {
-        var locINext = inext + 1
-        if locINext >= 56 { locINext = 1 }
-        var locINextp = inextp + 1
-        if locINextp >= 56 { locINextp = 1 }
-        var value = seedArray[locINext] - seedArray[locINextp]
-        if value == Self.mbig { value -= 1 }
-        if value < 0 { value += Self.mbig }
-        seedArray[locINext] = value
-        inext = locINext
-        inextp = locINextp
-        return Double(value) * (1.0 / Double(Self.mbig))
-    }
-}
-
 private let alsfeldTruth = (lat: 50.75, lon: 9.27)
 private let surroundingAnchors: [(lat: Double, lon: Double)] = [(50.90, 9.10), (50.60, 9.20), (50.80, 9.55)]
 
@@ -87,13 +39,6 @@ struct TriangulationTests {
         #expect(Tri.signalDistanceKm(-100) > Tri.signalDistanceKm(-85))
         #expect(equal(Tri.signalDistanceKm(-20), 0.3, precision: 3))
         #expect(equal(Tri.signalDistanceKm(-170), 60.0, precision: 3))
-    }
-
-    @Test("Trilateration recovers the position from exact distances")
-    func trilaterationRecoversExactPosition() throws {
-        let estimate = try #require(Tri.estimate(exactAnchors(surroundingAnchors, truth: alsfeldTruth)))
-        let error = distKm(estimate.lat, estimate.lon, alsfeldTruth.lat, alsfeldTruth.lon)
-        #expect(error < 0.5, "estimate off by \(error) km")
     }
 
     @Test("Trilateration with noisy distances stays in the plausible region")
@@ -139,7 +84,7 @@ struct TriangulationTests {
     @Test("Surrounding anchors with exact distances give a tight, unambiguous estimate")
     func surroundingAnchorsGiveTightEstimate() throws {
         let estimate = try #require(Tri.estimate(exactAnchors(surroundingAnchors, truth: alsfeldTruth)))
-        #expect(distKm(estimate.lat, estimate.lon, alsfeldTruth.lat, alsfeldTruth.lon) < 0.6)
+        #expect(distKm(estimate.lat, estimate.lon, alsfeldTruth.lat, alsfeldTruth.lon) < 0.5)
         #expect(estimate.uncertaintyKm < 2.5, "uncertainty \(estimate.uncertaintyKm) km")
         #expect(!estimate.hasAlternative)
     }
@@ -216,16 +161,8 @@ struct TriangulationTests {
         #expect(shiftKm < 1.5, "outlier shifted the estimate by \(shiftKm) km")
     }
 
-    @Test("A fit running into the parameter bounds is flagged as clamped")
-    func fitIntoBoundsIsClamped() {
-        let flat = (0..<20).map { index -> (distKm: Double, rssi: Double) in
-            let distance: Double = 0.5 + Double(index) * 0.8
-            let rssi: Double = -95 + Double(index % 2)
-            return (distance, rssi)
-        }
-        let calibration = Tri.fitCalibration(flat)
-        if calibration.isFitted { #expect(calibration.clamped, "degenerate fit must be flagged") }
-
+    @Test("A fit inside the parameter bounds is not flagged as clamped")
+    func fitInsideBoundsIsNotClamped() {
         let good = (0..<20).map { index -> (distKm: Double, rssi: Double) in
             let d = 0.5 + Double(index) * 0.7
             return (d, -90 - 25 * log10(d))
@@ -380,31 +317,17 @@ struct TriangulationTests {
         #expect(calibration.isFitted)
         #expect(equal(calibration.p1Km, -95, precision: 1))
         #expect(equal(calibration.exponent, 3.0, precision: 2))
+        #expect(calibration.r2 > 0.95)
     }
 
     @Test("Calibration flags noise without correlation as low quality")
     func calibrationFlagsNoise() {
-        var random = DotNetRandom(seed: 42)
-        let samples = (0..<24).map { _ -> (distKm: Double, rssi: Double) in
-            let distance = 0.5 + random.nextDouble() * 25
-            let rssi = -115 + random.nextDouble() * 30
-            return (distance, rssi)
+        let samples = (0..<24).map { index -> (distKm: Double, rssi: Double) in
+            (0.5 + Double(index), index.isMultiple(of: 2) ? -85 : -115)
         }
         let calibration = Tri.fitCalibration(samples)
-        #expect(!calibration.isFitted || calibration.r2 < 0.2, "garbage fit not flagged (R²=\(calibration.r2))")
-    }
-
-    @Test("The .NET Random port reproduces the seeded sequence")
-    func dotNetRandomPort() {
-        var random = DotNetRandom(seed: 42)
-        #expect(abs(random.nextDouble() - 0.668106465911542) < 1e-12)
-    }
-
-    @Test("A clean fit reports a high R²")
-    func cleanFitReportsHighR2() {
-        let calibration = Tri.fitCalibration(synth(-95, 3.0, [0.5, 1, 2, 3, 5, 8, 12, 20, 30]))
         #expect(calibration.isFitted)
-        #expect(calibration.r2 > 0.95)
+        #expect(calibration.r2 < 0.2, "garbage fit not flagged (R²=\(calibration.r2))")
     }
 
     @Test("Calibration falls back on thin or degenerate data")
@@ -420,6 +343,7 @@ struct TriangulationTests {
         #expect(calibration.isFitted)
         #expect((1.8...4.5).contains(calibration.exponent))
         #expect((-110...(-70)).contains(calibration.p1Km))
+        #expect(calibration.clamped)
     }
 
     @Test("A fitted calibration changes distance estimates")

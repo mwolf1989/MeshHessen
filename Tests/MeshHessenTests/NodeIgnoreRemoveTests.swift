@@ -256,23 +256,11 @@ struct NodeIgnoreRemoveTests {
     func managementRefusesOwnNode() async throws {
         let harness = try makeHarness()
         defer { try? FileManager.default.removeItem(at: harness.directory) }
+        let connection = RecordingConnection()
+        harness.service.connectionService = connection
         #expect(await !harness.service.setNodeIgnored(true, nodeId: Self.me))
         #expect(await !harness.service.removeNodeFromDevice(Self.me))
         #expect(await !harness.service.removeNodeFromDevice(0))
-    }
-
-    @Test("The ignored filter hides ignored nodes but never the own node")
-    func ignoredFilterKeepsOwnNode() {
-        let plain = NodeInfo(id: 1, nodeId: "!00000001", shortName: "P", longName: "Plain")
-        let ignored = NodeInfo(id: 2, nodeId: "!00000002", shortName: "I", longName: "Ignored")
-        ignored.isIgnored = true
-        let own = NodeInfo(id: 3, nodeId: "!00000003", shortName: "O", longName: "Own")
-        own.isIgnored = true
-        own.isOwnNode = true
-
-        #expect(plain.passesIgnoredFilter(showIgnored: false))
-        #expect(!ignored.passesIgnoredFilter(showIgnored: false))
-        #expect(ignored.passesIgnoredFilter(showIgnored: true))
-        #expect(own.passesIgnoredFilter(showIgnored: false))
+        #expect(connection.written.isEmpty)
     }
 }

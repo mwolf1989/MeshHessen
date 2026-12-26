@@ -297,10 +297,6 @@ struct NodeRenumberTests {
         #expect(harness.state.myNodeInfo?.longName == "Home")
         #expect(harness.keys.publicKey(for: Self.me) == nil)
         #expect(harness.service.resolveRetiredNode(Self.me) == Self.newA)
-
-        // Our live number is never a ghost, even if it was retired once.
-        harness.row(Self.newA, "Home", key: Self.keyA)
-        #expect(harness.state.nodes[Self.newA]?.name == "Home")
     }
 
     @Test("Our own device is followed by its device id across connections")

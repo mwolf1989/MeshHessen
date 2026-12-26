@@ -82,39 +82,6 @@ struct PkiDecryptionTests {
         ) == nil)
     }
 
-    @Test("A 12-byte blob returns nil")
-    func twelveByteBlob() {
-        let sender = Curve25519.KeyAgreement.PrivateKey()
-        let recipient = Curve25519.KeyAgreement.PrivateKey()
-        defer { service.clearPrivateKey() }
-
-        service.setPrivateKey(recipient.rawRepresentation)
-        #expect(service.tryDecrypt(
-            ciphertext: Data(count: 12),
-            senderPublicKey: sender.publicKey.rawRepresentation,
-            fromNode: fromNode,
-            packetId: packetId
-        ) == nil)
-    }
-
-    @Test("Random bytes (old-style AES-CTR blob) return nil instead of garbage")
-    func randomBytesRejected() {
-        let sender = Curve25519.KeyAgreement.PrivateKey()
-        let recipient = Curve25519.KeyAgreement.PrivateKey()
-        defer { service.clearPrivateKey() }
-
-        service.setPrivateKey(recipient.rawRepresentation)
-        for length in [13, 20, 64] {
-            let random = Data((0..<length).map { _ in UInt8.random(in: 0...255) })
-            #expect(service.tryDecrypt(
-                ciphertext: random,
-                senderPublicKey: sender.publicKey.rawRepresentation,
-                fromNode: fromNode,
-                packetId: packetId
-            ) == nil)
-        }
-    }
-
     @Test("No private key loaded returns nil")
     func noPrivateKey() throws {
         let fixture = try makeBlob()

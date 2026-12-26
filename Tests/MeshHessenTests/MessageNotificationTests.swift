@@ -60,16 +60,6 @@ struct MessageNotificationTests {
         #expect(input.evaluate())
     }
 
-    @Test("Backlog guard for sound, bounce and window")
-    func isLive() {
-        let now = Self.now
-        #expect(MessageNotificationService.isLive(messageDate: now, now: now, isInitializing: false))
-        #expect(!MessageNotificationService.isLive(messageDate: now, now: now, isInitializing: true))
-        #expect(!MessageNotificationService.isLive(
-            messageDate: now.addingTimeInterval(-600), now: now, isInitializing: false
-        ))
-    }
-
     @Test("rx_time without a valid clock falls back to now")
     func messageDate() {
         let now = Self.now

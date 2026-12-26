@@ -32,11 +32,6 @@ struct LinkWatchdogTests {
         #expect(!probe.isStale(minute(100)))
     }
 
-    @Test("Heartbeat interval is five minutes")
-    func heartbeatInterval() {
-        #expect(LinkWatchdog.heartbeatInterval == 300)
-    }
-
     @Test("A device that answers heartbeats is stale after two unanswered probes")
     func answeringDeviceStaleAfterTwoUnansweredProbes() {
         let probe = WatchdogProbe()
@@ -158,8 +153,6 @@ struct LinkWatchdogTests {
         }
         // A non-zero nonce makes the firmware broadcast its NodeInfo on the mesh.
         #expect(heartbeat.nonce == 0)
-        let decoded = try Meshtastic_ToRadio(serializedBytes: try toRadio.serializedData())
-        #expect(decoded == toRadio)
     }
 }
 

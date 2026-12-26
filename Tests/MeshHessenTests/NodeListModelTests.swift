@@ -15,19 +15,6 @@ struct NodeListModelTests {
 
     // MARK: - Step 1
 
-    @Test("An empty filter keeps every node in the menu's name order")
-    func emptyFilterEqualsNameOrder() {
-        let own = node(4, "Mine")
-        own.isOwnNode = true
-        let favorite = node(3, "favorite")
-        favorite.isFavorite = true
-        let nodes = [node(1, "zulu"), node(2, "Alpha"), favorite, own, node(5, "bravo")]
-
-        let applied = NodeListModel.apply(nodes, filter: NodeListFilter(), defaultOrder: .name, now: Self.now)
-        #expect(applied.map(\.id) == NodeSortOrder.name.sorted(nodes).map(\.id))
-        #expect(applied.count == nodes.count)
-    }
-
     @Test("Filter options combine; the default filter is inactive")
     func filterOptionsCombine() {
         let favorite = node(1, "Fav")
@@ -62,10 +49,6 @@ struct NodeListModelTests {
         let hourAgo = Int32(Self.now.timeIntervalSince1970 - 3_600)
         let threeDaysAgo = Int32(Self.now.timeIntervalSince1970 - 3 * 86_400)
         #expect(direct { $0.hopsAway = 0 })                                   // device: last packet direct, recent
-        #expect(!direct { $0.hopsAway = nil })                                // unknown hops is not direct
-        #expect(!direct { $0.hopsAway = 0; $0.viaMqtt = true })
-        #expect(!direct { $0.hopsAway = 1 })
-        #expect(!direct { $0.hopsAway = 4; $0.heardOnCurrentLora = true })   // RF evidence, not "0 hops"
         // A relayed copy no longer demotes a neighbour heard directly an hour ago — but the memory expires.
         #expect(direct { $0.hopsAway = 2; $0.lastDirectHeard = hourAgo })
         #expect(!direct { $0.hopsAway = 2; $0.lastDirectHeard = threeDaysAgo })

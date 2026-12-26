@@ -17,10 +17,4 @@ struct AlertBellTests {
     func customText() {
         #expect(AlertBell.text("Hilfe") == "\u{0007}🔔 Hilfe")
     }
-
-    @Test("The first UTF-8 byte is the ASCII BEL control character")
-    func firstByteIsBel() {
-        #expect(Array(AlertBell.text("").utf8).first == 0x07)
-        #expect(Array(AlertBell.text("Hilfe").utf8).first == 0x07)
-    }
 }

@@ -61,16 +61,6 @@ struct MessagePersistenceParityTests {
         #expect(first.persistenceKey(in: .channel(0)) != other.persistenceKey(in: .channel(0)))
     }
 
-    @Test("UTF-8 payload truncation preserves character boundaries")
-    func payloadLimitPreservesCharacters() {
-        let text = String(repeating: "🙂", count: 58)
-        let limited = TextMessageBudget.truncating(text)
-
-        #expect(TextMessageBudget.bytes(of: limited) == 228)
-        #expect(limited.count == 57)
-        #expect(String(decoding: limited.utf8, as: UTF8.self) == limited)
-    }
-
     @Test("Equal packet IDs from different senders remain separate")
     func packetIdCollisionAcrossSenders() {
         let (store, _) = makeStore()

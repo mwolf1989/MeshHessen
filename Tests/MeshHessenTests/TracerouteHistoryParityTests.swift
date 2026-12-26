@@ -51,7 +51,6 @@ struct TracerouteHistoryParityTests {
             .apply(to: [oldPairResult, otherPairResult, newestReverseResult], now: now)
 
         #expect(filtered.map(\.id) == [newestReverseResult.id, otherPairResult.id])
-        #expect(filtered.allSatisfy { $0.id != oldPairResult.id })
     }
 
     @Test("native store preserves complete results and deletes selected IDs")

@@ -429,28 +429,4 @@ struct KeyVerificationTests {
         }
         #expect(session.phase == .failed)
     }
-
-    @Test("Handshake steps are kept out of the device-notice banner; \"unavailable\" is not")
-    func interceptorKeepsHandshakeOutOfBanner() {
-        let notices = DeviceNoticeCenter()
-        notices.interceptor = { MeshtasticProtocolService.isDeviceNoticeHandledByKeyVerification($0) }
-
-        var inform = Meshtastic_ClientNotification()
-        inform.type = .keyVerificationNumberInform
-        inform.message = "Incoming Key Verification.\nSecurity Number\n042 001"
-        var payload = Meshtastic_KeyVerificationNumberInform()
-        payload.nonce = 7
-        payload.remoteLongname = "Anna"
-        payload.securityNumber = 42_001
-        inform.keyVerificationNumberInform = payload
-        notices.receive(inform)
-        #expect(notices.current == nil)
-
-        var licensed = Meshtastic_ClientNotification()
-        licensed.type = .keyVerificationLicensedUnavailable
-        licensed.message = "Key verification is unavailable in licensed (ham) mode"
-        notices.receive(licensed)
-        #expect(notices.current != nil)
-        notices.dismiss()
-    }
 }

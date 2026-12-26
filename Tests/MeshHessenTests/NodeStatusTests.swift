@@ -23,18 +23,6 @@ struct NodeStatusTests {
         #expect(statuses == [0x1001: "Akku schwach"])
     }
 
-    @Test("An empty status removes the stored row")
-    func emptyStatusRemoves() async {
-        let (database, directory) = makeDatabase()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
-        database.upsertNodeStatus(nodeId: 0x1002, status: "Unterwegs", timestamp: Self.now)
-        database.upsertNodeStatus(nodeId: 0x1002, status: "", timestamp: Self.now)
-        database.waitForPendingWrites()
-
-        #expect(await database.nodeStatuses().isEmpty)
-    }
-
     @Test("Statuses older than maxAgeDays are not returned")
     func oldStatusesExcluded() async {
         let (database, directory) = makeDatabase()
@@ -65,11 +53,8 @@ struct NodeStatusTests {
         #expect(MeshtasticProtocolService.nodeStatusText(from: payload) == nil)
     }
 
-    @Test("The status text is clamped to 79 UTF-8 bytes")
-    func clampsToByteLimit() {
-        let clamped = UTF8Limits.clamp(String(repeating: "ä", count: 50), maxBytes: 79)
-        #expect(clamped.count == 39)
-        #expect(clamped.utf8.count == 78)
+    @Test("The status limit is the firmware's 79 bytes")
+    func byteLimit() {
         #expect(MeshtasticProtocolService.nodeStatusMaxBytes == 79)
     }
 

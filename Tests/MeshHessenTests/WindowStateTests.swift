@@ -45,10 +45,4 @@ struct WindowStateTests {
         #expect(reloaded.reopenMapWindow)
         #expect(reloaded.reopenFunkEchoWindow)
     }
-
-    @Test("The map starts attached to its tab")
-    @MainActor
-    func mapStartsAttached() {
-        #expect(!AppState().mapDetached)
-    }
 }

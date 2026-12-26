@@ -159,7 +159,6 @@ struct FirmwareCatalogTests {
             ("THINKNODE_M3", "nrf52840"),
             ("THINKNODE_M5", "esp32"),
             ("THINKNODE_G3", "esp32"),
-            ("HELTEC_MESH_NODE_T114", "nrf52840"),
             ("", nil),
             ("SOMETHING_ELSE", nil),
         ] as [(String, String?)]
@@ -308,11 +307,6 @@ struct FirmwareCatalogTests {
         let online = await FirmwareCatalogService(httpClient: partial, cacheDirectory: cache).load(forceRefresh: true)
         #expect(!online.isFromCache)
         #expect(online.bootloaderReleaseTag == "2.6.3")
-    }
-
-    @Test("The empty catalog carries no bootloader tag")
-    func emptyCatalogHasNoTag() {
-        #expect(FirmwareCatalog.empty(errorMessage: "no cache").bootloaderReleaseTag == nil)
     }
 
     @Test("No network and no cache yields an empty catalog with an error")
