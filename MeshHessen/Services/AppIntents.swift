@@ -35,12 +35,7 @@ struct MessageChannelIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard let coordinator = AppIntentCoordinatorProvider.shared.coordinator else {
-            throw MeshIntentError.notConnected
-        }
-        guard coordinator.appState.connectionState.isConnected else {
-            throw MeshIntentError.notConnected
-        }
+        let coordinator = try AppIntentCoordinatorProvider.shared.connectedCoordinator()
 
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -72,12 +67,7 @@ struct MessageNodeIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard let coordinator = AppIntentCoordinatorProvider.shared.coordinator else {
-            throw MeshIntentError.notConnected
-        }
-        guard coordinator.appState.connectionState.isConnected else {
-            throw MeshIntentError.notConnected
-        }
+        let coordinator = try AppIntentCoordinatorProvider.shared.connectedCoordinator()
 
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -107,12 +97,7 @@ struct DisconnectNodeIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard let coordinator = AppIntentCoordinatorProvider.shared.coordinator else {
-            throw MeshIntentError.notConnected
-        }
-        guard coordinator.appState.connectionState.isConnected else {
-            throw MeshIntentError.notConnected
-        }
+        let coordinator = try AppIntentCoordinatorProvider.shared.connectedCoordinator()
 
         await coordinator.disconnect()
         return .result(dialog: "Disconnected from Meshtastic node.")
@@ -131,12 +116,7 @@ struct SendSOSIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard let coordinator = AppIntentCoordinatorProvider.shared.coordinator else {
-            throw MeshIntentError.notConnected
-        }
-        guard coordinator.appState.connectionState.isConnected else {
-            throw MeshIntentError.notConnected
-        }
+        let coordinator = try AppIntentCoordinatorProvider.shared.connectedCoordinator()
 
         guard !KioskState.shared.isFeatureLocked(.sos) else {
             throw MeshIntentError.message(String(localized: "SOS is locked in kiosk mode."))
@@ -201,4 +181,11 @@ final class AppIntentCoordinatorProvider {
     static let shared = AppIntentCoordinatorProvider()
     weak var coordinator: AppCoordinator?
     private init() {}
+
+    func connectedCoordinator() throws -> AppCoordinator {
+        guard let coordinator, coordinator.appState.connectionState.isConnected else {
+            throw MeshIntentError.notConnected
+        }
+        return coordinator
+    }
 }

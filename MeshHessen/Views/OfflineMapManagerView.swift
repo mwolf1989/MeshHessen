@@ -74,7 +74,7 @@ struct OfflineMapManagerView: View {
         .task {
             await manager.refresh()
         }
-        .alert("Delete offline map?", isPresented: deletionAlertBinding, presenting: pendingDeletion) { package in
+        .alert("Delete offline map?", isPresented: $pendingDeletion.isPresent(), presenting: pendingDeletion) { package in
             Button("Delete", role: .destructive) {
                 Task { await manager.delete(package) }
             }
@@ -90,11 +90,7 @@ struct OfflineMapManagerView: View {
         } message: {
             Text("Offline packages are retained. Tiles cached while browsing online are removed.")
         }
-        .alert("Map Error", isPresented: errorAlertBinding) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(manager.errorMessage ?? "")
-        }
+        .errorAlert("Map Error", message: $manager.errorMessage)
     }
 
     private var packageList: some View {
@@ -309,20 +305,6 @@ struct OfflineMapManagerView: View {
             guard response == .OK, let url = panel.url else { return }
             manager.beginExport(package, to: url)
         }
-    }
-
-    private var deletionAlertBinding: Binding<Bool> {
-        Binding(
-            get: { pendingDeletion != nil },
-            set: { if !$0 { pendingDeletion = nil } }
-        )
-    }
-
-    private var errorAlertBinding: Binding<Bool> {
-        Binding(
-            get: { manager.errorMessage != nil },
-            set: { if !$0 { manager.errorMessage = nil } }
-        )
     }
 }
 

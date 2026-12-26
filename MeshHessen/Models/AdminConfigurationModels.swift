@@ -262,16 +262,6 @@ struct MeshConfigurationRequestSelection: Equatable, Sendable {
             && !includeRingtone
     }
 
-    /// Number of serial admin requests required for this selection.
-    var requestCount: Int {
-        (includeOwner ? 1 : 0)
-            + configCategories.count
-            + moduleCategories.count
-            + channelIndices.filter { (0..<8).contains($0) }.count
-            + (includeMetadata ? 1 : 0)
-            + (includeCannedMessages ? 1 : 0)
-            + (includeRingtone ? 1 : 0)
-    }
 }
 
 /// Progress emitted while the radio processes a serialized configuration load.

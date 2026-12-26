@@ -171,49 +171,25 @@ struct NodeInfoSheet: View {
             Divider()
 
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
-                GridRow {
-                    Text("Short Name").foregroundStyle(.secondary)
-                    Text(node.shortName).fontWeight(.medium)
-                }
-                GridRow {
-                    Text("Long Name").foregroundStyle(.secondary)
-                    Text(node.longName).fontWeight(.medium)
-                }
+                detailRow("Short Name") { Text(node.shortName).fontWeight(.medium) }
+                detailRow("Long Name") { Text(node.longName).fontWeight(.medium) }
                 if !node.hardwareModel.isEmpty && node.hardwareModel != "Unknown" {
-                    GridRow {
-                        Text("Hardware").foregroundStyle(.secondary)
-                        Text(node.hardwareModel)
-                    }
+                    detailRow("Hardware") { Text(node.hardwareModel) }
                 }
                 if !node.firmwareVersion.isEmpty {
-                    GridRow {
-                        Text("Firmware").foregroundStyle(.secondary)
-                        Text(node.firmwareVersion)
-                    }
+                    detailRow("Firmware") { Text(node.firmwareVersion) }
                 }
                 if !node.role.isEmpty {
-                    GridRow {
-                        Text("Role").foregroundStyle(.secondary)
-                        Text(node.roleLabel)
-                    }
+                    detailRow("Role") { Text(node.roleLabel) }
                 }
                 if node.batteryLevel > 0 {
-                    GridRow {
-                        Text("Battery").foregroundStyle(.secondary)
-                        Text(node.battery)
-                    }
+                    detailRow("Battery") { Text(node.battery) }
                 }
                 if node.snrFloat != 0 {
-                    GridRow {
-                        Text("SNR").foregroundStyle(.secondary)
-                        Text(String(format: "%.1f dB", node.snrFloat))
-                    }
+                    detailRow("SNR") { Text(String(format: "%.1f dB", node.snrFloat)) }
                 }
                 if let directRssi = node.directRssi {
-                    GridRow {
-                        Text("Direct RSSI").foregroundStyle(.secondary)
-                        Text("\(directRssi) dBm")
-                    }
+                    detailRow("Direct RSSI") { Text("\(directRssi) dBm") }
                 }
                 if node.viaMqtt || node.hopsAway != nil {
                     GridRow {
@@ -226,10 +202,7 @@ struct NodeInfoSheet: View {
                     }
                 }
                 if node.voltage > 0 {
-                    GridRow {
-                        Text("Voltage").foregroundStyle(.secondary)
-                        Text(node.voltage, format: .number.precision(.fractionLength(2))) + Text(" V")
-                    }
+                    detailRow("Voltage") { Text(node.voltage, format: .number.precision(.fractionLength(2))) + Text(" V") }
                 }
                 if node.distanceMeters > 0 {
                     GridRow {
@@ -239,10 +212,7 @@ struct NodeInfoSheet: View {
                     }
                 }
                 if let direction {
-                    GridRow {
-                        Text("Direction").foregroundStyle(.secondary)
-                        Text(direction)
-                    }
+                    detailRow("Direction") { Text(direction) }
                 }
                 if node.latitude != nil || !isOwnNode {
                     GridRow {
@@ -273,10 +243,7 @@ struct NodeInfoSheet: View {
                     }
                 }
                 if let firstSeen {
-                    GridRow {
-                        Text("First Seen").foregroundStyle(.secondary)
-                        Text(firstSeen, format: .dateTime.day().month().year().hour().minute())
-                    }
+                    detailRow("First Seen") { Text(firstSeen, format: .dateTime.day().month().year().hour().minute()) }
                 }
                 if node.hasPublicKey {
                     GridRow {
@@ -302,10 +269,7 @@ struct NodeInfoSheet: View {
                     }
                 }
                 if node.signsPackets {
-                    GridRow {
-                        Text("Signature").foregroundStyle(.secondary)
-                        Text("🔏 signs its packets")
-                    }
+                    detailRow("Signature") { Text("🔏 signs its packets") }
                 }
             }
 
@@ -465,54 +429,39 @@ struct NodeInfoSheet: View {
 
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
                 if let temperature = node.temperature {
-                    GridRow {
-                        Text("Temperature").foregroundStyle(.secondary)
-                        Text(temperature, format: .number.precision(.fractionLength(1))) + Text(" °C")
-                    }
+                    detailRow("Temperature") { Text(temperature, format: .number.precision(.fractionLength(1))) + Text(" °C") }
                 }
                 if let humidity = node.relativeHumidity {
-                    GridRow {
-                        Text("Humidity").foregroundStyle(.secondary)
-                        Text(humidity, format: .number.precision(.fractionLength(0))) + Text(" %")
-                    }
+                    detailRow("Humidity") { Text(humidity, format: .number.precision(.fractionLength(0))) + Text(" %") }
                 }
                 if let pressure = node.barometricPressure {
-                    GridRow {
-                        Text("Pressure").foregroundStyle(.secondary)
-                        Text(pressure, format: .number.precision(.fractionLength(0))) + Text(" hPa")
-                    }
+                    detailRow("Pressure") { Text(pressure, format: .number.precision(.fractionLength(0))) + Text(" hPa") }
                 }
                 if let pm25 = node.pm25 {
-                    GridRow {
-                        Text("PM2.5").foregroundStyle(.secondary)
-                        Text("\(pm25) µg/m³")
-                    }
+                    detailRow("PM2.5") { Text("\(pm25) µg/m³") }
                 }
                 if let pm10 = node.pm10 {
-                    GridRow {
-                        Text("PM10").foregroundStyle(.secondary)
-                        Text("\(pm10) µg/m³")
-                    }
+                    detailRow("PM10") { Text("\(pm10) µg/m³") }
                 }
                 if let pax = node.paxMetrics {
-                    GridRow {
-                        Text("Pax Counter").foregroundStyle(.secondary)
-                        Text("Wi-Fi \(pax.wifi) · BLE \(pax.ble)")
-                    }
+                    detailRow("Pax Counter") { Text("Wi-Fi \(pax.wifi) · BLE \(pax.ble)") }
                 }
                 if let local = node.localStats {
-                    GridRow {
-                        Text("Mesh Packets").foregroundStyle(.secondary)
-                        Text("TX \(local.packetsTx) · RX \(local.packetsRx) · Bad \(local.packetsRxBad)")
-                    }
+                    detailRow("Mesh Packets") { Text("TX \(local.packetsTx) · RX \(local.packetsRx) · Bad \(local.packetsRxBad)") }
                 }
                 if let host = node.hostMetrics {
-                    GridRow {
-                        Text("Host Load").foregroundStyle(.secondary)
+                    detailRow("Host Load") {
                         Text(String(format: "%.2f · %.2f · %.2f", Double(host.load1) / 100, Double(host.load5) / 100, Double(host.load15) / 100))
                     }
                 }
             }
+        }
+    }
+
+    private func detailRow<Value: View>(_ title: LocalizedStringKey, @ViewBuilder value: () -> Value) -> some View {
+        GridRow {
+            Text(title).foregroundStyle(.secondary)
+            value()
         }
     }
 

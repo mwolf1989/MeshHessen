@@ -22,7 +22,7 @@ struct AddChannelSheet: View {
 
             Form {
                 VStack(alignment: .leading, spacing: 4) {
-                    TextField("Channel Name", text: channelNameDraft)
+                    TextField("Channel Name", text: $channelName.limited(toUTF8Bytes: UTF8Limits.channelNameBytes))
                     Text("\(channelName.utf8.count)/\(UTF8Limits.channelNameBytes) Bytes")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -87,13 +87,6 @@ struct AddChannelSheet: View {
                 errorMessage = error.localizedDescription
             }
         }
-    }
-
-    private var channelNameDraft: Binding<String> {
-        Binding(
-            get: { channelName },
-            set: { channelName = UTF8Limits.clamp($0, maxBytes: UTF8Limits.channelNameBytes) }
-        )
     }
 
     private var pskDraft: Binding<String> {

@@ -60,17 +60,7 @@ struct NodeStatusSheet: View {
         }
         .padding(24)
         .frame(width: 440)
-        .alert(
-            "Status could not be saved",
-            isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .errorAlert("Status could not be saved", message: $errorMessage)
     }
 
     private func save(_ status: String) {

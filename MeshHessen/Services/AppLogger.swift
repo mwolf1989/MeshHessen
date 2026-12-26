@@ -68,11 +68,7 @@ final class AppLogger {
         defer { writeLock.unlock() }
         rotateIfNeeded()
         if FileManager.default.fileExists(atPath: fileURL.path) {
-            if let fh = try? FileHandle(forWritingTo: fileURL) {
-                fh.seekToEndOfFile()
-                fh.write(data)
-                try? fh.close()
-            }
+            try? FileHandle.append(data, to: fileURL)
         } else {
             try? data.write(to: fileURL)
         }
@@ -152,4 +148,14 @@ final class AppLogger {
 
 extension Notification.Name {
     static let appLogLine = Notification.Name("MeshHessen.appLogLine")
+}
+
+extension FileHandle {
+    /// Adds `data` at the end of an existing file.
+    static func append(_ data: Data, to url: URL) throws {
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: data)
+    }
 }

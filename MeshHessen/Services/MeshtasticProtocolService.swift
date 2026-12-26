@@ -3371,16 +3371,15 @@ final class MeshtasticProtocolService {
             requestQueue.append((request, .ringtone))
         }
 
-        let totalSteps = selection.requestCount
-        assert(totalSteps == requestQueue.count)
+        func reportProgress(_ completedSteps: Int, _ currentStep: String) {
+            progress?(AdminConfigurationLoadProgress(
+                completedSteps: completedSteps,
+                totalSteps: requestQueue.count,
+                currentStep: currentStep
+            ))
+        }
         if let firstRequest = requestQueue.first {
-            progress?(
-                AdminConfigurationLoadProgress(
-                    completedSteps: 0,
-                    totalSteps: totalSteps,
-                    currentStep: firstRequest.1.progressTitle
-                )
-            )
+            reportProgress(0, firstRequest.1.progressTitle)
         }
         let key = try await ensureAdminSession(for: target, destination: destination, timeout: timeout)
 
@@ -3413,13 +3412,7 @@ final class MeshtasticProtocolService {
             let (rawRequest, kind) = requestEntry
             try Task.checkCancellation()
             guard !inactivityWindow.isExpired(at: clock.now) else { break }
-            progress?(
-                AdminConfigurationLoadProgress(
-                    completedSteps: stepIndex,
-                    totalSteps: totalSteps,
-                    currentStep: kind.progressTitle
-                )
-            )
+            reportProgress(stepIndex, kind.progressTitle)
             let baselineSequence = adminResponseSequence
             var request = rawRequest
             request.sessionPasskey = key
@@ -3470,13 +3463,7 @@ final class MeshtasticProtocolService {
                     debug: SettingsService.shared.debugDevice
                 )
             }
-            progress?(
-                AdminConfigurationLoadProgress(
-                    completedSteps: stepIndex + 1,
-                    totalSteps: totalSteps,
-                    currentStep: kind.progressTitle
-                )
-            )
+            reportProgress(stepIndex + 1, kind.progressTitle)
         }
 
         if requestedSelection == .all, !receivedResponse {

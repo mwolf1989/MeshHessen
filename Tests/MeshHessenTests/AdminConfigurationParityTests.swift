@@ -256,7 +256,6 @@ struct AdminConfigurationParityTests {
             + MeshConfigCategory.allCases.count
             + MeshModuleConfigCategory.allCases.count
             + 8
-        #expect(MeshConfigurationRequestSelection.all.requestCount == expectedRequestCount)
 
         let progress = AdminConfigurationLoadProgress(
             completedSteps: 7,
@@ -351,7 +350,7 @@ struct AdminConfigurationParityTests {
         #expect(!old.moduleCategories.contains(.tak))
         #expect(!old.moduleCategories.contains(.meshBeacon))
         #expect(old.moduleCategories.contains(.serial))
-        #expect(old.requestCount == MeshConfigurationRequestSelection.all.requestCount - 2)
+        #expect(old.moduleCategories.count == MeshConfigurationRequestSelection.all.moduleCategories.count - 2)
 
         for firmware in [nil, "", "garbage", "2.8.0", "2.8.2.deadbee", "3.0.0"] as [String?] {
             let selection = MeshConfigurationRequestSelection.all.removingModules(unsupportedByFirmware: firmware)

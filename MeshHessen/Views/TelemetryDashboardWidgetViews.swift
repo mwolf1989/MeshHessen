@@ -167,8 +167,7 @@ struct TelemetryDashboardWidgetCard: View {
     private func alarmDescription(
         for reading: (zone: TelemetryZone, point: TelemetrySeriesPoint)
     ) -> String {
-        let node = nodeNames[reading.point.nodeId]
-            ?? TelemetryDashboardNode.fallbackName(for: reading.point.nodeId)
+        let node = nodeNames.label(for: reading.point.nodeId)
         switch reading.zone {
         case .alarmLow:
             return String(localized: "\(node) is at or below the alarm limit")
@@ -277,36 +276,30 @@ private struct DashboardLineChart: View {
                             x: .value(String(localized: "Time"), point.timestamp),
                             y: .value(widget.metric.displayName, point.value)
                         )
-                        .foregroundStyle(by: .value("Node", nodeLabel(point.nodeId)))
+                        .foregroundStyle(by: .value("Node", nodeNames.label(for: point.nodeId)))
                         .opacity(0.22)
                     }
                     LineMark(
                         x: .value(String(localized: "Time"), point.timestamp),
                         y: .value(widget.metric.displayName, point.value)
                     )
-                    .foregroundStyle(by: .value("Node", nodeLabel(point.nodeId)))
+                    .foregroundStyle(by: .value("Node", nodeNames.label(for: point.nodeId)))
                     .interpolationMethod(.catmullRom)
                 }
                 ForEach(movingAverage) { point in
                     LineMark(
                         x: .value(String(localized: "Time"), point.timestamp),
                         y: .value(String(localized: "Average"), point.value),
-                        series: .value(String(localized: "Series"), "\(nodeLabel(point.nodeId)) Ø")
+                        series: .value(String(localized: "Series"), "\(nodeNames.label(for: point.nodeId)) Ø")
                     )
-                    .foregroundStyle(by: .value("Node", "\(nodeLabel(point.nodeId)) Ø"))
+                    .foregroundStyle(by: .value("Node", "\(nodeNames.label(for: point.nodeId)) Ø"))
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                 }
                 if let zoneLayout {
                     DashboardZoneMarks(layout: zoneLayout, valueAxis: .vertical)
                 }
             }
-            .chartXAxis {
-                AxisMarks(values: .automatic) { _ in
-                    AxisGridLine()
-                    AxisTick()
-                    AxisValueLabel(format: .dateTime.day().month(.abbreviated))
-                }
-            }
+            .chartXAxis { DashboardDateAxis() }
             .chartYAxis { AxisMarks(position: .leading) }
             .modifier(DashboardMetricScale(widget: widget, zoneLayout: zoneLayout))
         }
@@ -315,9 +308,15 @@ private struct DashboardLineChart: View {
     private var zoneLayout: TelemetryZoneLayout? {
         TelemetryZoneLayout(widget: widget, values: points.map(\.value))
     }
+}
 
-    private func nodeLabel(_ nodeId: UInt32) -> String {
-        nodeNames[nodeId] ?? TelemetryDashboardNode.fallbackName(for: nodeId)
+private struct DashboardDateAxis: AxisContent {
+    var body: some AxisContent {
+        AxisMarks(values: .automatic) { _ in
+            AxisGridLine()
+            AxisTick()
+            AxisValueLabel(format: .dateTime.day().month(.abbreviated))
+        }
     }
 }
 
@@ -356,24 +355,14 @@ private struct DashboardBarChart: View {
                         x: .value(String(localized: "Day"), point.date, unit: .day),
                         y: .value(widget.metric.displayName, point.value)
                     )
-                    .foregroundStyle(by: .value(
-                        "Node",
-                        nodeNames[point.nodeId]
-                            ?? TelemetryDashboardNode.fallbackName(for: point.nodeId)
-                    ))
+                    .foregroundStyle(by: .value("Node", nodeNames.label(for: point.nodeId)))
                     .position(by: .value("Node-ID", point.nodeId))
                 }
                 if let zoneLayout {
                     DashboardZoneMarks(layout: zoneLayout, valueAxis: .vertical)
                 }
             }
-            .chartXAxis {
-                AxisMarks(values: .automatic) { _ in
-                    AxisGridLine()
-                    AxisTick()
-                    AxisValueLabel(format: .dateTime.day().month(.abbreviated))
-                }
-            }
+            .chartXAxis { DashboardDateAxis() }
             .modifier(DashboardMetricScale(widget: widget, zoneLayout: zoneLayout))
         }
     }
@@ -395,24 +384,14 @@ private struct DashboardScatterChart: View {
                         x: .value(String(localized: "Time"), point.timestamp),
                         y: .value(widget.metric.displayName, point.value)
                     )
-                    .foregroundStyle(by: .value(
-                        "Node",
-                        nodeNames[point.nodeId]
-                            ?? TelemetryDashboardNode.fallbackName(for: point.nodeId)
-                    ))
+                    .foregroundStyle(by: .value("Node", nodeNames.label(for: point.nodeId)))
                     .symbolSize(28)
                 }
                 if let zoneLayout {
                     DashboardZoneMarks(layout: zoneLayout, valueAxis: .vertical)
                 }
             }
-            .chartXAxis {
-                AxisMarks(values: .automatic) { _ in
-                    AxisGridLine()
-                    AxisTick()
-                    AxisValueLabel(format: .dateTime.day().month(.abbreviated))
-                }
-            }
+            .chartXAxis { DashboardDateAxis() }
             .modifier(DashboardMetricScale(widget: widget, zoneLayout: zoneLayout))
         }
     }
@@ -458,10 +437,7 @@ private struct DashboardGauge: View {
                 Text(widget.displayUnit)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text(
-                    nodeNames[latest.nodeId]
-                        ?? TelemetryDashboardNode.fallbackName(for: latest.nodeId)
-                )
+                Text(nodeNames.label(for: latest.nodeId))
                     .font(.caption)
                     .lineLimit(1)
                 Text(latest.timestamp, format: .dateTime.day().month().hour().minute())
@@ -491,10 +467,7 @@ private struct DashboardStat: View {
                 Text(widget.displayUnit)
                     .font(.headline)
                     .foregroundStyle(.secondary)
-                Text(
-                    nodeNames[latest.nodeId]
-                        ?? TelemetryDashboardNode.fallbackName(for: latest.nodeId)
-                )
+                Text(nodeNames.label(for: latest.nodeId))
                     .lineLimit(1)
                 Divider()
                 HStack(spacing: 16) {
@@ -513,6 +486,29 @@ private struct DashboardStat: View {
     }
 }
 
+/// One cell per day and hour, coloured by its value.
+private struct DashboardHourGrid: View {
+    let cells: [TelemetryHeatmapCell]
+    let color: (Double) -> Color
+
+    var body: some View {
+        if cells.isEmpty {
+            DashboardNoData()
+        } else {
+            Chart(cells) { cell in
+                RectangleMark(
+                    x: .value(String(localized: "Day"), cell.dayIndex),
+                    y: .value(String(localized: "Hour"), cell.hour)
+                )
+                .foregroundStyle(color(cell.value))
+            }
+            .chartXAxisLabel("Tag im Zeitraum")
+            .chartYAxisLabel("Stunde")
+            .chartYScale(domain: 0...23)
+        }
+    }
+}
+
 private struct DashboardHeatmap: View {
     let widget: TelemetryDashboardWidget
     let cells: [TelemetryHeatmapCell]
@@ -526,20 +522,7 @@ private struct DashboardHeatmap: View {
     }
 
     var body: some View {
-        if cells.isEmpty {
-            DashboardNoData()
-        } else {
-            Chart(cells) { cell in
-                RectangleMark(
-                    x: .value(String(localized: "Day"), cell.dayIndex),
-                    y: .value(String(localized: "Hour"), cell.hour)
-                )
-                .foregroundStyle(Color.accentColor.opacity(opacity(for: cell.value)))
-            }
-            .chartXAxisLabel("Tag im Zeitraum")
-            .chartYAxisLabel("Stunde")
-            .chartYScale(domain: 0...23)
-        }
+        DashboardHourGrid(cells: cells) { Color.accentColor.opacity(opacity(for: $0)) }
     }
 
     private func opacity(for value: Double) -> Double {
@@ -614,13 +597,7 @@ private struct DashboardCandlestick: View {
                     .foregroundStyle(color(for: candle))
                 }
             }
-            .chartXAxis {
-                AxisMarks(values: .automatic) { _ in
-                    AxisGridLine()
-                    AxisTick()
-                    AxisValueLabel(format: .dateTime.day().month(.abbreviated))
-                }
-            }
+            .chartXAxis { DashboardDateAxis() }
             .chartYAxisLabel(widget.displayUnit)
             .modifier(DashboardMetricScale(widget: widget, zoneLayout: zoneLayout))
         }
@@ -639,20 +616,7 @@ private struct DashboardStateTimeline: View {
     let cells: [TelemetryHeatmapCell]
 
     var body: some View {
-        if cells.isEmpty {
-            DashboardNoData()
-        } else {
-            Chart(cells) { cell in
-                RectangleMark(
-                    x: .value(String(localized: "Day"), cell.dayIndex),
-                    y: .value(String(localized: "Hour"), cell.hour)
-                )
-                .foregroundStyle(cell.value > 0 ? Color.green : Color.secondary.opacity(0.12))
-            }
-            .chartXAxisLabel("Tag im Zeitraum")
-            .chartYAxisLabel("Stunde")
-            .chartYScale(domain: 0...23)
-        }
+        DashboardHourGrid(cells: cells) { $0 > 0 ? .green : .secondary.opacity(0.12) }
     }
 }
 
@@ -677,10 +641,7 @@ private struct DashboardRanking: View {
                                 .font(.headline.monospacedDigit())
                                 .foregroundStyle(index < 3 ? Color.orange : Color.secondary)
                                 .frame(width: 28, alignment: .trailing)
-                            Text(
-                                nodeNames[row.nodeId]
-                                    ?? TelemetryDashboardNode.fallbackName(for: row.nodeId)
-                            )
+                            Text(nodeNames.label(for: row.nodeId))
                                 .lineLimit(1)
                             Spacer()
                             Text(row.value, format: .number.precision(.fractionLength(1)))
@@ -721,10 +682,7 @@ private struct DashboardMultiStat: View {
                         let sorted = group.points.sorted { $0.timestamp < $1.timestamp }
                         let values = sorted.map(\.value)
                         VStack(spacing: 5) {
-                            Text(
-                                nodeNames[group.nodeId]
-                                    ?? TelemetryDashboardNode.fallbackName(for: group.nodeId)
-                            )
+                            Text(nodeNames.label(for: group.nodeId))
                                 .font(.caption.bold())
                                 .lineLimit(1)
                             Text(sorted.last?.value ?? 0, format: .number.precision(.fractionLength(1)))
@@ -774,10 +732,6 @@ private struct DashboardMeshHealth: View {
         }
     }
 
-    private func name(_ nodeId: UInt32) -> String {
-        nodeNames[nodeId] ?? TelemetryDashboardNode.fallbackName(for: nodeId)
-    }
-
     private func scoreTile(_ health: MeshHealthReport) -> some View {
         HStack(spacing: 8) {
             HealthStateIndicator(state: health.state, size: 14)
@@ -811,7 +765,7 @@ private struct DashboardMeshHealth: View {
     private func reserveRow(nodeId: UInt32, reserve: MeshNodeReserve) -> some View {
         HStack(spacing: 8) {
             HealthStateIndicator(state: reserve.state, size: 10)
-            Text(name(nodeId))
+            Text(nodeNames.label(for: nodeId))
                 .lineLimit(1)
             Spacer()
             Text(MeshHealthText.reserve(reserve))

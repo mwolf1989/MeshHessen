@@ -100,17 +100,7 @@ private struct NodeAdministrationView: View {
         } message: {
             Text("Loading all sections over the mesh can take several minutes, especially when requests time out. Loading section by section reduces mesh traffic, and you can reload the current section at any time.")
         }
-        .alert(
-            "Administration Error",
-            isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .errorAlert("Administration Error", message: $errorMessage)
         .confirmationDialog(
             "Write configuration?",
             isPresented: $showSaveConfirmation,
@@ -410,7 +400,6 @@ private struct NodeAdministrationView: View {
                             channel.role = .secondary
                             draft.channels.append(channel)
                             draft.channels.sort { $0.index < $1.index }
-                            channelPSKDrafts[Int32(free)] = ""
                         }
                         .disabled(draft.channels.count >= 8)
                     }
@@ -687,7 +676,7 @@ private struct NodeAdministrationView: View {
             loadedSections = Set(
                 AdministrationSection.allLoadableSections.filter { $0.isAvailable(in: snapshot) }
             )
-            resetChannelPSKDrafts()
+            channelPSKDrafts = [:]
             prepareEditor()
             statusMessage = String(localized: "Configuration loaded")
         } catch is CancellationError {
@@ -719,7 +708,7 @@ private struct NodeAdministrationView: View {
                 }
                 loadedSections.insert(section)
                 if section == .channels {
-                    resetChannelPSKDrafts()
+                    channelPSKDrafts = [:]
                 }
             } else {
                 markUnavailable(section, in: &baseline)
@@ -879,22 +868,16 @@ private struct NodeAdministrationView: View {
         return draft.channels.contains { channelPSKValidationError(for: $0.index) != nil }
     }
 
-    private func resetChannelPSKDrafts() {
-        var drafts: [Int32: String] = [:]
-        for channel in draft.channels {
-            drafts[channel.index] = channel.settings.psk.base64EncodedString()
-        }
-        channelPSKDrafts = drafts
+    private func channelPSKText(for channelIndex: Int32) -> String {
+        channelPSKDrafts[channelIndex]
+            ?? draft.channels.first(where: { $0.index == channelIndex })?
+                .settings.psk.base64EncodedString()
+            ?? ""
     }
 
     private func channelPSKDraft(for channelIndex: Int32) -> Binding<String> {
         Binding(
-            get: {
-                channelPSKDrafts[channelIndex]
-                    ?? draft.channels.first(where: { $0.index == channelIndex })?
-                        .settings.psk.base64EncodedString()
-                    ?? ""
-            },
+            get: { channelPSKText(for: channelIndex) },
             set: { value in
                 let normalized = ChannelPSKValidator.removingASCIIWhitespace(from: value)
                 channelPSKDrafts[channelIndex] = normalized
@@ -907,12 +890,8 @@ private struct NodeAdministrationView: View {
     }
 
     private func channelPSKValidationError(for channelIndex: Int32) -> ChannelPSKValidationError? {
-        let value = channelPSKDrafts[channelIndex]
-            ?? draft.channels.first(where: { $0.index == channelIndex })?
-                .settings.psk.base64EncodedString()
-            ?? ""
         do {
-            _ = try ChannelPSKValidator.validate(value)
+            _ = try ChannelPSKValidator.validate(channelPSKText(for: channelIndex))
             return nil
         } catch let error as ChannelPSKValidationError {
             return error
@@ -964,14 +943,14 @@ private struct NodeAdministrationView: View {
         switch section {
         case .config(let category):
             var decoded = try Meshtastic_Config(jsonString: editorText)
-            guard configCategory(of: decoded) == category else {
+            guard MeshConfigCategory(config: decoded) == category else {
                 throw ConfigurationEditorError.wrongCategory(category.title)
             }
             preserveUnknownFields(in: &decoded, category: category)
             draft.apply(decoded)
         case .module(let category):
             var decoded = try Meshtastic_ModuleConfig(jsonString: editorText)
-            guard moduleCategory(of: decoded) == category else {
+            guard MeshModuleConfigCategory(moduleConfig: decoded) == category else {
                 throw ConfigurationEditorError.wrongCategory(category.title)
             }
             preserveUnknownFields(in: &decoded, category: category)
@@ -1049,45 +1028,6 @@ private struct NodeAdministrationView: View {
                 options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
               ) else { return compact }
         return String(decoding: prettyData, as: UTF8.self)
-    }
-
-    private func configCategory(of config: Meshtastic_Config) -> MeshConfigCategory? {
-        switch config.payloadVariant {
-        case .device: return .device
-        case .position: return .position
-        case .power: return .power
-        case .network: return .network
-        case .display: return .display
-        case .lora: return .lora
-        case .bluetooth: return .bluetooth
-        case .security: return .security
-        case .sessionkey: return .session
-        case .deviceUi: return .deviceUI
-        case nil: return nil
-        }
-    }
-
-    private func moduleCategory(of config: Meshtastic_ModuleConfig) -> MeshModuleConfigCategory? {
-        switch config.payloadVariant {
-        case .mqtt: return .mqtt
-        case .serial: return .serial
-        case .externalNotification: return .externalNotification
-        case .storeForward: return .storeForward
-        case .rangeTest: return .rangeTest
-        case .telemetry: return .telemetry
-        case .cannedMessage: return .cannedMessage
-        case .audio: return .audio
-        case .remoteHardware: return .remoteHardware
-        case .neighborInfo: return .neighborInfo
-        case .ambientLighting: return .ambientLighting
-        case .detectionSensor: return .detectionSensor
-        case .paxcounter: return .paxcounter
-        case .statusmessage: return .statusMessage
-        case .trafficManagement: return .trafficManagement
-        case .tak: return .tak
-        case .meshBeacon: return .meshBeacon
-        case nil: return nil
-        }
     }
 
     // MARK: - Derived values
@@ -2007,10 +1947,7 @@ private struct DetectionSensorConfigurationForm: View {
                 Toggle("Enabled", isOn: $config.enabled)
                 TextField(
                     "Name",
-                    text: Binding(
-                        get: { config.name },
-                        set: { config.name = UTF8Limits.clamp($0, maxBytes: maxNameBytes) }
-                    )
+                    text: $config.name.limited(toUTF8Bytes: maxNameBytes)
                 )
                 .textFieldStyle(.roundedBorder)
                 Text("\(config.name.utf8.count)/\(maxNameBytes) bytes")
@@ -2115,7 +2052,7 @@ private struct MeshBeaconConfigurationForm: View {
                 Toggle("Legacy split (separate text message)", isOn: flag(.flagLegacySplit))
             }
             Section("Broadcast") {
-                TextField("Message", text: message)
+                TextField("Message", text: $config.broadcastMessage.limited(toUTF8Bytes: BeaconConfig.broadcastMessageMaxBytes))
                     .textFieldStyle(.roundedBorder)
                 Text("\(config.broadcastMessage.utf8.count)/\(BeaconConfig.broadcastMessageMaxBytes) bytes")
                     .font(.caption.monospacedDigit())
@@ -2179,13 +2116,6 @@ private struct MeshBeaconConfigurationForm: View {
         Binding(
             get: { config.hasFlag(flag) },
             set: { config.setFlag(flag, $0) }
-        )
-    }
-
-    private var message: Binding<String> {
-        Binding(
-            get: { config.broadcastMessage },
-            set: { config.broadcastMessage = UTF8Limits.clamp($0, maxBytes: BeaconConfig.broadcastMessageMaxBytes) }
         )
     }
 
@@ -2752,7 +2682,7 @@ private struct ChannelConfigurationCard: View {
                 GridRow {
                     Text("Name")
                     VStack(alignment: .leading, spacing: 4) {
-                        TextField("Channel name", text: channelNameDraft)
+                        TextField("Channel name", text: $channel.settings.name.limited(toUTF8Bytes: UTF8Limits.channelNameBytes))
                         Text("\(channel.settings.name.utf8.count)/\(UTF8Limits.channelNameBytes) Bytes")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -2791,12 +2721,5 @@ private struct ChannelConfigurationCard: View {
         } label: {
             Label("Channel \(channel.index)", systemImage: "dot.radiowaves.left.and.right")
         }
-    }
-
-    private var channelNameDraft: Binding<String> {
-        Binding(
-            get: { channel.settings.name },
-            set: { channel.settings.name = UTF8Limits.clamp($0, maxBytes: UTF8Limits.channelNameBytes) }
-        )
     }
 }

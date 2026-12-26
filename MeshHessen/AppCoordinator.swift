@@ -213,10 +213,7 @@ final class AppCoordinator {
             coreDataStore.clearStaleNodes()
             coreDataStore.trimOldMessages()
             if SettingsService.shared.messageHistoryEnabled {
-                let retention = MessageHistoryRetention(
-                    rawValue: SettingsService.shared.messageRetentionDays
-                ) ?? .ninetyDays
-                coreDataStore.enforceMessageRetention(retention)
+                coreDataStore.enforceMessageRetention(SettingsService.shared.messageRetention)
             }
         }
     }

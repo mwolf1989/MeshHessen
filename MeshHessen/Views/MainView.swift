@@ -76,7 +76,7 @@ struct MainView: View {
         windowWithAlerts
             .confirmationDialog(
                 "Delete from Node DB?",
-                isPresented: isNodeRemovalPresented,
+                isPresented: Bindable(coordinator).pendingNodeRemoval.isPresent(),
                 presenting: coordinator.pendingNodeRemoval
             ) { node in
                 Button("Delete", role: .destructive) {
@@ -134,13 +134,6 @@ struct MainView: View {
                     "Messages and nodes of this session will not be saved. Quit the app and check that there is enough free disk space.\n\n\(persistenceController.loadError?.localizedDescription ?? "")"
                 )
             }
-    }
-
-    private var isNodeRemovalPresented: Binding<Bool> {
-        Binding(
-            get: { coordinator.pendingNodeRemoval != nil },
-            set: { if !$0 { coordinator.pendingNodeRemoval = nil } }
-        )
     }
 
     private var isKeyMismatchPresented: Binding<Bool> {
@@ -652,19 +645,7 @@ struct MainView: View {
     }
 
     private func consume(_ navigationState: NavigationState) {
-        if navigationState.selectedTab == .nodes, kioskState.isFeatureLocked(.nodes) {
-            appState.selectedTab = .messages
-            return
-        }
-        if navigationState.selectedTab == .channels, kioskState.isFeatureLocked(.channels) {
-            appState.selectedTab = .messages
-            return
-        }
-        if navigationState.selectedTab == .debug, kioskState.isFeatureLocked(.debug) {
-            appState.selectedTab = .messages
-            return
-        }
-        if navigationState.selectedTab == .info, kioskState.isFeatureLocked(.info) {
+        if isSelectedTabLocked {
             appState.selectedTab = .messages
             return
         }

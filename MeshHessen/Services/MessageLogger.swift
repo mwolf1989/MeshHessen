@@ -100,11 +100,7 @@ final class MessageLogger {
                 let target = logsDir.appendingPathComponent(newPrefix + file.dropFirst(oldPrefix.count))
                 do {
                     if fileManager.fileExists(atPath: target.path) {
-                        let lines = try Data(contentsOf: source)
-                        let handle = try FileHandle(forWritingTo: target)
-                        handle.seekToEndOfFile()
-                        handle.write(lines)
-                        try handle.close()
+                        try FileHandle.append(Data(contentsOf: source), to: target)
                         try fileManager.removeItem(at: source)
                     } else {
                         try fileManager.moveItem(at: source, to: target)
@@ -232,11 +228,7 @@ final class MessageLogger {
         queue.async {
             guard let data = line.data(using: .utf8) else { return }
             if FileManager.default.fileExists(atPath: url.path) {
-                if let fh = try? FileHandle(forWritingTo: url) {
-                    fh.seekToEndOfFile()
-                    fh.write(data)
-                    try? fh.close()
-                }
+                try? FileHandle.append(data, to: url)
             } else {
                 try? data.write(to: url)
             }

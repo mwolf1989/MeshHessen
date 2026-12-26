@@ -131,12 +131,6 @@ final class SettingsService {
         }
     }
 
-    /// Compatibility API for persistence services that operate on a day count.
-    var messageRetentionDays: Int {
-        get { messageRetention.rawValue }
-        set { messageRetention = RetentionPeriod(rawValue: newValue) ?? .days90 }
-    }
-
     var fancyNodeListEnabled: Bool {
         get {
             access(keyPath: \.fancyNodeListEnabled)
@@ -827,26 +821,17 @@ final class SettingsService {
 
     // MARK: - Telemetry
 
-    var telemetryRetentionDays: Int {
+    var telemetryRetention: RetentionPeriod {
         get {
-            access(keyPath: \.telemetryRetentionDays)
-            guard defaults.object(forKey: "telemetryRetentionDays") != nil else { return 90 }
-            let value = defaults.integer(forKey: "telemetryRetentionDays")
-            return RetentionPeriod(rawValue: value)?.rawValue ?? 90
+            access(keyPath: \.telemetryRetention)
+            guard defaults.object(forKey: "telemetryRetentionDays") != nil else { return .days90 }
+            return RetentionPeriod(rawValue: defaults.integer(forKey: "telemetryRetentionDays")) ?? .days90
         }
         set {
-            withMutation(keyPath: \.telemetryRetentionDays) {
-                defaults.set(
-                    RetentionPeriod(rawValue: newValue)?.rawValue ?? 90,
-                    forKey: "telemetryRetentionDays"
-                )
+            withMutation(keyPath: \.telemetryRetention) {
+                defaults.set(newValue.rawValue, forKey: "telemetryRetentionDays")
             }
         }
-    }
-
-    var telemetryRetention: RetentionPeriod {
-        get { RetentionPeriod(rawValue: telemetryRetentionDays) ?? .days90 }
-        set { telemetryRetentionDays = newValue.rawValue }
     }
 
     // MARK: - Funk-Echo

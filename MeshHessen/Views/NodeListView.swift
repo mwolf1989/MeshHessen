@@ -239,10 +239,7 @@ private struct NodeRowView: View {
                             .foregroundStyle(.secondary)
                     }
                     if node.distanceMeters > 0 {
-                        let km = node.distanceMeters / 1000
-                        Text(km >= 1
-                             ? String(format: "%.1f km", km)
-                             : String(format: "%.0f m", node.distanceMeters))
+                        Text(GeoMath.formattedDistance(node.distanceMeters))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }

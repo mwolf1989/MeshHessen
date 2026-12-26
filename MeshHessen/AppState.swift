@@ -675,25 +675,10 @@ final class AppState {
             node.distance = "-"
             return
         }
-        let myLat = myCoordinate.latitude
-        let myLon = myCoordinate.longitude
-
-        // Haversine
-        let R = 6371000.0
-        let dLat = (nLat - myLat) * .pi / 180
-        let dLon = (nLon - myLon) * .pi / 180
-        let a = sin(dLat/2) * sin(dLat/2)
-             + cos(myLat * .pi/180) * cos(nLat * .pi/180)
-             * sin(dLon/2) * sin(dLon/2)
-        let c = 2 * atan2(sqrt(a), sqrt(1-a))
-        let dist = R * c
+        let dist = GeoMath.distanceMeters(from: myCoordinate, to: (nLat, nLon))
 
         node.distanceMeters = dist
-        if dist < 1000 {
-            node.distance = String(format: "%.0f m", dist)
-        } else {
-            node.distance = String(format: "%.1f km", dist / 1000)
-        }
+        node.distance = GeoMath.formattedDistance(dist)
     }
 
     func effectiveOwnCoordinate() -> (latitude: Double, longitude: Double)? {

@@ -107,17 +107,7 @@ struct ChannelBrowserSheet: View {
         }
         .frame(minWidth: 580, minHeight: 440)
         .task { await loadChannels() }
-        .alert(
-            "Channel could not be added",
-            isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .errorAlert("Channel could not be added", message: $errorMessage)
     }
 
     private func loadChannels() async {

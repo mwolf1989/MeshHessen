@@ -157,15 +157,7 @@ struct TracerouteHop: Identifiable, Codable, Equatable, Sendable {
               let otherLongitude = other.longitude
         else { return nil }
 
-        let earthRadius = 6_371_000.0
-        let latitude1 = latitude * .pi / 180
-        let latitude2 = otherLatitude * .pi / 180
-        let latitudeDelta = (otherLatitude - latitude) * .pi / 180
-        let longitudeDelta = (otherLongitude - longitude) * .pi / 180
-        let a = sin(latitudeDelta / 2) * sin(latitudeDelta / 2)
-            + cos(latitude1) * cos(latitude2)
-            * sin(longitudeDelta / 2) * sin(longitudeDelta / 2)
-        return earthRadius * 2 * atan2(sqrt(a), sqrt(1 - a))
+        return GeoMath.distanceMeters(from: (latitude, longitude), to: (otherLatitude, otherLongitude))
     }
 }
 
@@ -414,25 +406,7 @@ final class TracerouteStore: @unchecked Sendable {
     }
 
     func persist(_ result: TracerouteResult) throws {
-        let fileURL = storageURL(for: result.id)
-        let data: Data
-        do {
-            data = try Self.makeEncoder(prettyPrinted: true).encode(result)
-        } catch {
-            throw TracerouteStoreError.writeFailed(fileURL, error.localizedDescription)
-        }
-
-        do {
-            try withLock {
-                try ensureStorageDirectory()
-                try data.write(to: fileURL, options: .atomic)
-            }
-        } catch let error as TracerouteStoreError {
-            throw error
-        } catch {
-            throw TracerouteStoreError.writeFailed(fileURL, error.localizedDescription)
-        }
-        NotificationCenter.default.post(name: .tracerouteStoreDidChange, object: self)
+        try persist([result])
     }
 
     func persist(_ results: [TracerouteResult]) throws {
@@ -773,7 +747,7 @@ private struct WindowsTracerouteNode: Decodable {
     }
 }
 
-private extension String {
+extension String {
     var nonEmpty: String? {
         isEmpty ? nil : self
     }

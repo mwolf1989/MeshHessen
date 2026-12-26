@@ -15,6 +15,13 @@ struct TelemetryDashboardNode: Identifiable, Hashable, Sendable {
     }
 }
 
+extension [UInt32: String] {
+    /// The node's name, or its id if it has none.
+    func label(for nodeID: UInt32) -> String {
+        self[nodeID] ?? TelemetryDashboardNode.fallbackName(for: nodeID)
+    }
+}
+
 /// Builds the dashboard node picker from every durable and live source without
 /// coupling the selection rules to SwiftUI.
 enum TelemetryDashboardNodeCatalog {

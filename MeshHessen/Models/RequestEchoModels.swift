@@ -165,7 +165,7 @@ enum RequestEchoClassifier {
             fromId: packet.from,
             type: type,
             timestamp: timestamp,
-            hops: hops(of: packet),
+            hops: MeshtasticProtocolService.hopCount(hopStart: packet.hopStart, hopLimit: packet.hopLimit),
             viaMqtt: packet.viaMqtt,
             channel: packet.channel,
             packetId: packet.id,
@@ -203,12 +203,6 @@ enum RequestEchoClassifier {
         case .trafficManagementStats, .none: detail = nil
         }
         return detail?.rawValue
-    }
-
-    /// Hop count from the packet header; nil = unknown.
-    static func hops(of packet: Meshtastic_MeshPacket) -> Int? {
-        guard packet.hopStart != 0, packet.hopLimit <= packet.hopStart else { return nil }
-        return Int(packet.hopStart - packet.hopLimit)
     }
 
     /// How old a request may be and still pulse the indicator, open the popover and post a

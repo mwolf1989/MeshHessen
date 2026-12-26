@@ -56,7 +56,7 @@ struct PacketObservation: Equatable, Sendable {
             fromId: packet.from,
             toId: packet.to,
             portnum: data.portnum,
-            hops: RequestEchoClassifier.hops(of: packet),
+            hops: MeshtasticProtocolService.hopCount(hopStart: packet.hopStart, hopLimit: packet.hopLimit),
             viaMqtt: packet.viaMqtt,
             timestamp: now,
             packetId: packet.id,

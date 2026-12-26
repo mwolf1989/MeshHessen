@@ -241,10 +241,7 @@ extension View {
     func deleteChatConfirmation(partner: Binding<UInt32?>, onDelete: @escaping (UInt32) -> Void) -> some View {
         confirmationDialog(
             "Delete this chat?",
-            isPresented: Binding(
-                get: { partner.wrappedValue != nil },
-                set: { if !$0 { partner.wrappedValue = nil } }
-            ),
+            isPresented: partner.isPresent(),
             presenting: partner.wrappedValue
         ) { nodeId in
             Button("Delete Chat", role: .destructive) { onDelete(nodeId) }

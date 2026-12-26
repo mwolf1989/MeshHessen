@@ -31,14 +31,8 @@ actor VectorOfflinePackageDownloaderService {
     private static let fontStacks = ["Noto Sans Regular", "Noto Sans Bold", "Noto Sans Italic"]
     private static let fontRangeCount = 8
 
-    private let cacheDirectory: URL
-    private let cache: VectorTileCacheService
-
-    init(cacheDirectory: URL? = nil) {
-        let directory = cacheDirectory ?? Self.defaultCacheDirectory
-        self.cacheDirectory = directory
-        cache = VectorTileCacheService(cacheBaseDirectory: directory)
-    }
+    private let cacheDirectory = VectorTileCacheService.defaultCacheBaseDirectory
+    private let cache = VectorTileCacheService()
 
     /// Relief and detail layers the OSM and OpenTopo styles draw besides contours and hillshade,
     /// with the zoom range each has on the server (as in the Windows client, December 2026).
@@ -260,14 +254,6 @@ actor VectorOfflinePackageDownloaderService {
     ) throws -> ResourceJob {
         guard let url = URL(string: value) else { throw OfflineMapError.invalidURLTemplate }
         return .init(url: url, resourceType: type, status: status)
-    }
-
-    private nonisolated static var defaultCacheDirectory: URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return support
-            .appendingPathComponent("MeshHessen", isDirectory: true)
-            .appendingPathComponent("VectorTiles", isDirectory: true)
     }
 
     private struct ResourceJob: Sendable {

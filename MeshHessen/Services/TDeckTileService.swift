@@ -331,7 +331,7 @@ private enum TDeckZipWriter {
                 }
 
                 let name = Data(file.entry.utf8)
-                let crc = crc32(contents)
+                let crc = NodeIdentityRules.crc32(contents)
                 let offset = handle.offsetInFile
                 guard offset <= UInt64(UInt32.max) else {
                     throw TDeckTileService.ServiceError.zipEntryTooLarge
@@ -412,18 +412,6 @@ private enum TDeckZipWriter {
             try? fileManager.removeItem(at: outputURL)
             throw error
         }
-    }
-
-    private static func crc32(_ data: Data) -> UInt32 {
-        var crc = UInt32.max
-        for byte in data {
-            var value = (crc ^ UInt32(byte)) & 0xFF
-            for _ in 0..<8 {
-                value = value & 1 == 1 ? (value >> 1) ^ 0xEDB88320 : value >> 1
-            }
-            crc = (crc >> 8) ^ value
-        }
-        return crc ^ UInt32.max
     }
 }
 

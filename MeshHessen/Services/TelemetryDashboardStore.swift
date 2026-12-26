@@ -226,28 +226,7 @@ actor SystemNotificationService: SystemNotificationDelivering {
 
     func deliver(_ notification: AppNotification) async {
         let center = UNUserNotificationCenter.current()
-        let settings = await center.notificationSettings()
-        let isAuthorized: Bool
-        switch settings.authorizationStatus {
-        case .authorized, .provisional:
-            isAuthorized = true
-        case .notDetermined:
-            do {
-                isAuthorized = try await center.requestAuthorization(options: [.alert, .sound, .badge])
-            } catch {
-                AppLogger.shared.log(
-                    "[Notifications] Authorization failed: \(error.localizedDescription)",
-                    debug: true
-                )
-                return
-            }
-        case .denied:
-            isAuthorized = false
-        @unknown default:
-            isAuthorized = false
-        }
-
-        guard isAuthorized else {
+        guard await MessageNotificationService.isAuthorized(center) else {
             AppLogger.shared.log("[Notifications] Authorization denied", debug: true)
             return
         }

@@ -30,10 +30,10 @@ struct CsvDocument: FileDocument {
     }
 }
 
-// MARK: - Config Backup Document
+// MARK: - JSON Document
 
-/// A `FileDocument` wrapping the JSON bytes of a `ConfigBackupFile`.
-struct ConfigBackupDocument: FileDocument {
+/// A `FileDocument` wrapping JSON bytes.
+struct JSONDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.json] }
 
     var data: Data

@@ -65,15 +65,6 @@ enum TriangulationService {
         var exponent: Double = 2.5
     }
 
-    /// Haversine distance in km.
-    static func haversineKm(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
-        let radius = 6371.0
-        let dLat = (lat2 - lat1) * .pi / 180, dLon = (lon2 - lon1) * .pi / 180
-        let a = sin(dLat / 2) * sin(dLat / 2)
-            + cos(lat1 * .pi / 180) * cos(lat2 * .pi / 180) * sin(dLon / 2) * sin(dLon / 2)
-        return radius * 2 * atan2(sqrt(a), sqrt(1 - a))
-    }
-
     /// Half-cell position error (km) of a precision-bits-truncated position:
     /// 2^(32−bits) · 1e-7° · 111.32 km/° / 2. 32 (or unknown/0) = exact.
     static func precisionBitsToKm(_ bits: Int) -> Double {

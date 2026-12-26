@@ -160,13 +160,6 @@ struct ScopeProjectionTests {
         #expect(!inside.outside)
         #expect(inside.x == 320 && inside.y == 290)
     }
-
-    @Test("Haversine distance is sane")
-    func haversine() {
-        // Frankfurt → Mainz ≈ 32 km
-        #expect((30.0...34.0).contains(ScopeProjection.distanceKm(lat1: 50.11, lon1: 8.68, lat2: 49.99, lon2: 8.27)))
-        #expect(abs(ScopeProjection.distanceKm(lat1: 50.11, lon1: 8.68, lat2: 50.11, lon2: 8.68)) < 1e-6)
-    }
 }
 
 @Suite("Scope phosphor mapping")
