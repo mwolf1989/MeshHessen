@@ -299,7 +299,7 @@ private struct DashboardLineChart: View {
                     DashboardZoneMarks(layout: zoneLayout, valueAxis: .vertical)
                 }
             }
-            .chartXAxis { DashboardDateAxis() }
+            .dashboardDateAxis()
             .chartYAxis { AxisMarks(position: .leading) }
             .modifier(DashboardMetricScale(widget: widget, zoneLayout: zoneLayout))
         }
@@ -310,12 +310,14 @@ private struct DashboardLineChart: View {
     }
 }
 
-private struct DashboardDateAxis: AxisContent {
-    var body: some AxisContent {
-        AxisMarks(values: .automatic) { _ in
-            AxisGridLine()
-            AxisTick()
-            AxisValueLabel(format: .dateTime.day().month(.abbreviated))
+private extension View {
+    func dashboardDateAxis() -> some View {
+        chartXAxis {
+            AxisMarks(values: .automatic) { _ in
+                AxisGridLine()
+                AxisTick()
+                AxisValueLabel(format: .dateTime.day().month(.abbreviated))
+            }
         }
     }
 }
@@ -362,7 +364,7 @@ private struct DashboardBarChart: View {
                     DashboardZoneMarks(layout: zoneLayout, valueAxis: .vertical)
                 }
             }
-            .chartXAxis { DashboardDateAxis() }
+            .dashboardDateAxis()
             .modifier(DashboardMetricScale(widget: widget, zoneLayout: zoneLayout))
         }
     }
@@ -391,7 +393,7 @@ private struct DashboardScatterChart: View {
                     DashboardZoneMarks(layout: zoneLayout, valueAxis: .vertical)
                 }
             }
-            .chartXAxis { DashboardDateAxis() }
+            .dashboardDateAxis()
             .modifier(DashboardMetricScale(widget: widget, zoneLayout: zoneLayout))
         }
     }
@@ -597,7 +599,7 @@ private struct DashboardCandlestick: View {
                     .foregroundStyle(color(for: candle))
                 }
             }
-            .chartXAxis { DashboardDateAxis() }
+            .dashboardDateAxis()
             .chartYAxisLabel(widget.displayUnit)
             .modifier(DashboardMetricScale(widget: widget, zoneLayout: zoneLayout))
         }
