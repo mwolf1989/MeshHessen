@@ -99,6 +99,8 @@ final class MeshtasticProtocolService {
     /// routing NAK: destination, kind, reason. Since firmware 2.8.3 a too-early
     /// request comes back as RATE_LIMIT_EXCEEDED instead of being dropped.
     var onRequestRefused: ((UInt32, String, RoutingError) -> Void)?
+    /// When the last telemetry request went to the radio, whoever asked: it takes one every ten seconds.
+    @ObservationIgnored private(set) var lastTelemetryRequestAt: Date?
     /// Raw display-mirror chunks (firmware 2.8); reassembly lives in `DisplayMirrorAssembler`.
     var onDisplayFrame: ((Meshtastic_DisplayFrame) -> Void)?
     var onDisplayPalette: ((Meshtastic_DisplayPalette) -> Void)?
@@ -4614,6 +4616,7 @@ final class MeshtasticProtocolService {
         if let trackingKind {
             trackRequest(packet.id, dest: destinationId, kind: trackingKind)
         }
+        if type.sharesTelemetryLimit { lastTelemetryRequestAt = Date() }
         let sent = await sendToRadio(packet: packet)
         if sent {
             AppLogger.shared.log("[Protocol] \(type.rawValue) request sent to \(nodeDisplayName(destinationId))", debug: true)

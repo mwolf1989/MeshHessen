@@ -6,6 +6,7 @@ struct TelemetryView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @Environment(\.appState) private var appState
+    @Environment(AppCoordinator.self) private var coordinator
 
     let nodeId: UInt32
     let nodeName: String
@@ -19,6 +20,8 @@ struct TelemetryView: View {
     @State private var rfNeighbors: [RfNeighbor] = []
     @State private var rfCollectionStart: Date?
     @State private var traceroutes: [TracerouteResult] = []
+    @State private var sensorReadings: [TelemetrySeriesMetric: SensorReading] = [:]
+    @State private var requests = TelemetryRequestModel()
     @State private var loadGeneration = 0
     @State private var linkProfile: LinkProfileRequest?
     /// Easter egg: a triple-click on the analysis footer reveals the triangulation tool.
@@ -70,6 +73,7 @@ struct TelemetryView: View {
                         statRow("SNR Variance", value: fmt(signalStats.snrVariance, ""))
                         statRow("Packets", value: "\(signalStats.packetCount)")
                     }
+                    requestLine(.localStats)
                 }
 
                 GroupBox("Power (Battery / Voltage)") {
@@ -80,6 +84,7 @@ struct TelemetryView: View {
                         statRow("Voltage Range", value: "\(fmt(powerStats.voltageMin, "")) … \(fmt(powerStats.voltageMax, "")) V")
                         statRow("Last Uptime", value: formatUptime(powerStats.lastUptime))
                     }
+                    requestLine(.deviceMetrics)
                 }
 
                 GroupBox("Airtime (Channel Utilization)") {
@@ -89,7 +94,14 @@ struct TelemetryView: View {
                         statRow("Max Channel Util", value: fmt(airtimeStats.channelUtilMax, "%"))
                         statRow("Max Air TX Util", value: fmt(airtimeStats.airTxUtilMax, "%"))
                     }
+                    requestLine(.deviceMetrics)
                 }
+
+                SensorReadingsBox(
+                    readings: sensorReadings,
+                    radiationInSievert: SettingsService.shared.radiationInSievert,
+                    requestLine: requestLine
+                )
 
                 GroupBox("Routing (Hops / ACK)") {
                     statsGrid {
@@ -117,6 +129,7 @@ struct TelemetryView: View {
                             }
                         }
                     }
+                    requestLine(.localStats)
                 }
 
                 GroupBox("Neighbors and Path Stability") {
@@ -130,6 +143,7 @@ struct TelemetryView: View {
                         statRow("Path changes", value: "\(pathChangeCount)")
                         statRow("Path stability", value: pathStabilityText)
                     }
+                    requestLine(.neighborInfo)
 
                     if showsRfNeighbors {
                         Divider()
@@ -183,11 +197,15 @@ struct TelemetryView: View {
                 .padding()
             }
         }
-        .frame(minWidth: 500, minHeight: 400)
+        .frame(minWidth: 620, minHeight: 400)
         .sheet(isPresented: $showTriangulation) {
             TriangulationSheet(initialTargetId: nodeId, onShownOnMap: { dismiss() })
         }
         .onAppear { loadStats() }
+        .task { await followRequests() }
+        .onChange(of: appState.lastRequestRefusal) { _, refusal in
+            if let refusal, refusal.nodeId == nodeId { requests.noteRefusal(refusal) }
+        }
         .onChange(of: selectedDays) { loadStats() }
         .sheet(item: $linkProfile) { request in
             LinkProfileSheet(request: request)
@@ -233,6 +251,37 @@ struct TelemetryView: View {
         )
     }
 
+    // MARK: - Requests
+
+    private func requestLine(_ type: NodeInfoRequestType) -> TelemetryRequestLine {
+        TelemetryRequestLine(type: type, requests: requests, isConnected: appState.protocolReady) {
+            Task { await request(type) }
+        }
+    }
+
+    private func request(_ type: NodeInfoRequestType) async {
+        let radio = coordinator.protocol_
+        requests.updatePause(lastRequest: radio.lastTelemetryRequestAt)
+        await requests.request(
+            type,
+            mark: { await TelemetryDatabaseService.shared.requestMark(for: type, nodeId: nodeId) },
+            send: { await radio.requestNodeInfo(type, from: nodeId) }
+        )
+        requests.updatePause(lastRequest: radio.lastTelemetryRequestAt)
+    }
+
+    /// Counts the pause down and looks for answers as long as the window is open.
+    private func followRequests() async {
+        while !Task.isCancelled {
+            requests.updatePause(lastRequest: coordinator.protocol_.lastTelemetryRequestAt)
+            let arrived = await requests.checkAnswers { type, mark in
+                await TelemetryDatabaseService.shared.hasAnswer(to: type, nodeId: nodeId, since: mark)
+            }
+            if arrived { loadStats() }
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+
     private func loadStats() {
         loadGeneration &+= 1
         let generation = loadGeneration
@@ -251,6 +300,7 @@ struct TelemetryView: View {
             }
             let neighbors = await db.rfNeighbors(of: nodeId, since: cutoff)
             let collectionStart = await db.rfLinkCollectionStart()
+            let sensors = await db.sensorReadings(nodeId: nodeId, since: cutoff)
             await MainActor.run {
                 guard loadGeneration == generation else { return }
                 signalStats = signal
@@ -260,6 +310,7 @@ struct TelemetryView: View {
                 directContacts = contacts
                 rfNeighbors = neighbors
                 rfCollectionStart = collectionStart
+                sensorReadings = sensors
                 traceroutes = traces.sorted { $0.receivedAt > $1.receivedAt }
             }
         }

@@ -513,8 +513,7 @@ struct MessageBubbleView: View {
             HStack(spacing: 6) {
                 if !isMine {
                     if showColorDot,
-                       !message.senderColorHex.isEmpty,
-                       let color = Color(hex: message.senderColorHex) {
+                       let color = Color(hex: appState.senderColorHex(of: message)) {
                         Circle().fill(color).frame(width: 8, height: 8)
                     }
                     Text(message.from)

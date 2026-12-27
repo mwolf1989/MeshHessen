@@ -2705,7 +2705,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
     // MARK: - SQLite Helpers
 
     /// Runs a read on the database queue without blocking the caller.
-    private func read<T: Sendable>(
+    func read<T: Sendable>(
         default fallback: T,
         _ operation: @escaping @Sendable (TelemetryDatabaseService, OpaquePointer) -> T
     ) async -> T {
@@ -2975,7 +2975,7 @@ final class TelemetryDatabaseService: @unchecked Sendable {
         values.isEmpty ? 0 : values.reduce(0, +) / Double(values.count)
     }
 
-    private static let transientDestructor = unsafeBitCast(
+    static let transientDestructor = unsafeBitCast(
         -1,
         to: sqlite3_destructor_type.self
     )
