@@ -43,6 +43,31 @@ enum NodeInfoRequestType: String, CaseIterable, Identifiable, Codable, Sendable 
     /// Request types that make sense for the connected node itself (Windows allows only this one).
     static let ownNodeCases: [NodeInfoRequestType] = [.neighborInfo]
 
+    /// Telemetry packets share the firmware's limit of one request every ten seconds; the pax counter
+    /// and the neighbour table travel on ports of their own.
+    var sharesTelemetryLimit: Bool {
+        switch self {
+        case .deviceMetrics, .environmentMetrics, .airQualityMetrics, .powerMetrics, .localStats, .hostMetrics:
+            return true
+        case .userInfo, .position, .paxCounter, .neighborInfo:
+            return false
+        }
+    }
+
+    /// `telemetry_samples.variant` of the answer.
+    var storedVariant: String? {
+        switch self {
+        case .deviceMetrics:      return "device"
+        case .environmentMetrics: return "environment"
+        case .airQualityMetrics:  return "air_quality"
+        case .powerMetrics:       return "power"
+        case .localStats:         return "local"
+        case .hostMetrics:        return "host"
+        case .paxCounter:         return "pax"
+        case .userInfo, .position, .neighborInfo: return nil
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .userInfo:           return "person.text.rectangle"
@@ -57,4 +82,13 @@ enum NodeInfoRequestType: String, CaseIterable, Identifiable, Codable, Sendable 
         case .neighborInfo:       return "point.3.connected.trianglepath.dotted"
         }
     }
+}
+
+/// A request of ours that was answered with a routing error.
+struct RequestRefusal: Equatable, Identifiable {
+    let id = UUID()
+    let nodeId: UInt32
+    /// `NodeInfoRequestType.displayName`, or the name of another kind of request.
+    let kind: String
+    let reason: String
 }

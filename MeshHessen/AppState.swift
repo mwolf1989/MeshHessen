@@ -130,6 +130,9 @@ final class AppState {
     // MARK: - Alert Bell
     var activeAlertBell: MessageItem?
 
+    /// The last own request that the radio or the asked node refused.
+    var lastRequestRefusal: RequestRefusal?
+
     // MARK: - Funk-Echo
     /// Requests from other stations since the journal was last opened.
     var requestEchoUnread: Int = 0
@@ -519,6 +522,12 @@ final class AppState {
     // MARK: - Node helpers
 
     func node(forId id: UInt32) -> NodeInfo? { nodes[id] }
+
+    /// The sender's current colour. The stored one is from when the message arrived and only
+    /// counts for a node that is no longer known.
+    func senderColorHex(of message: MessageItem) -> String {
+        nodes[message.fromId]?.colorHex ?? message.senderColorHex
+    }
 
     /// Name an @mention of `id` is shown with; nil for unknown nodes and placeholder
     /// names, which keep the raw `@!xxxxxxxx` token (Windows `ResolveNodeName`).
